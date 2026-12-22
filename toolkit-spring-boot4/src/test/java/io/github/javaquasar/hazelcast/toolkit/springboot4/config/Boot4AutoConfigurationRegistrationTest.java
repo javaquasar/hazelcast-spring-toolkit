@@ -18,6 +18,7 @@ class Boot4AutoConfigurationRegistrationTest {
         assertThat(registeredConfigurations).containsExactly(
                 HazelcastToolkitAutoConfiguration.class.getName(),
                 HazelcastJCacheAutoConfiguration.class.getName(),
+                HazelcastDiagnosticsAutoConfiguration.class.getName(),
                 HazelcastNativeSpringCacheAutoConfiguration.class.getName(),
                 HazelcastHibernateL2AutoConfiguration.class.getName(),
                 HazelcastHealthAutoConfiguration.class.getName(),

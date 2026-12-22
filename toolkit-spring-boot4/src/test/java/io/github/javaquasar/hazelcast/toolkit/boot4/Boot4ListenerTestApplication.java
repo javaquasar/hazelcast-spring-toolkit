@@ -1,7 +1,9 @@
 package io.github.javaquasar.hazelcast.toolkit.boot4;
 
-import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 
-@SpringBootApplication(scanBasePackages = "io.github.javaquasar.hazelcast.toolkit.boot4")
+@SpringBootConfiguration
+@EnableAutoConfiguration
 public class Boot4ListenerTestApplication {
 }

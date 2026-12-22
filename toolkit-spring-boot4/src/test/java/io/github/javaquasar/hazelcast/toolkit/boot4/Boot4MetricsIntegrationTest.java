@@ -3,7 +3,7 @@ package io.github.javaquasar.hazelcast.toolkit.boot4;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.boot4.l2.Boot4L2CacheTestConfiguration;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
-import io.github.javaquasar.hazelcast.toolkit.spring.test.boot.SharedTestApplication;
+import io.github.javaquasar.hazelcast.toolkit.boot4.app.Boot4TestApplication;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntity;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntityRepository;
 import io.micrometer.core.instrument.Gauge;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(
-        classes = SharedTestApplication.class,
+        classes = Boot4TestApplication.class,
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:boot4metrics;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
                 "spring.datasource.driver-class-name=org.h2.Driver",

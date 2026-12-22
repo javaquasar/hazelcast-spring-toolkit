@@ -7,11 +7,11 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCus
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientFactory;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberConfigCustomizer;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberFactory;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientNameSettings;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastConnectionSettingsResolver;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheMetricsBinder;
-import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.scan.reflections.ReflectionsClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.spring.listener.HzListenersAutoRegistrar;
@@ -90,9 +90,10 @@ public class HazelcastToolkitAutoConfiguration {
                                                HazelcastClientProperties props,
                                                HzToolkitProperties toolkitProps,
                                                Environment environment) {
+        HazelcastClientNameSettings names = HazelcastClientNameSettings.resolve(toolkitProps, props);
         return factory.createClient(
-                resolveClientBaseName(toolkitProps),
-                resolveExplicitInstanceName(props, toolkitProps),
+                names.baseName(),
+                names.explicitInstanceName(),
                 environment.getProperty("spring.application.name"),
                 HazelcastConnectionSettingsResolver.clusterName(
                         toolkitProps, props, HzToolkitProperties.Instance.Mode.CLIENT),
@@ -171,17 +172,8 @@ public class HazelcastToolkitAutoConfiguration {
         return new HzListenersAutoRegistrar(hazelcastInstance, beanFactory);
     }
 
-    @Bean
-    @ConditionalOnBean(HazelcastInstance.class)
-    @ConditionalOnClass({HzToolkitMetricsController.class, CacheManager.class})
-    @ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics.diagnostic-endpoint", name = "enabled", havingValue = "true")
-    @ConditionalOnMissingBean
-    public HzToolkitMetricsController hzToolkitMetricsController(CacheManager cacheManager,
-                                                                 HazelcastInstance hazelcastInstance) {
-        return new HzToolkitMetricsController(cacheManager, hazelcastInstance);
-    }
-
     @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({HazelcastNearCacheMetricsBinder.class, MeterRegistry.class, CacheManager.class})
     @ConditionalOnProperty(
             prefix = "hazelcast.toolkit.instance",
             name = "mode",
@@ -191,7 +183,6 @@ public class HazelcastToolkitAutoConfiguration {
     static class ClientNearCacheMetricsConfiguration {
 
         @Bean
-        @ConditionalOnClass({HazelcastNearCacheMetricsBinder.class, MeterRegistry.class, CacheManager.class})
         @ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics", name = "enabled", havingValue = "true")
         @ConditionalOnMissingBean
         HazelcastNearCacheMetricsBinder hazelcastNearCacheMetricsBinder(
@@ -201,17 +192,5 @@ public class HazelcastToolkitAutoConfiguration {
             return new HazelcastNearCacheMetricsBinder(cacheManager, hazelcastInstance,
                     metrics.getNearCacheInclude(), metrics.getNearCacheExclude());
         }
-    }
-
-    private static String resolveClientBaseName(HzToolkitProperties toolkitProps) {
-        return toolkitProps.getClient().getBaseName();
-    }
-
-    private static String resolveExplicitInstanceName(HazelcastClientProperties props, HzToolkitProperties toolkitProps) {
-        String configuredBaseName = toolkitProps.getClient().getBaseName();
-        if (configuredBaseName != null && !configuredBaseName.isBlank()) {
-            return null;
-        }
-        return props.getInstanceName();
     }
 }

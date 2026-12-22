@@ -14,9 +14,9 @@ on:
           - published-consumer-smoke
           - all-tests
       toolkit_version:
-        description: Toolkit version for published-consumer-smoke, for example 0.3.1
+        description: Toolkit version for published-consumer-smoke
         required: false
-        default: 0.3.1
+        default: ''
         type: string
 
 permissions:
@@ -47,6 +47,8 @@ jobs:
 
       - name: Run selected suite
         shell: bash
+        env:
+          TOOLKIT_VERSION: ${{ inputs.toolkit_version }}
         run: |
           case "${{ inputs.suite }}" in
             docker)
@@ -56,7 +58,10 @@ jobs:
               ./gradlew test
               ;;
             published-consumer-smoke)
-              ./gradlew :example-spring-boot2:test :example-spring-boot3:test -PusePublishedToolkit=true -PtoolkitReleaseVersion="${{ inputs.toolkit_version }}"
+              TOOLKIT_VERSION="${TOOLKIT_VERSION:-$(node scripts/resolve-release-version.mjs workflow_dispatch)}"
+              node scripts/check-central.mjs "$TOOLKIT_VERSION"
+              ./gradlew :example-spring-boot2:test :example-spring-boot3:test :example-spring-boot4:test \
+                -PusePublishedToolkit=true "-PtoolkitReleaseVersion=$TOOLKIT_VERSION"
               ;;
             *)
               echo "Unknown suite: ${{ inputs.suite }}" >&2
@@ -68,7 +73,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          find . -path "*/build/test-results/test/*.xml" -print0 \
+          find . -path "*/build/test-results/*/*.xml" -print0 \
             | xargs -0 grep -H -E "<failure|<error" \
             || true
 

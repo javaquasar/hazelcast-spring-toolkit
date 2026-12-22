@@ -6,7 +6,6 @@ import io.github.javaquasar.hazelcast.toolkit.spring.cache.HazelcastJCacheManage
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
-import org.springframework.boot.autoconfigure.cache.CacheAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -32,7 +31,7 @@ import javax.cache.CacheManager;
  */
 @AutoConfiguration
 @AutoConfigureAfter(HazelcastToolkitAutoConfiguration.class)
-@AutoConfigureBefore(CacheAutoConfiguration.class)
+@AutoConfigureBefore(name = "org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration")
 @ConditionalOnClass(CacheManager.class)
 public class HazelcastJCacheAutoConfiguration {
 
@@ -48,6 +47,7 @@ public class HazelcastJCacheAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnClass(JCacheCacheManager.class)
     @ConditionalOnMissingBean(org.springframework.cache.CacheManager.class)
     @ConditionalOnProperty(
             prefix = "hazelcast.toolkit.spring-cache",

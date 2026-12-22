@@ -111,14 +111,17 @@ The workflow:
 - runs the release integration test matrix
 - builds the signed Central aggregate bundle
 - verifies generated `.asc` signatures
-- extracts the bundle and tests both consumer examples with
+- extracts the bundle and tests the Boot 2, 3 and 4 examples with
   `-PusePublishedToolkit=true`, `-PtoolkitReleaseVersion=<releaseVersion>`
   and `-PtoolkitStagingRepo=<extracted-directory>`. The toolkit group resolves
   exclusively from this directory so missing artifacts fail the build.
 - uploads the bundle unless it is a manual dry run
 - shows the resolved version, tag, title, and notes file in the workflow summary
-- creates or updates the GitHub Release from the versioned release-notes file
-  after a successful non-dry-run upload
+- for `AUTOMATIC`, waits for the nine POMs and nine JARs on Maven Central
+  before creating or updating the GitHub Release. If verification times out,
+  check the deployment and rerun verification, not the upload.
+- for `USER_MANAGED`, creates or updates the GitHub Release after a successful
+  non-dry-run upload. Publish manually in the Central Portal before checking availability.
 
 ## Manual Dry Run
 
@@ -158,6 +161,7 @@ smoke checks:
 ```bash
 ./gradlew :example-spring-boot2:test -PusePublishedToolkit=true "-PtoolkitReleaseVersion=<releaseVersion>"
 ./gradlew :example-spring-boot3:test -PusePublishedToolkit=true "-PtoolkitReleaseVersion=<releaseVersion>"
+./gradlew :example-spring-boot4:test -PusePublishedToolkit=true "-PtoolkitReleaseVersion=<releaseVersion>"
 ```
 
 The same check is available from the `Integration Tests` workflow with the

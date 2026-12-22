@@ -2,8 +2,8 @@ package io.github.javaquasar.hazelcast.toolkit.springboot4.actuator;
 
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.spring.actuator.HazelcastHealthSnapshot;
-import org.springframework.boot.actuate.health.Health;
-import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.health.contributor.HealthIndicator;
 
 public class HazelcastToolkitHealthIndicator implements HealthIndicator, AutoCloseable {
 

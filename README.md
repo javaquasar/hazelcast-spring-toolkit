@@ -238,6 +238,19 @@ Hibernate L2, and switchable `JCACHE` / `HAZELCAST_LOCAL` profiles, see
 For release verification of the Boot 2 starter, the repository also contains a
 small consumer smoke module: [`example-spring-boot2`](example-spring-boot2/README.md).
 
+### Spring Boot 4
+
+Use `io.github.javaquasar:hazelcast-toolkit-spring-boot4` with the Spring Boot 4
+dependency platform. The [Boot 4 example](example-spring-boot4/build.gradle)
+starts an embedded member and demonstrates a Hibernate 7 second-level cache
+hit with H2 and JCache. The tests also connect a client, exercise native Spring
+Cache and check startup without optional integrations.
+
+```bash
+./gradlew :example-spring-boot4:run
+./gradlew :example-spring-boot4:test
+```
+
 ---
 
 ## Features
@@ -775,6 +788,7 @@ Examples:
 | `toolkit-testcontainers` | No | Shared Hazelcast + Postgres test infrastructure |
 | `example-spring-boot2` | No | Minimal consumer smoke app for verifying the Boot 2 starter locally or from Maven Central |
 | `example-spring-boot3` | No | Runnable sample app with `@HzCompact`, `@HzIMapListener`, and Hibernate L2 profiles |
+| `example-spring-boot4` | No | Boot 4 consumer with Hibernate 7, JCache, native Spring Cache and a minimal startup test |
 
 ---
 
@@ -793,6 +807,7 @@ Examples:
 # Verify a published toolkit version from the example consumer app
 ./gradlew :example-spring-boot2:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
 ./gradlew :example-spring-boot3:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
+./gradlew :example-spring-boot4:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
 ```
 
 ### Publishing to Maven Central

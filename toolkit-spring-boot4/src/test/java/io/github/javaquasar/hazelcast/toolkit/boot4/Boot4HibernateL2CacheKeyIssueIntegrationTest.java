@@ -10,7 +10,7 @@ import io.github.javaquasar.hazelcast.toolkit.spring.test.l2issue.SharedIssueUse
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2issue.SharedIssueUserGroupScalarNoConverter;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2issue.SharedIssueUserGroupType;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2issue.SharedIssueUserGroupWithConverter;
-import io.github.javaquasar.hazelcast.toolkit.spring.test.l2issue.SharedL2CacheKeyIssueTestApplication;
+import io.github.javaquasar.hazelcast.toolkit.boot4.issue.Boot4IssueTestApplication;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration test verifying that Hibernate L2 cache key scenarios work correctly
- * under the Boot 4 auto-configuration stack with Hibernate 6.
+ * under the Boot 4 auto-configuration stack with Hibernate 7.
  *
  * <p>Uses an in-process Hazelcast member (via {@link Boot4L2CacheTestConfiguration}) and an
  * H2 in-memory database — no Testcontainers required.
@@ -36,11 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * converter, {@code @ManyToOne} composite key, and simple entity with converted primary key.
  *
  * <p>Boot 3 exercises the same entity set against PostgreSQL via Testcontainers;
- * Boot 4 uses H2 as a deliberate infrastructure simplification — the Hibernate 6 L2 behaviour
+ * Boot 4 uses H2 as a deliberate infrastructure simplification — the Hibernate 7 L2 behaviour
  * under test is the same regardless of the underlying database.
  */
 @SpringBootTest(
-        classes = SharedL2CacheKeyIssueTestApplication.class,
+        classes = Boot4IssueTestApplication.class,
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:boot4l2issue;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
                 "spring.datasource.driver-class-name=org.h2.Driver",
@@ -78,7 +78,7 @@ class Boot4HibernateL2CacheKeyIssueIntegrationTest {
     }
 
     @Test
-    void supportsCompositeKeyWithManyToOneAndConverterOnHibernate6() {
+    void supportsCompositeKeyWithManyToOneAndConverterOnHibernate7() {
         Long userId = persistUser("user-a");
         transactionTemplate.executeWithoutResult(status -> {
             SharedIssueUser userRef = entityManager.getReference(SharedIssueUser.class, userId);

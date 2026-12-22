@@ -3,7 +3,7 @@ package io.github.javaquasar.hazelcast.toolkit.boot4;
 import com.hazelcast.cache.HazelcastCacheManager;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.boot4.l2.Boot4L2CacheTestConfiguration;
-import io.github.javaquasar.hazelcast.toolkit.spring.test.boot.SharedTestApplication;
+import io.github.javaquasar.hazelcast.toolkit.boot4.app.Boot4TestApplication;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntity;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntityRepository;
 import io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastHibernateL2AutoConfiguration;
@@ -12,7 +12,7 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.jcache.JCacheCacheManager;
@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * exclusively from {@code META-INF/spring/AutoConfiguration.imports}.
  */
 @SpringBootTest(
-        classes = SharedTestApplication.class,
+        classes = Boot4TestApplication.class,
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:boot4autoconfig;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
                 "spring.datasource.driver-class-name=org.h2.Driver",
