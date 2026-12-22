@@ -820,3 +820,8 @@ Collect all generated Central Portal bundles into one folder:
 GPG signing can use either in-memory Gradle properties (`signingKey`, `signingPassword`, optional `signingKeyId`) or the local GPG command (`useGpgCmd=true`). Staging repositories are written under each published module's `build/staging-repo/`, and the final ZIP bundles are collected under `build/central-bundles/`.
 
 For a full release walkthrough, see [docs/release-publishing.md](docs/release-publishing.md) and the private operator notes in [SECRETS.md](SECRETS.md).
+
+## Development Plans
+
+- [Toolkit roadmap through 1.0](docs/roadmap-to-1.0.md)
+- [Multi-agent planning, analysis, and testing](docs/multi-agent-plan.md)

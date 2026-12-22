@@ -1,5 +1,9 @@
 # Hazelcast Toolkit Starter Roadmap
 
+The milestones below cover earlier releases. For work after `0.12.2`, see the
+[roadmap through 1.0](roadmap-to-1.0.md) and the
+[multi-agent development plan](multi-agent-plan.md).
+
 This roadmap focuses on making the Spring Boot starters more reliable,
 observable, and pleasant to operate in real services.
 
