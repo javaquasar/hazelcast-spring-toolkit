@@ -23,6 +23,15 @@ allprojects {
     version = findProperty('releaseVersion') ?: findProperty('version')
 
     repositories {
+        def candidate = providers.gradleProperty('toolkitStagingRepo')
+        if (candidate.isPresent()) {
+            exclusiveContent {
+                forRepository {
+                    maven { url = rootProject.file(candidate.get()) }
+                }
+                filter { includeGroup 'io.github.javaquasar' }
+            }
+        }
         mavenCentral()
     }
 }
@@ -48,7 +57,7 @@ subprojects {
         useJUnitPlatform()
         if (System.getenv('CI') == 'true') {
             testLogging {
-                events "failed"
+                events "failed", "skipped"
                 exceptionFormat "full"
             }
         }

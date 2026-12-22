@@ -4,6 +4,9 @@ import com.hazelcast.config.CompactSerializationConfig;
 import com.hazelcast.config.Config;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compacttest.TestHzCompactEntity;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compacttest.TestHzCompactExplicitEntity;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastConnectionSettingsResolver;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
 import io.github.javaquasar.hazelcast.toolkit.scan.reflections.ReflectionsClassScanner;
 import org.junit.jupiter.api.Test;
 
@@ -13,9 +16,83 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HazelcastMemberFactoryTest {
+
+    @Test
+    void invalidPortsAndSeedsFailDuringConfigCreationWithoutEchoingAddresses() {
+        HazelcastMemberFactory factory = new HazelcastMemberFactory(new ReflectionsClassScanner());
+        for (int port : List.of(-1, 65536)) {
+            IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                    () -> factory.createMemberConfig("", "cluster", port, false, "", false, false, List.of(), null));
+            assertEquals("hazelcast.toolkit.member.network.port must be in the range 0-65535", error.getMessage());
+        }
+
+        IllegalArgumentException addressError = assertThrows(IllegalArgumentException.class,
+                () -> factory.createMemberConfig("", "cluster", 5701, false, "private-host:secret",
+                        false, false, List.of(), null));
+        assertTrue(addressError.getMessage().contains("hazelcast.toolkit.member.network.public-address"));
+        assertFalse(addressError.getMessage().contains("secret"));
+        assertFalse(addressError.getMessage().contains("private-host"));
+
+        IllegalArgumentException seedError = assertThrows(IllegalArgumentException.class,
+                () -> factory.createMemberConfig("", "cluster", 5701, false, "", false, false, List.of(" "), null));
+        assertTrue(seedError.getMessage().contains("hazelcast.toolkit.member.network.join.tcp-ip-members[0]"));
+    }
+
+    @Test
+    void customizerCanReplaceInvalidMemberPortsOrDisableTcpIp() {
+        HzToolkitProperties toolkit = new HzToolkitProperties();
+        toolkit.getNetwork().setSeedMembers(List.of("one:5701,two:70000"));
+        List<String> seeds = HazelcastConnectionSettingsResolver.seedMembers(
+                toolkit, new HazelcastClientProperties(), HzToolkitProperties.Instance.Mode.MEMBER);
+        HazelcastMemberFactory replacing = new HazelcastMemberFactory(new ReflectionsClassScanner(),
+                List.of(config -> config.getNetworkConfig().getJoin().getTcpIpConfig()
+                        .setMembers(List.of("10.0.0.1-9:5701"))));
+        Config config = replacing.createMemberConfig("", "cluster", 5701, true, "", false, false, seeds, null);
+        assertEquals(List.of("10.0.0.1-9:5701"), config.getNetworkConfig().getJoin().getTcpIpConfig().getMembers());
+
+        HazelcastMemberFactory disabling = new HazelcastMemberFactory(new ReflectionsClassScanner(),
+                List.of(c -> c.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(false)));
+        Config multicast = disabling.createMemberConfig("", "cluster", 5701, true, "", false, true, seeds, null);
+        assertFalse(multicast.getNetworkConfig().getJoin().getTcpIpConfig().isEnabled());
+
+        HazelcastMemberFactory plain = new HazelcastMemberFactory(new ReflectionsClassScanner());
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> plain.createMemberConfig("", "cluster", 5701, true, "", false, false, seeds, null));
+        assertTrue(error.getMessage().contains("hazelcast.toolkit.network.seed-members[0]"));
+    }
+
+    @Test
+    void onlyActiveCustomizedTcpIpAddressesAreValidated() {
+        HazelcastMemberFactory factory = new HazelcastMemberFactory(new ReflectionsClassScanner(),
+                List.of(config -> config.getNetworkConfig().getJoin().getTcpIpConfig().setMembers(List.of("host:0"))));
+
+        Config standalone = factory.createMemberConfig("", "cluster", 5701, true, "", false, false, List.of(), null);
+        assertFalse(standalone.getNetworkConfig().getJoin().getTcpIpConfig().isEnabled());
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> factory.createMemberConfig("", "cluster", 5701, true, "", false, false, List.of("host"), null));
+        assertTrue(error.getMessage().contains("hazelcast.toolkit.member.network.join.tcp-ip-members[0]"));
+    }
+
+    @Test
+    void rejectsMulticastAndTcpIpOnlyWhenBothRemainEnabledAfterCustomization() {
+        HazelcastMemberFactory factory = new HazelcastMemberFactory(new ReflectionsClassScanner());
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> factory.createMemberConfig("", "cluster", 5701, true, "", false, true, List.of("host"), null));
+        assertTrue(error.getMessage().contains("hazelcast.toolkit.member.network.join.multicast-enabled"));
+        assertTrue(error.getMessage().contains("hazelcast.toolkit.network.seed-members"));
+        assertTrue(error.getMessage().contains("hazelcast.toolkit.member.network.join.tcp-ip-members"));
+
+        HazelcastMemberFactory customized = new HazelcastMemberFactory(new ReflectionsClassScanner(),
+                List.of(config -> config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false)));
+        Config config = customized.createMemberConfig("", "cluster", 65535, false, "[::1]:5701",
+                true, true, List.of("host:5701;other:5702"), null);
+        assertTrue(config.getNetworkConfig().getJoin().getAutoDetectionConfig().isEnabled());
+        assertEquals(List.of("host:5701", "other:5702"), config.getNetworkConfig().getJoin().getTcpIpConfig().getMembers());
+    }
 
     @Test
     void createMemberConfigAppliesPropertiesCompactTypesAndCustomizers() throws Exception {

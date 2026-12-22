@@ -70,7 +70,7 @@ public final class HazelcastHibernateInstanceConfigurer {
         }
         String configuredName = String.valueOf(configured).trim();
         if (!actualInstanceName.equals(configuredName)) {
-            throw incompatibleProperty(actualMode, COMMON_INSTANCE_NAME, configured);
+            throw incompatibleProperty(actualMode, COMMON_INSTANCE_NAME);
         }
         return configuredName;
     }
@@ -91,11 +91,8 @@ public final class HazelcastHibernateInstanceConfigurer {
         }
 
         String value = String.valueOf(configured).trim().toLowerCase(Locale.ROOT);
-        if (!value.equals("true") && !value.equals("false")) {
-            throw incompatibleProperty(actualMode, USE_NATIVE_CLIENT, configured);
-        }
-        if (Boolean.parseBoolean(value) != expected) {
-            throw incompatibleProperty(actualMode, USE_NATIVE_CLIENT, configured);
+        if (!Boolean.toString(expected).equals(value)) {
+            throw incompatibleProperty(actualMode, USE_NATIVE_CLIENT);
         }
     }
 
@@ -110,7 +107,7 @@ public final class HazelcastHibernateInstanceConfigurer {
             return;
         }
         if (!actualName.equals(String.valueOf(configured).trim())) {
-            throw incompatibleProperty(actualMode, propertyName, configured);
+            throw incompatibleProperty(actualMode, propertyName);
         }
     }
 
@@ -124,11 +121,10 @@ public final class HazelcastHibernateInstanceConfigurer {
 
     private static IllegalStateException incompatibleProperty(
             Mode actualMode,
-            String propertyName,
-            Object configuredValue) {
+            String propertyName) {
         return new IllegalStateException(
                 "Hazelcast toolkit Hibernate L2 detected a " + actualMode +
-                " instance, but " + propertyName + " is set to '" + configuredValue + "'. " +
+                " instance, but " + propertyName + " conflicts with the live topology. " +
                 "Remove mode-specific Hibernate Hazelcast properties and let the toolkit " +
                 "derive them from the live Hazelcast topology."
         );

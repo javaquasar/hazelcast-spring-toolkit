@@ -6,12 +6,19 @@ import com.hazelcast.cluster.Member;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.core.LifecycleService;
+import io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastHealthAutoConfiguration;
+import io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastToolkitAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.lang.reflect.Proxy;
-import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,6 +35,79 @@ class HazelcastToolkitHealthIndicatorTest {
         assertThat(health.getDetails()).containsEntry("lifecycleRunning", true);
         assertThat(health.getDetails()).containsEntry("clusterState", "ACTIVE");
         assertThat(health.getDetails()).containsEntry("memberCount", 1);
+        assertThat(health.getDetails()).containsEntry("dataMemberCount", 1)
+                .containsEntry("liteMemberCount", 0).containsEntry("liteMember", false);
+    }
+
+    @Test
+    void liteOnlyMemberIsUpUnlessDataReadinessIsRequired() {
+        Member local = member(true);
+        HazelcastInstance lite = hazelcastInstance(true, local, () -> Set.of(local));
+        Health health = new HazelcastToolkitHealthIndicator(lite).health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry("liteMember", true)
+                .containsEntry("memberCount", 1).containsEntry("dataMemberCount", 0)
+                .containsEntry("liteMemberCount", 1).doesNotContainKey("reason");
+
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(ConfigurationPropertiesAutoConfiguration.class,
+                        HazelcastToolkitAutoConfiguration.class, HazelcastHealthAutoConfiguration.class))
+                .withBean(HazelcastInstance.class, () -> lite)
+                .withPropertyValues("hazelcast.toolkit.health.enabled=true");
+        runner.run(context -> assertThat(context.getBean(HazelcastToolkitHealthIndicator.class)
+                .health().getStatus()).isEqualTo(Status.UP));
+        runner.withPropertyValues("hazelcast.toolkit.health.require-data-member=true").run(context -> {
+            Health strict = context.getBean(HazelcastToolkitHealthIndicator.class).health();
+            assertThat(strict.getStatus()).isEqualTo(Status.DOWN);
+            assertThat(strict.getDetails()).containsEntry("reason", "NO_DATA_MEMBERS");
+        });
+    }
+
+    @Test
+    void healthAutoConfigurationAlsoWorksWithOnlyAnExternalInstance() {
+        Member local = member(true);
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(HazelcastHealthAutoConfiguration.class))
+                .withBean(HazelcastInstance.class, () -> hazelcastInstance(true, local, () -> Set.of(local)))
+                .withPropertyValues("hazelcast.toolkit.health.enabled=true",
+                        "hazelcast.toolkit.health.require-data-member=true")
+                .run(context -> assertThat(context.getBean(HazelcastToolkitHealthIndicator.class)
+                        .health().getDetails()).containsEntry("reason", "NO_DATA_MEMBERS"));
+    }
+
+    @Test
+    void clientCanBeConnectedWithoutDataMembers() {
+        HazelcastInstance client = hazelcastInstance(true, null, () -> Set.of(member(true)));
+        Health health = new HazelcastToolkitHealthIndicator(client, true).health();
+        assertThat(health.getStatus()).isEqualTo(Status.DOWN);
+        assertThat(health.getDetails()).containsEntry("connected", true)
+                .containsEntry("reason", "NO_DATA_MEMBERS").doesNotContainKey("liteMember");
+    }
+
+    @Test
+    void strictClientUsesOneViewPerCheckAndRecoversAfterUnavailableMembership() {
+        AtomicInteger reads = new AtomicInteger();
+        HazelcastInstance client = hazelcastInstance(true, null, () -> switch (reads.incrementAndGet()) {
+            case 1 -> Set.of();
+            case 2 -> throw new IllegalStateException("membership unavailable");
+            default -> Set.of(member(false));
+        });
+        HazelcastToolkitHealthIndicator indicator = new HazelcastToolkitHealthIndicator(client, true);
+        Health empty = indicator.health();
+        assertThat(empty.getStatus()).isEqualTo(Status.DOWN);
+        assertThat(empty.getDetails()).containsEntry("connected", false).containsEntry("memberCount", 0)
+                .containsEntry("dataMemberCount", 0).containsEntry("liteMemberCount", 0)
+                .containsEntry("reason", "NO_MEMBERS");
+        Health unavailable = indicator.health();
+        assertThat(unavailable.getStatus()).isEqualTo(Status.DOWN);
+        assertThat(unavailable.getDetails()).containsEntry("connected", false).containsEntry("memberCount", -1)
+                .containsEntry("dataMemberCount", -1).containsEntry("liteMemberCount", -1)
+                .containsEntry("reason", "MEMBERSHIP_UNAVAILABLE");
+        Health recovered = indicator.health();
+        assertThat(recovered.getStatus()).isEqualTo(Status.UP);
+        assertThat(recovered.getDetails()).containsEntry("connected", true)
+                .containsEntry("dataMemberCount", 1).doesNotContainKey("reason");
+        assertThat(reads.get()).isEqualTo(3);
     }
 
     @Test
@@ -87,6 +167,12 @@ class HazelcastToolkitHealthIndicatorTest {
     }
 
     private static HazelcastInstance hazelcastInstance(boolean running, int memberCount, boolean failCluster, boolean memberMode) {
+        Member member = member(false);
+        return hazelcastInstance(running, memberMode ? member : null,
+                failCluster ? null : () -> memberCount > 0 ? Set.of(member) : Set.of());
+    }
+
+    private static HazelcastInstance hazelcastInstance(boolean running, Member local, Supplier<Set<Member>> members) {
         LifecycleService lifecycleService = proxy(LifecycleService.class, (proxy, method, args) -> {
             if ("isRunning".equals(method.getName())) {
                 return running;
@@ -94,13 +180,8 @@ class HazelcastToolkitHealthIndicatorTest {
             return defaultValue(method.getReturnType());
         });
         Cluster cluster = proxy(Cluster.class, (proxy, method, args) -> {
-            if (failCluster) {
-                throw new IllegalStateException("cluster unavailable");
-            }
             if ("getMembers".equals(method.getName())) {
-                return memberCount > 0
-                        ? Collections.singleton(member())
-                        : Collections.emptySet();
+                return members.get();
             }
             if ("getClusterState".equals(method.getName())) {
                 return ClusterState.ACTIVE;
@@ -115,7 +196,13 @@ class HazelcastToolkitHealthIndicatorTest {
                 return lifecycleService;
             }
             if ("getCluster".equals(method.getName())) {
+                if (members == null) {
+                    throw new IllegalStateException("cluster unavailable");
+                }
                 return cluster;
+            }
+            if ("getMap".equals(method.getName())) {
+                throw new AssertionError("Health must not access maps");
             }
             if ("getConfig".equals(method.getName())) {
                 Config config = new Config();
@@ -123,15 +210,16 @@ class HazelcastToolkitHealthIndicatorTest {
                 return config;
             }
             if ("getLocalEndpoint".equals(method.getName())) {
-                return memberMode ? member() : proxy(method.getReturnType(), (endpointProxy, endpointMethod, endpointArgs) ->
+                return local != null ? local : proxy(method.getReturnType(), (endpointProxy, endpointMethod, endpointArgs) ->
                         defaultValue(endpointMethod.getReturnType()));
             }
             return defaultValue(method.getReturnType());
         });
     }
 
-    private static Member member() {
-        return proxy(Member.class, (proxy, method, args) -> defaultValue(method.getReturnType()));
+    private static Member member(boolean lite) {
+        return proxy(Member.class, (proxy, method, args) ->
+                "isLiteMember".equals(method.getName()) ? lite : defaultValue(method.getReturnType()));
     }
 
     @SuppressWarnings("unchecked")

@@ -9,21 +9,26 @@ import com.hazelcast.map.IMap;
 import com.hazelcast.nearcache.NearCacheStats;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.util.PatternMatchUtils;
 
 import javax.cache.Cache;
 import javax.cache.CacheManager;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
 /**
@@ -59,221 +64,217 @@ public class HazelcastNearCacheMetricsBinder implements MeterBinder, DisposableB
 
     private final CacheManager cacheManager;
     private final HazelcastInstance hazelcastInstance;
-    private final Set<MeterRegistry> boundRegistries = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<String, NearCacheMetricTarget> mapTargets = new ConcurrentHashMap<>();
-    private final Map<String, NearCacheMetricTarget> cacheTargets = new ConcurrentHashMap<>();
-    private final AtomicBoolean listenerRegistered = new AtomicBoolean(false);
+    private final Predicate<String> nameFilter;
+    private final Set<MeterRegistry> registries = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Key, Target> targets = new HashMap<>();
+    private UUID listenerId;
+    private boolean closed;
 
-    private volatile UUID distributedObjectListenerId;
+    public HazelcastNearCacheMetricsBinder(CacheManager cacheManager, HazelcastInstance hazelcastInstance) {
+        this(cacheManager, hazelcastInstance, List.of(), List.of());
+    }
 
-    public HazelcastNearCacheMetricsBinder(CacheManager cacheManager,
-                                           HazelcastInstance hazelcastInstance) {
+    public HazelcastNearCacheMetricsBinder(CacheManager cacheManager, HazelcastInstance hazelcastInstance,
+                                           List<String> include, List<String> exclude) {
         this.cacheManager = cacheManager;
         this.hazelcastInstance = hazelcastInstance;
+        String[] included = include.toArray(String[]::new);
+        String[] excluded = exclude.toArray(String[]::new);
+        this.nameFilter = name -> (included.length == 0 || PatternMatchUtils.simpleMatch(included, name))
+                && !PatternMatchUtils.simpleMatch(excluded, name);
     }
 
     @Override
-    public void bindTo(MeterRegistry registry) {
-        synchronized (boundRegistries) {
-            if (!boundRegistries.add(registry)) {
-                return;
+    public synchronized void bindTo(MeterRegistry registry) {
+        if (closed || registries.contains(registry)) {
+            return;
+        }
+        if (listenerId == null) {
+            listenerId = hazelcastInstance.addDistributedObjectListener(new DistributedObjectListener() {
+                @Override
+                public void distributedObjectCreated(DistributedObjectEvent event) {
+                    register(event.getDistributedObject());
+                }
+
+                @Override
+                public void distributedObjectDestroyed(DistributedObjectEvent event) {
+                    unregister(event.getServiceName(), event.getObjectName().toString());
+                }
+            });
+            for (DistributedObject object : hazelcastInstance.getDistributedObjects()) {
+                register(object);
+            }
+            for (String name : cacheManager.getCacheNames()) {
+                if (nameFilter.test(name) && !targets.containsKey(new Key("jcache", name))) {
+                    registerCache(name, null, name, cacheManager.getCache(name));
+                }
             }
         }
-        registerDistributedObjectListener();
-        registerExistingDistributedObjects(registry);
-        registerExistingCaches(registry);
+        Set<Meter> existing = existingMeters(registry);
+        registries.add(registry);
+        targets.forEach((key, target) -> target.bind(key, registry, existing));
+    }
+
+    private static Set<Meter> existingMeters(MeterRegistry registry) {
+        Set<Meter> existing = Collections.newSetFromMap(new IdentityHashMap<>());
+        registry.forEachMeter(meter -> {
+            if (meter.getId().getName().startsWith(METRIC_PREFIX + ".")) {
+                existing.add(meter);
+            }
+        });
+        return existing;
+    }
+
+    private synchronized void register(DistributedObject object) {
+        if (closed || !nameFilter.test(object.getName())) {
+            return;
+        }
+        String name = object.getName();
+        String service = object.getServiceName();
+        if (object instanceof IMap<?, ?> map) {
+            install(new Key("imap", name), new Target(service, name, map,
+                    () -> map.getLocalMapStats().getNearCacheStats()));
+        } else if (object instanceof ICache<?, ?> || service != null && service.toLowerCase(Locale.ROOT).contains("cache")) {
+            if (object instanceof ICache<?, ?> cache) {
+                registerCache(name, service, cache.getPrefixedName(), cache);
+            } else {
+                registerCache(name, service, name, cacheManager.getCache(name));
+            }
+        }
+    }
+
+    private void registerCache(String name, String service, String wireName, Cache<?, ?> cache) {
+        install(new Key("jcache", name), new Target(service, wireName, cache, () -> cacheStats(cache)));
+    }
+
+    private void install(Key key, Target target) {
+        Target previous = targets.get(key);
+        if (previous != null && previous.source == target.source) {
+            return;
+        }
+        targets.put(key, target);
+        if (previous != null) {
+            target.replaced = true;
+            previous.remove();
+        }
+        registries.forEach(registry -> target.bind(key, registry, existingMeters(registry)));
+    }
+
+    private synchronized void unregister(String service, String objectName) {
+        // Hazelcast throws if getDistributedObject() is called on a destroy event.
+        boolean cache = service.toLowerCase(Locale.ROOT).contains("cache");
+        Key key = new Key(cache ? "jcache" : "imap", objectName);
+        Target target = targets.get(key);
+        if (cache && target == null) {
+            for (var entry : targets.entrySet()) {
+                if (entry.getKey().kind.equals("jcache") && objectName.equals(entry.getValue().wireName)) {
+                    key = entry.getKey();
+                    target = entry.getValue();
+                    break;
+                }
+            }
+        }
+        if (target != null && (target.service == null || service.equals(target.service))) {
+            // Destroy events identify names only. Check a replacement against the
+            // live view when its predecessor's destroy may have arrived late.
+            if (target.replaced && hazelcastInstance.getDistributedObjects().stream().anyMatch(target::matches)) {
+                return;
+            }
+            targets.remove(key);
+            target.remove();
+        }
     }
 
     @Override
     public void destroy() {
-        if (distributedObjectListenerId != null) {
-            hazelcastInstance.removeDistributedObjectListener(distributedObjectListenerId);
+        UUID id;
+        synchronized (this) {
+            closed = true;
+            id = listenerId;
+            listenerId = null;
+            registries.forEach(registry -> {
+                Set<Meter> current = existingMeters(registry);
+                targets.values().forEach(target -> target.removeFrom(registry, current));
+            });
+            targets.clear();
+            registries.clear();
+        }
+        if (id != null) {
+            hazelcastInstance.removeDistributedObjectListener(id);
         }
     }
 
-    private void registerExistingDistributedObjects(MeterRegistry registry) {
-        for (DistributedObject object : hazelcastInstance.getDistributedObjects()) {
-            registerDistributedObject(registry, object);
-        }
-    }
-
-    private void registerExistingCaches(MeterRegistry registry) {
-        for (String cacheName : cacheManager.getCacheNames()) {
-            registerJCacheMetrics(registry, cacheName);
-        }
-    }
-
-    private void registerDistributedObjectListener() {
-        if (!listenerRegistered.compareAndSet(false, true)) {
-            return;
-        }
-        distributedObjectListenerId = hazelcastInstance.addDistributedObjectListener(new DistributedObjectListener() {
-            @Override
-            public void distributedObjectCreated(DistributedObjectEvent event) {
-                for (MeterRegistry registry : boundRegistrySnapshot()) {
-                    registerDistributedObject(registry, event.getDistributedObject());
-                }
-            }
-
-            @Override
-            public void distributedObjectDestroyed(DistributedObjectEvent event) {
-                // Meters remain registered and safely fall back to zero once the
-                // underlying distributed object disappears.
-            }
-        });
-    }
-
-    private MeterRegistry[] boundRegistrySnapshot() {
-        synchronized (boundRegistries) {
-            return boundRegistries.toArray(MeterRegistry[]::new);
-        }
-    }
-
-    private void registerDistributedObject(MeterRegistry registry, DistributedObject object) {
-        if (object instanceof IMap<?, ?>) {
-            registerIMapMetrics(registry, object.getName());
-            return;
-        }
-        if (object instanceof ICache<?, ?> || isCacheDistributedObject(object)) {
-            registerJCacheMetrics(registry, object.getName());
-        }
-    }
-
-    private boolean isCacheDistributedObject(DistributedObject object) {
-        String serviceName = object.getServiceName();
-        return serviceName != null && serviceName.toLowerCase(Locale.ROOT).contains("cache");
-    }
-
-    private void registerIMapMetrics(MeterRegistry registry, String mapName) {
-        Tags tags = Tags.of("cache", mapName, "kind", "imap");
-        NearCacheMetricTarget target = mapTargets.computeIfAbsent(
-                mapName,
-                ignored -> new NearCacheMetricTarget(
-                        () -> findMapNearCacheStats(mapName) != null,
-                        extractor -> readMapNearCacheCounter(mapName, extractor),
-                        extractor -> readMapNearCacheGauge(mapName, extractor)
-                )
-        );
-        registerNearCacheMeters(registry, tags, target);
-    }
-
-    private void registerJCacheMetrics(MeterRegistry registry, String cacheName) {
-        Tags tags = Tags.of("cache", cacheName, "kind", "jcache");
-        NearCacheMetricTarget target = cacheTargets.computeIfAbsent(
-                cacheName,
-                ignored -> new NearCacheMetricTarget(
-                        () -> findJCacheNearCacheStats(cacheName) != null,
-                        extractor -> readJCacheNearCacheCounter(cacheName, extractor),
-                        extractor -> readJCacheNearCacheGauge(cacheName, extractor)
-                )
-        );
-        registerNearCacheMeters(registry, tags, target);
-    }
-
-    private void registerNearCacheMeters(
-            MeterRegistry registry,
-            Tags tags,
-            NearCacheMetricTarget target) {
-
-        Gauge.builder(METRIC_PREFIX + ".enabled", target, meterTarget -> meterTarget.enabledSupplier.isEnabled() ? 1.0d : 0.0d)
-                .tags(tags)
-                .register(registry);
-
-        FunctionCounter.builder(METRIC_PREFIX + ".hits", target, meterTarget -> meterTarget.counterReader.read(NearCacheStats::getHits))
-                .tags(tags)
-                .register(registry);
-        FunctionCounter.builder(METRIC_PREFIX + ".misses", target, meterTarget -> meterTarget.counterReader.read(NearCacheStats::getMisses))
-                .tags(tags)
-                .register(registry);
-        FunctionCounter.builder(METRIC_PREFIX + ".invalidations", target, meterTarget -> meterTarget.counterReader.read(NearCacheStats::getInvalidations))
-                .tags(tags)
-                .register(registry);
-        FunctionCounter.builder(METRIC_PREFIX + ".evictions", target, meterTarget -> meterTarget.counterReader.read(NearCacheStats::getEvictions))
-                .tags(tags)
-                .register(registry);
-        FunctionCounter.builder(METRIC_PREFIX + ".expirations", target, meterTarget -> meterTarget.counterReader.read(NearCacheStats::getExpirations))
-                .tags(tags)
-                .register(registry);
-
-        Gauge.builder(METRIC_PREFIX + ".owned.entries", target, meterTarget -> meterTarget.gaugeReader.read(NearCacheStats::getOwnedEntryCount))
-                .tags(tags)
-                .register(registry);
-        Gauge.builder(METRIC_PREFIX + ".owned.entry.memory.bytes", target, meterTarget -> meterTarget.gaugeReader.read(NearCacheStats::getOwnedEntryMemoryCost))
-                .tags(tags)
-                .register(registry);
-    }
-
-    private double readMapNearCacheCounter(String mapName, ToLongFunction<NearCacheStats> extractor) {
-        NearCacheStats stats = findMapNearCacheStats(mapName);
-        return stats == null ? 0.0d : extractor.applyAsLong(stats);
-    }
-
-    private double readMapNearCacheGauge(String mapName, ToLongFunction<NearCacheStats> extractor) {
-        return readMapNearCacheCounter(mapName, extractor);
-    }
-
-    private double readJCacheNearCacheCounter(String cacheName, ToLongFunction<NearCacheStats> extractor) {
-        NearCacheStats stats = findJCacheNearCacheStats(cacheName);
-        return stats == null ? 0.0d : extractor.applyAsLong(stats);
-    }
-
-    private double readJCacheNearCacheGauge(String cacheName, ToLongFunction<NearCacheStats> extractor) {
-        return readJCacheNearCacheCounter(cacheName, extractor);
-    }
-
-    private NearCacheStats findMapNearCacheStats(String mapName) {
-        for (DistributedObject object : hazelcastInstance.getDistributedObjects()) {
-            if (object instanceof IMap<?, ?> map && object.getName().equals(mapName)) {
-                return map.getLocalMapStats().getNearCacheStats();
-            }
-        }
-        return null;
-    }
-
-    @SuppressWarnings("unchecked")
-    private NearCacheStats findJCacheNearCacheStats(String cacheName) {
-        Cache<Object, Object> cache = cacheManager.getCache(cacheName);
-        if (cache == null) {
+    private static NearCacheStats cacheStats(Cache<?, ?> cache) {
+        if (cache == null || cache.isClosed()) {
             return null;
         }
-        try {
-            ICache<Object, Object> hazelcastCache = cache.unwrap(ICache.class);
-            if (hazelcastCache.getLocalCacheStatistics() == null) {
-                return null;
-            }
-            return hazelcastCache.getLocalCacheStatistics().getNearCacheStatistics();
-        } catch (RuntimeException ex) {
-            return null;
+        var stats = (cache instanceof ICache<?, ?> hz ? hz : cache.unwrap(ICache.class)).getLocalCacheStatistics();
+        return stats == null ? null : stats.getNearCacheStatistics();
+    }
+
+    private record Key(String kind, String name) {}
+
+    private static final class Target {
+        private final String service;
+        private final String wireName;
+        private final Object source;
+        private boolean replaced;
+        private final Supplier<NearCacheStats> stats;
+        private final Map<MeterRegistry, List<Meter>> meters = new IdentityHashMap<>();
+
+        Target(String service, String wireName, Object source, Supplier<NearCacheStats> stats) {
+            this.service = service;
+            this.wireName = wireName;
+            this.source = source;
+            this.stats = stats;
         }
-    }
 
-    @FunctionalInterface
-    private interface NearCacheEnabledSupplier {
-        boolean isEnabled();
-    }
+        boolean matches(DistributedObject object) {
+            return object == source;
+        }
 
-    @FunctionalInterface
-    private interface NearCacheCounterReader {
-        double read(ToLongFunction<NearCacheStats> extractor);
-    }
+        double read(ToLongFunction<NearCacheStats> extractor) {
+            try {
+                NearCacheStats current = stats.get();
+                return current == null ? 0 : extractor.applyAsLong(current);
+            } catch (RuntimeException unavailable) {
+                // A concurrent destroy or cache manager shutdown can invalidate the proxy.
+                return 0;
+            }
+        }
 
-    @FunctionalInterface
-    private interface NearCacheGaugeReader {
-        double read(ToLongFunction<NearCacheStats> extractor);
-    }
+        void bind(Key key, MeterRegistry registry, Set<Meter> existing) {
+            Tags tags = Tags.of("cache", key.name, "kind", key.kind);
+            List<Meter> owned = new ArrayList<>(8);
+            meters.put(registry, owned);
+            owned.add(gauge(registry, tags, "enabled", ignored -> 1));
+            owned.add(counter(registry, tags, "hits", NearCacheStats::getHits));
+            owned.add(counter(registry, tags, "misses", NearCacheStats::getMisses));
+            owned.add(counter(registry, tags, "invalidations", NearCacheStats::getInvalidations));
+            owned.add(counter(registry, tags, "evictions", NearCacheStats::getEvictions));
+            owned.add(counter(registry, tags, "expirations", NearCacheStats::getExpirations));
+            owned.add(gauge(registry, tags, "owned.entries", NearCacheStats::getOwnedEntryCount));
+            owned.add(gauge(registry, tags, "owned.entry.memory.bytes", NearCacheStats::getOwnedEntryMemoryCost));
+            owned.removeIf(existing::contains);
+        }
 
-    private static final class NearCacheMetricTarget {
-        private final NearCacheEnabledSupplier enabledSupplier;
-        private final NearCacheCounterReader counterReader;
-        private final NearCacheGaugeReader gaugeReader;
+        private Meter gauge(MeterRegistry registry, Tags tags, String suffix, ToLongFunction<NearCacheStats> read) {
+            return Gauge.builder(METRIC_PREFIX + "." + suffix, this, target -> target.read(read))
+                    .tags(tags).register(registry);
+        }
 
-        private NearCacheMetricTarget(
-                NearCacheEnabledSupplier enabledSupplier,
-                NearCacheCounterReader counterReader,
-                NearCacheGaugeReader gaugeReader) {
-            this.enabledSupplier = enabledSupplier;
-            this.counterReader = counterReader;
-            this.gaugeReader = gaugeReader;
+        private Meter counter(MeterRegistry registry, Tags tags, String suffix, ToLongFunction<NearCacheStats> read) {
+            return FunctionCounter.builder(METRIC_PREFIX + "." + suffix, this, target -> target.read(read))
+                    .tags(tags).register(registry);
+        }
+
+        void remove() {
+            meters.keySet().forEach(registry -> removeFrom(registry, existingMeters(registry)));
+            meters.clear();
+        }
+
+        void removeFrom(MeterRegistry registry, Set<Meter> current) {
+            meters.get(registry).stream().filter(current::contains).forEach(registry::remove);
         }
     }
 }

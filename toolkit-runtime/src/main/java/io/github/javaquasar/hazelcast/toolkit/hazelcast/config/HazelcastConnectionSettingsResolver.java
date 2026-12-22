@@ -1,6 +1,7 @@
 package io.github.javaquasar.hazelcast.toolkit.hazelcast.config;
 
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties.Instance.Mode;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.HazelcastConnectionValidator;
 
 import java.util.List;
 
@@ -31,14 +32,24 @@ public final class HazelcastConnectionSettingsResolver {
             HzToolkitProperties toolkitProperties,
             HazelcastClientProperties clientProperties,
             Mode mode) {
-        List<String> sharedSeedMembers = toolkitProperties.getNetwork().getSeedMembers();
-        if (sharedSeedMembers != null && !sharedSeedMembers.isEmpty()) {
-            return List.copyOf(sharedSeedMembers);
+        if (mode == Mode.NONE) {
+            return List.of();
         }
-        List<String> legacySeedMembers = mode == Mode.MEMBER
-                ? toolkitProperties.getMember().getNetwork().getJoin().getTcpIpMembers()
-                : clientProperties.getNetwork().getClusterMembers();
-        return legacySeedMembers == null ? List.of() : List.copyOf(legacySeedMembers);
+        List<String> seeds = toolkitProperties.getNetwork().getSeedMembers();
+        String path = HazelcastConnectionValidator.SHARED_SEEDS;
+        if (seeds == null || seeds.isEmpty()) {
+            if (mode == Mode.MEMBER) {
+                seeds = toolkitProperties.getMember().getNetwork().getJoin().getTcpIpMembers();
+                path = HazelcastConnectionValidator.MEMBER_SEEDS;
+            } else {
+                seeds = clientProperties.getNetwork().getClusterMembers();
+                path = HazelcastConnectionValidator.CLIENT_SEEDS;
+            }
+        }
+        if (seeds == null) {
+            return List.of();
+        }
+        return HazelcastConnectionValidator.resolvedSeeds(seeds, path);
     }
 
     public static String enterpriseLicenseKey(

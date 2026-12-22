@@ -141,8 +141,8 @@ jobs:
       - name: Check Docker
         run: docker info
 
-      - name: Run release integration tests
-        run: ./gradlew :toolkit-runtime:test :toolkit-spring-boot2:test :toolkit-spring-boot3:test :toolkit-spring-boot4:test :example-spring-boot3:test -PreleaseVersion=${{ needs.release_validation.outputs.version }}
+      - name: Run all module and example tests
+        run: ./gradlew test -PreleaseVersion=${{ needs.release_validation.outputs.version }}
 
       - name: Build signed Central bundle
         env:
@@ -183,6 +183,15 @@ jobs:
                 }
               ' sh {}
 
+      - name: Test example consumers against the exact Central bundle
+        env:
+          RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
+        run: |
+          unzip -q "build/central-bundles/hazelcast-toolkit-${RELEASE_VERSION}-central-bundle.zip" -d "${RUNNER_TEMP}/candidate"
+          ./gradlew :example-spring-boot2:test :example-spring-boot3:test \
+            -PusePublishedToolkit=true "-PtoolkitReleaseVersion=${RELEASE_VERSION}" \
+            "-PtoolkitStagingRepo=${RUNNER_TEMP}/candidate"
+
       - name: Upload Central bundle
         if: needs.release_validation.outputs.dry_run != 'true'
         id: upload
@@ -210,7 +219,7 @@ jobs:
           echo "Uploaded Central deployment: ${DEPLOYMENT_ID}"
 
       - name: Save Central bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: central-bundle-${{ needs.release_validation.outputs.version }}
           path: build/central-bundles/*.zip
@@ -225,7 +234,7 @@ jobs:
 
       - name: Save test reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-test-reports-${{ needs.release_validation.outputs.version }}
           path: |

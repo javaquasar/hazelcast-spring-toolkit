@@ -1,0 +1,299 @@
+# Hazelcast Toolkit Roadmap Through 1.0
+
+This proposal starts from the `0.12.2` branch at `49712b1`. The milestones
+describe an order of work. Version numbers, property names and annotations
+are proposals. Check the [compatibility matrix](compatibility-matrix.md) for
+current support and the [release notes](releases/v0.12.2.md) for shipped APIs.
+
+## Delivery order
+
+| Target | Main outcome | Evidence for completion |
+|---|---|---|
+| 0.12.3 | Reliable release checks, metrics and readiness | Complete test graph, bounded metric collection, lite-only cluster test |
+| 0.13.0 | Verified Spring Boot 4 runtime | Standalone consumer with no Boot 3 artifacts |
+| 0.14.0 | Declarative client Near Cache | YAML binding and two-client invalidation test |
+| 0.15.0 | Predictable reconnect behavior | Bounded outage and recovery tests |
+| 0.16.0 | Compact serialization and topic listeners | Cross-process round trips and listener lifecycle tests |
+| 0.17.0 | Test starter and operational diagnostics | Consumer tests and a read-only Actuator endpoint |
+| Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
+| 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
+
+Start the Boot 4 investigation alongside the patch work. Keep each change
+independently testable. Move changes that alter defaults or require migration
+to a minor release. Use the [multi-agent plan](multi-agent-plan.md) to divide
+larger investigations and assign independent verification.
+
+## 0.12.3 | Operational reliability
+
+### R1. Cover the full release test graph
+
+The release command in [release-central.yml](../.github/workflows/release-central.yml)
+omits the tests in `toolkit-spring-common`, `toolkit-metrics-spring` and
+`example-spring-boot2`. Building a dependent starter can compile a shared
+module without running its tests. The manual `release-confidence` suite also
+omits the two shared test tasks.
+
+- Use the root Gradle `test` task or one shared aggregate for release and
+  release-confidence runs. Keep a focused PR job for fast feedback.
+- Compare the selected tasks with `./gradlew test --dry-run`. Include every
+  module with tests and report the task names and skipped integration tests.
+- Run the suite with Docker available. Retain reports on failure and stop
+  publication on a failing test. Exercise this with a temporary failing test
+  in an isolated CI rehearsal. Keep publication disabled during the rehearsal.
+- Align the [release checklist](release-confidence-checklist.md) and workflow
+  commands. Verify the staged consumer examples before publishing and repeat
+  the published-consumer smoke checks after the artifacts become available.
+
+### R2. Bound Near Cache metric collection
+
+`HazelcastNearCacheMetricsBinder.findMapNearCacheStats` enumerates distributed
+objects for each meter read. Eight reads per map across 100 maps can trigger
+800 enumerations per registry per scrape. This is a call-count estimate.
+Measure elapsed time separately. The destroy callback currently retains meters
+and targets, so unique short-lived names can keep accumulating.
+
+1. Instrument the existing binder with a counting test double. Measure 100
+   and 1,000 maps, with one and two registries. Record enumerations, meter
+   counts and scrape duration under the same JVM settings.
+2. Keep the listener-before-scan ordering. Retain a live map reference per
+   target and read local statistics directly. Resolve JCache handles safely
+   across close and recreation. Never create a map while collecting metrics.
+3. Track the meters owned by the binder in each registry. Remove them and
+   release references on destroy or shutdown. Test duplicate events, an old
+   destroy event racing with recreation, and rebinding the same registry.
+4. Offer optional include and exclude patterns for map and cache names.
+   Define exclusion precedence and preserve existing names, tags and default
+   coverage. Document how removed series affect dashboards.
+
+**Acceptance.** A steady-state scrape performs zero distributed-object
+enumerations. Distinct-name create/destroy cycles return target and meter
+counts to baseline. A recreated map exports fresh statistics exactly once in
+each registry. Compare timings with the original measurements and report
+the results in the change description.
+
+### R3. Separate cluster membership from data readiness
+
+All three health indicators currently consider a running instance with any
+member healthy. A cluster containing only lite members has no data owner.
+
+- Compute a shared snapshot from one membership view. Report `memberCount`,
+  `dataMemberCount`, `liteMemberCount` and local `liteMember` when applicable.
+  Keep client connectivity distinct from the ability to serve data.
+- Offer an opt-in readiness check requiring at least one data member. Report
+  `DOWN` with `NO_DATA_MEMBERS` for a known lite-only view. Distinguish an
+  unavailable membership view from a known empty view. Preserve existing
+  default health behavior and keep liveness independent of cluster outages.
+- Test a standalone lite member, a data member joining and leaving, a
+  disconnected client and a stopped instance. Verify recovery without
+  restarting the application. Avoid map reads and writes in the health path.
+
+### R4. Validate configuration before connecting
+
+Validate effective settings after resolving shared and legacy properties.
+Start with blank seed entries, invalid ports, incompatible discovery options
+and conflicting Hibernate topology keys. Check only active settings. Preserve
+customizer-based discovery and externally provided instances in `NONE` mode.
+
+Use the property path and expected range in each error. Redact license keys,
+credentials and sensitive connection values. Test precedence, defaults,
+missing optional providers and filtered classpaths across all starters.
+Verify that invalid input fails before opening a connection. Introduce stricter
+checks for previously accepted inputs with migration guidance in a minor release.
+
+## 0.13.0 | Spring Boot 4 and shared integration code
+
+### B1. Test the actual Boot 4 runtime
+
+At the baseline, [the Boot 4 build](../toolkit-spring-boot4/build.gradle)
+uses Boot 3 stubs and resolves `spring-boot:3.5.7` on its test runtime.
+Reproduce the dependency selection with
+
+```bash
+./gradlew :toolkit-spring-boot4:dependencyInsight --configuration testRuntimeClasspath --dependency org.springframework.boot:spring-boot
+```
+
+1. Introduce `example-spring-boot4` using the Boot 4 dependency platform.
+   Run it as a consumer of locally staged artifacts as well as project modules.
+   Assert the running Boot version and inspect the resolved runtime graph.
+2. Replace `boot3Stubs` with the Boot 4 modules owning the required types.
+   Adapt Hibernate customization, health and Actuator endpoint registration.
+   Align Spring, Hibernate, JPA, Micrometer and test dependencies with the
+   selected platform. Check shared fixtures for accidental Boot 3 dependencies.
+3. Test minimal startup, client, full member, lite member and an external
+   instance. Cover JCache, native Spring Cache, Hibernate L2 and Actuator
+   with the relevant optional libraries present and absent. Assert actual
+   bean activation and cache operations to catch silent backoff.
+4. Add the example to release checks and published-consumer smoke tests.
+   Fail the Boot 4 job if Boot 3 jars enter the runtime or a task injects
+   them directly. Update the compatibility matrix from resolved versions.
+
+### B2. Reduce starter duplication incrementally
+
+Put configuration resolution, validation and topology rules in
+`toolkit-runtime` where they can remain Spring-independent. Share health
+snapshots, diagnostic formatting and Hibernate property translation in
+`toolkit-spring-common`. Keep Boot annotations, conditions, bean lifecycle
+and version-specific framework types in each starter.
+
+Extract one behavior per change after adding characterization tests. Reuse
+the same input cases across starters and assert bean counts, property maps,
+customizer ordering and user bean precedence. Check that the common artifact
+still loads in Boot 2 without pulling in newer Spring or Jakarta-only types.
+
+## 0.14.0 | Declarative Near Cache
+
+Start with client `IMap` configuration. Treat JCache region naming and member
+Near Cache as separate design decisions. The proposed binding looks like this.
+
+```yaml
+hazelcast:
+  toolkit:
+    near-cache:
+      enabled: true
+      maps:
+        users:
+          time-to-live-seconds: 300
+          max-idle-seconds: 60
+          invalidate-on-change: true
+          eviction:
+            size: 10000
+            policy: LRU
+```
+
+- Translate entries to Hazelcast configuration before applying user
+  customizers. Define duplicate and wildcard precedence, time units, zero
+  semantics and supported eviction policies. Leave existing customizers
+  untouched when the feature is disabled.
+- Add IDE metadata and examples for exact names, wildcard names and disabled
+  caching. Verify invalid values identify the offending map and property.
+- Warm one client's cache and mutate through a second client. Assert a
+  near-cache hit, eventual invalidation, updated value, TTL and idle expiry.
+  Check metrics against the same objects. Verify that member and external
+  instance modes do not silently acquire client settings.
+
+## 0.15.0 | Connection resilience
+
+Expose client reconnect mode, startup connection timeout, initial and maximum
+backoff, multiplier and jitter. Document units, ranges, retry exhaustion and
+how startup differs from losing an established connection. Preserve Hazelcast
+defaults when properties are absent and keep programmatic customization last.
+
+Use bounded tests for an unavailable cluster at startup, loss of one member,
+total outage, recovery and shutdown during retries. Observe readiness and
+connection transitions. Check that listeners receive one event after recovery,
+old cache entries are invalidated as configured and no extra client remains.
+Use deterministic configuration tests for backoff values and generous
+deadlines for real network tests. Record elapsed recovery time on failure.
+
+## 0.16.0 | Serialization and messaging
+
+### S1. Multiple Compact packages and managed serializers
+
+Support a list of base packages alongside the existing single package.
+Specify merge order and deduplicate overlapping scans by class. Detect
+duplicate Compact type names and incompatible or null `getCompactClass()`
+results before registration. Include both types in collision diagnostics.
+
+Allow a Spring adapter to supply a unique serializer bean with injected
+dependencies. Fall back to the existing no-argument constructor when no bean
+exists. Report ambiguity explicitly and preserve the standalone runtime path.
+Test overlapping packages, constructor injection, missing constructors,
+ambiguous beans and reflective types. Exchange values between separately
+started clients and members using both old and new configurations.
+
+### S2. Topic listeners
+
+Design `@HzTopicListener` and `@HzReliableTopicListener` alongside
+`@HzIMapListener`. Define topic name resolution, supported listener types,
+ordering expectations, error handling and reliable-topic loss policy.
+Record registration IDs per instance, topic and bean. Unregister only owned
+registrations during context shutdown.
+
+Test proxied beans, duplicate discovery, invalid signatures, reconnect,
+context restart and reliable-topic sequence loss. Verify delivery through a
+real cluster. Document delivery guarantees and provide an idempotent consumer
+example without promising exactly-once processing.
+
+## 0.17.0 | Consumer testing and diagnostics
+
+### T1. Publish an opt-in test starter
+
+Review `toolkit-testcontainers` and shared fixtures. Extract a minimal public
+test API for an isolated embedded cluster and an optional container-backed
+cluster. Provide unique names, dynamic ports, property injection and cleanup
+on failed startup. Leave internal JPA fixtures private.
+
+Exercise two contexts concurrently, restart one and verify data isolation.
+Run a staged consumer using test scope only. Inspect the production runtime
+graph for leaked test dependencies and verify embedded tests work without
+Docker. Document explicit container prerequisites and teardown behavior.
+
+### T2. Add a read-only toolkit endpoint
+
+Propose an opt-in `/actuator/hazelcastToolkit` endpoint summarizing effective
+mode, membership, routing, cache providers, listener counts and Compact
+registrations. Use an allowlist of safe fields. Bound large collections and
+avoid raw configuration, secrets, cache keys, values and seed addresses.
+
+Reuse the health snapshot. Keep the existing active Near Cache probe separate.
+Verify disabled and unexposed defaults, redaction using sentinel values,
+degraded responses during disconnection and absence of cache reads, writes,
+evictions or object creation. Include a sample response in the operations guide.
+
+## Compatibility decisions before 1.0
+
+### C1. Hazelcast 5.5, 5.6 and 5.7
+
+The baseline targets `5.7.0`. The public `com.hazelcast.client.config.RoutingMode`
+used by `HazelcastClientFactory` is absent from the `5.5.0` jar. The member
+JCache path also references `com.hazelcast.cache.impl.HazelcastServerCachingProvider`.
+Investigate these dependencies before expanding the support statement.
+
+1. Identify consumers needing older Java libraries separately from consumers
+   connecting a 5.7 client to older servers. Record the required combinations.
+2. Compare public routing and JCache APIs in all three jars. Prototype a
+   narrow adapter if needed. Preserve both routing modes, the supplied
+   instance and client/member provider selection. Isolate any unavoidable
+   internal dependency and document its failure mode.
+3. Build the candidate once. Run isolated consumers against that same
+   artifact with aligned `hazelcast` and optional `hazelcast-spring` versions
+   of `5.5.0`, `5.6.0` and `5.7.0`. Assert resolved versions, record artifact
+   checksums and test routing, Compact, JCache, listeners and Hibernate L2.
+   Run separate client/server combinations where required.
+4. Publish only verified combinations. If maintaining a single artifact
+   requires fragile fallbacks, retain the 5.7 baseline and document options
+   for legacy consumers. Record the decision in the compatibility matrix.
+
+### C2. Multiple clusters
+
+Prototype two named clients with identical map names. Define a default
+instance, qualifiers and ownership for cache managers, listener registration,
+customizers, health and metrics. Require explicit selection for ambiguous
+injection. Preserve the existing single-instance configuration.
+
+Demonstrate independent writes, failure of one cluster, correct listener
+delivery, bounded metric labels and shutdown of toolkit-owned clients only.
+Decide whether Hibernate requires a separate persistence unit per cluster.
+Schedule a dedicated minor release if the prototype meets these criteria.
+
+### C3. Spring AOT and native images
+
+Inventory runtime scanning, reflective constructors, proxies and resource
+lookups. Prototype build-time Compact and listener registration plus runtime
+hints in the modern starter. Keep a JVM fallback. Build and launch a native
+consumer in CI, perform a Compact round trip and receive a listener event.
+Record build cost, startup, unsupported optional integrations and dependency
+limitations. Scope support to the combinations actually exercised.
+
+## 1.0.0 | Release criteria
+
+- Compare public Java APIs with the previous published artifacts using an
+  API compatibility report. Review removals, overloads and deprecated scanner
+  APIs. Document replacements and migration windows.
+- Snapshot configuration keys, defaults, metadata, metric names, tags and
+  endpoint fields. Verify existing example configurations still start.
+- Run consumer tests on each supported Boot and Hazelcast combination.
+  Record the actual runtime versions and distinguish skipped tests from passes.
+- Publish an upgrade guide, support matrix and release evidence. Record any
+  deferred prototype explicitly so experimental integrations stay outside
+  the stable contract until verified.

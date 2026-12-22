@@ -130,6 +130,9 @@ If `hazelcastToolkit` is `DOWN`, inspect the details:
 |---|---|
 | `lifecycleRunning=false` | The Hazelcast client lifecycle is stopped. |
 | `memberCount=0` | The client is running but cannot see a cluster member. |
+| `reason=NO_DATA_MEMBERS` | Strict readiness is enabled and all visible members are lite members. Check data-member availability. |
+| `reason=MEMBERSHIP_UNAVAILABLE` | The membership view could not be read. Counts are reported as `-1`. |
+| `reason=CLIENT_DISCONNECTED` | A disconnect event invalidated the previous membership view. Check connectivity and reconnect settings. |
 | `clusterState` | Hazelcast cluster state as seen by the client. |
 | `error` | The health indicator could not inspect Hazelcast status. |
 

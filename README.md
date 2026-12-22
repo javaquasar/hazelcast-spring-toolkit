@@ -733,8 +733,11 @@ Examples:
 | `compact.base-package` | _(empty)_ | Root package to scan for `@HzCompact` classes |
 | `spring-cache.mode` | `JCACHE` | Spring Cache manager mode: `JCACHE` \| `NATIVE` \| `NONE` |
 | `metrics.enabled` | `false` | Enable Hibernate L2 metrics and client near-cache metrics; the near-cache binder is omitted in member mode |
+| `metrics.near-cache-include` | `[]` | Include map and cache names matching any wildcard pattern. Empty includes all names. |
+| `metrics.near-cache-exclude` | `[]` | Exclude matching names even when included. Use `*` for any sequence of characters. |
 | `metrics.diagnostic-endpoint.enabled` | `false` | Enable the optional `/hz-toolkit/...` diagnostic controller separately from metrics publishing |
 | `health.enabled` | `false` | Enable the optional Hazelcast toolkit health indicator for `/actuator/health` |
+| `health.require-data-member` | `false` | Require a visible data member for the toolkit health indicator to report UP |
 | `hibernate.l2.enabled` | `false` | Activate Hibernate second-level cache support |
 | `hibernate.l2.region-factory` | `JCACHE` | RegionFactory type: `JCACHE` \| `HAZELCAST_LOCAL` \| `HAZELCAST` |
 | `hibernate.l2.extended-config` | `false` | Apply full property set (region.factory_class, query cache, statistics) |
@@ -820,3 +823,8 @@ Collect all generated Central Portal bundles into one folder:
 GPG signing can use either in-memory Gradle properties (`signingKey`, `signingPassword`, optional `signingKeyId`) or the local GPG command (`useGpgCmd=true`). Staging repositories are written under each published module's `build/staging-repo/`, and the final ZIP bundles are collected under `build/central-bundles/`.
 
 For a full release walkthrough, see [docs/release-publishing.md](docs/release-publishing.md) and the private operator notes in [SECRETS.md](SECRETS.md).
+
+## Development Plans
+
+- [Toolkit roadmap through 1.0](docs/roadmap-to-1.0.md)
+- [Multi-agent planning, analysis, and testing](docs/multi-agent-plan.md)

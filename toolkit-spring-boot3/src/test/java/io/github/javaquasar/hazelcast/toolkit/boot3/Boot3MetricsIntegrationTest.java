@@ -116,6 +116,15 @@ class Boot3MetricsIntegrationTest extends TestcontainersEnvironment {
         cacheManager.createCache(runtimeCacheName, new MutableConfiguration<>());
         Gauge runtimeCacheGauge = waitForGauge("hazelcast.toolkit.near.cache.enabled", runtimeCacheName, "jcache");
         assertNotNull(runtimeCacheGauge);
+
+        hazelcastInstance.getMap(runtimeMapName).destroy();
+        cacheManager.destroyCache(runtimeCacheName);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertTrue(meterRegistry.find("hazelcast.toolkit.near.cache.enabled")
+                    .tag("cache", runtimeMapName).meters().isEmpty());
+            assertTrue(meterRegistry.find("hazelcast.toolkit.near.cache.enabled")
+                    .tag("cache", runtimeCacheName).meters().isEmpty());
+        });
     }
 
     private Gauge waitForGauge(String metricName, String cacheName, String kind) {

@@ -334,7 +334,25 @@ public class HzToolkitProperties {
      */
     public static class Metrics {
         private boolean enabled = false;
+        private java.util.List<String> nearCacheInclude = java.util.List.of();
+        private java.util.List<String> nearCacheExclude = java.util.List.of();
         private DiagnosticEndpoint diagnosticEndpoint = new DiagnosticEndpoint();
+
+        public java.util.List<String> getNearCacheInclude() {
+            return nearCacheInclude;
+        }
+
+        public void setNearCacheInclude(java.util.List<String> nearCacheInclude) {
+            this.nearCacheInclude = nearCacheInclude;
+        }
+
+        public java.util.List<String> getNearCacheExclude() {
+            return nearCacheExclude;
+        }
+
+        public void setNearCacheExclude(java.util.List<String> nearCacheExclude) {
+            this.nearCacheExclude = nearCacheExclude;
+        }
 
         public boolean isEnabled() {
             return enabled;
@@ -377,6 +395,7 @@ public class HzToolkitProperties {
      */
     public static class Health {
         private boolean enabled = false;
+        private boolean requireDataMember = false;
 
         public boolean isEnabled() {
             return enabled;
@@ -384,6 +403,14 @@ public class HzToolkitProperties {
 
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        public boolean isRequireDataMember() {
+            return requireDataMember;
+        }
+
+        public void setRequireDataMember(boolean requireDataMember) {
+            this.requireDataMember = requireDataMember;
         }
     }
 

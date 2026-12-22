@@ -56,7 +56,20 @@ The near-cache binder instruments:
 - new distributed objects created later at runtime
 
 This means runtime-created maps and JCache caches do not require manual metric
-registration.
+registration. Meter reads use the existing map proxy. Destroying a map or
+cache removes its series from bound registries. Dashboards should treat an
+absent series as missing data. Recreating the object starts fresh counters.
+
+To limit the number of series, filter map and JCache names during registration.
+An empty include list allows all names. Exclusions take precedence. The same
+patterns apply at startup and when new objects appear. Hibernate L2 meters
+are independent of these filters.
+
+```properties
+hazelcast.toolkit.metrics.enabled=true
+hazelcast.toolkit.metrics.near-cache-include=orders-*,products
+hazelcast.toolkit.metrics.near-cache-exclude=orders-temp-*
+```
 
 ### Hibernate L2 Metrics
 
@@ -99,7 +112,8 @@ The indicator reports:
 - `instanceName`
 - `lifecycleRunning`
 - `clusterState`
-- `memberCount`
+- `memberCount`, `dataMemberCount` and `liteMemberCount`
+- `liteMember` for a local member or `connected` for a client
 
 Example details:
 
@@ -115,10 +129,14 @@ Example details:
 }
 ```
 
-The indicator is `UP` when the toolkit-managed `HazelcastInstance` lifecycle is
-running and at least one cluster member is visible. It is `DOWN` when the client
-is not running, no members are visible, or Hazelcast status inspection throws an
-exception.
+By default a running instance with at least one visible member is `UP`.
+Set `hazelcast.toolkit.health.require-data-member=true` to report `DOWN`
+with `NO_DATA_MEMBERS` when only lite members are visible. A client can
+still report `connected=true` in this case. An empty view gives `NO_MEMBERS`.
+An unavailable view gives `MEMBERSHIP_UNAVAILABLE` and counts of `-1`.
+After a client disconnect event the indicator reports `CLIENT_DISCONNECTED`
+until reconnection, even if an old membership view is cached. Use this
+indicator in the readiness group and keep process liveness separate.
 
 ## Diagnostic Endpoint
 

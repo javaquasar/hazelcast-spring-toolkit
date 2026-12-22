@@ -211,8 +211,10 @@ public class HazelcastToolkitAutoConfiguration {
         @ConditionalOnMissingBean
         HazelcastNearCacheMetricsBinder hazelcastNearCacheMetricsBinder(
                 CacheManager cacheManager,
-                HazelcastInstance hazelcastInstance) {
-            return new HazelcastNearCacheMetricsBinder(cacheManager, hazelcastInstance);
+                HazelcastInstance hazelcastInstance, HzToolkitProperties properties) {
+            var metrics = properties.getMetrics();
+            return new HazelcastNearCacheMetricsBinder(cacheManager, hazelcastInstance,
+                    metrics.getNearCacheInclude(), metrics.getNearCacheExclude());
         }
     }
 
