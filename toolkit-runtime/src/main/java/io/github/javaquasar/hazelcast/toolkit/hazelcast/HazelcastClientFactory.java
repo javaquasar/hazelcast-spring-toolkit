@@ -5,6 +5,7 @@ import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.client.config.RoutingMode;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.HazelcastConnectionValidator;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -110,6 +111,7 @@ public class HazelcastClientFactory {
                                           String compactBasePackage) {
         ClientConfig clientConfig = new ClientConfig();
         clientConfig.setClusterName(clusterName);
+        HazelcastConnectionValidator.validateEntries(clusterMembers, HazelcastConnectionValidator.CLIENT_SEEDS);
         clientConfig.getNetworkConfig().setAddresses(clusterMembers);
         if (!smartRouting) {
             clientConfig.getNetworkConfig().getClusterRoutingConfig().setRoutingMode(RoutingMode.SINGLE_MEMBER);
@@ -117,6 +119,8 @@ public class HazelcastClientFactory {
 
         compactSupport.registerCompactTypes(clientConfig.getSerializationConfig(), compactBasePackage);
         customizers.forEach(customizer -> customizer.customize(clientConfig));
+        HazelcastConnectionValidator.validateEffectiveSeeds(clusterMembers,
+                clientConfig.getNetworkConfig().getAddresses(), HazelcastConnectionValidator.CLIENT_SEEDS);
         return clientConfig;
     }
 

@@ -1,0 +1,55 @@
+# Hazelcast Toolkit contributor instructions
+
+Read the relevant item in [the roadmap](docs/roadmap-to-1.0.md) and check
+the current branch, diff and resolved dependencies before making assumptions
+about versions. Preserve unrelated work and published release notes.
+Use English for repository documentation.
+
+## Planning and delegation
+
+Keep small, tightly coupled tasks local. For independent work across modules,
+use the [multi-agent plan](docs/multi-agent-plan.md). The coordinator owns
+the critical path, shared contracts, build files and final verification.
+Delegate up to two independent questions or disjoint changes at a time.
+Workers must not spawn agents, stage, commit, publish or revert others' work.
+
+Use the following assignments when model selection is authorized and available.
+Otherwise inherit the parent model and record the actual choice when known.
+
+| Responsibility | Preferred model | Effort |
+|---|---|---|
+| Coordinator | Parent or `gpt-6.3-astra` | medium |
+| Repository search and failure grouping | `gpt-6-luna` | low |
+| GitHub Monitor (read-only PR checks and release status) | `gpt-6.2-sol` | low |
+| Analysis, implementation, test design and routine review | `gpt-6.2-sol` | medium |
+| Independent review of concurrency, public API and release changes | `gpt-6.3-astra` | high |
+
+Give each worker the revision, question, allowed files, expected behavior,
+test command and stopping condition. Prefer a fresh short context. Assign
+one writer per file. Ask for paths, evidence, remaining risks and test status.
+Aim for 150 words for search, 300 for analysis and 400 for review. Reference
+reports instead of repeating logs. Never include local signing material or
+credentials. Reuse results only while relevant sources and inputs match.
+
+For GitHub work, give one monitor the repository, PR or run ID and expected
+commit. Report changes only, with a URL and the first actionable failure.
+Keep merge, rerun and release decisions with the coordinator. Follow the
+[monitoring procedure](docs/multi-agent-plan.md#github-monitor).
+
+## Testing and review
+
+- Start with a regression case. Check the observed failure against the
+  expected behavior, then run focused tests and affected module suites.
+- One coordinator runs Gradle in a shared checkout. Use the wrapper with
+  Java 17. Isolate integration tests by cluster name and port. Report skipped,
+  blocked and failing cases separately. A dry run only verifies task selection.
+- Have an independent reviewer inspect high-risk changes against acceptance
+  criteria and look for missing tests. Resolve disagreements with a focused
+  experiment. Recheck the combined diff and run `git diff --check`.
+- Follow the [release checklist](docs/release-confidence-checklist.md) for
+  release tasks. Do not tag or publish without explicit authorization.
+
+For pilot comparisons, count coordinator and worker tokens together, include
+elapsed time and missed cases, and record unknown usage as unknown. Compare
+equivalent tasks on the same inputs before claiming savings. Avoid further
+delegation when the remaining task is cheaper to verify locally.

@@ -53,6 +53,8 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.member.network.join.multicast-enabled",
                 "hazelcast.toolkit.member.network.join.tcp-ip-members",
                 "hazelcast.toolkit.metrics.enabled",
+                "hazelcast.toolkit.metrics.near-cache-include",
+                "hazelcast.toolkit.metrics.near-cache-exclude",
                 "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled",
                 "hazelcast.toolkit.health.enabled",
                 "hazelcast.toolkit.actuator.near-cache-check.enabled",

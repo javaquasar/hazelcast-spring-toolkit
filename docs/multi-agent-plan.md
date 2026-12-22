@@ -41,6 +41,7 @@ the change in the comparison.
 | Test designer | `gpt-6.2-sol` | medium | Design a failing-first case, boundaries and regression checks with expected outcomes |
 | Test implementer | `gpt-6.2-sol` | medium | Write focused tests in assigned files and report the failure before and result after the fix |
 | Failure triage | `gpt-6-luna` | low | Group test failures by first meaningful cause and identify the smallest rerun |
+| GitHub Monitor | `gpt-6.2-sol` | low | Watch one PR or release run and report changes, failures and the final outcome |
 | Independent reviewer | `gpt-6.3-astra` | high | Examine high-risk API, concurrency, topology or publication changes and give evidence for each finding |
 
 Roles describe possible assignments. A typical run uses only one or two of
@@ -50,6 +51,26 @@ effort reviewer for specific unresolved risks. Escalate a small-model result
 only when there is conflicting evidence, an unexplained failure or a public
 contract decision. Send the remaining question and evidence, not the full
 conversation. Changing model cost alone does not demonstrate token savings.
+
+### GitHub Monitor
+
+Use one read-only worker for an active GitHub task. Start with low reasoning
+effort because the normal work is comparing structured status fields. Use
+medium effort for a separate diagnostic task only if a failure is ambiguous.
+
+1. Supply the repository, PR number or run ID, expected head SHA and target
+   version. Reuse this worker between PR and release phases. Reject stale
+   results for a different revision or attempt.
+2. Read status, conclusion, failed step and URL. Prefer a blocking status
+   check or a 60-second polling interval with backoff during long jobs.
+   Avoid duplicate polling by the coordinator. Read only the failing step
+   when needed. Omit secrets, raw logs and unchanged status reports.
+3. Return up to 100 words on a state change. Distinguish pending approval,
+   failed, cancelled, skipped and successful checks. Stop on failure, a
+   required decision, completion or the agreed timeout.
+4. Verify the release tag and published GitHub Release against the merge SHA.
+   Report Central upload and public artifact availability separately. Leave
+   pushes, merges, approvals, retries and publication to the coordinator.
 
 ## 3. Plan from evidence
 

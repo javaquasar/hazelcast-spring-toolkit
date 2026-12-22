@@ -6,6 +6,7 @@ import com.hazelcast.config.NetworkConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.HazelcastConnectionValidator;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -120,6 +121,9 @@ public class HazelcastMemberFactory {
                                      boolean multicastEnabled,
                                      List<String> tcpIpMembers,
                                      String compactBasePackage) {
+        if (port < 0 || port > 65535) {
+            throw new IllegalArgumentException("hazelcast.toolkit.member.network.port must be in the range 0-65535");
+        }
         Config config = new Config();
         if (hasText(instanceName)) {
             config.setInstanceName(instanceName);
@@ -140,6 +144,8 @@ public class HazelcastMemberFactory {
         joinConfig.getAutoDetectionConfig().setEnabled(autoDetectionEnabled);
         joinConfig.getMulticastConfig().setEnabled(multicastEnabled);
         if (tcpIpMembers != null && !tcpIpMembers.isEmpty()) {
+            // TcpIpConfig rejects blank entries before customizers run, without naming the property.
+            HazelcastConnectionValidator.validateEntries(tcpIpMembers, HazelcastConnectionValidator.MEMBER_SEEDS);
             joinConfig.getTcpIpConfig().setEnabled(true);
             joinConfig.getTcpIpConfig().setMembers(tcpIpMembers);
         } else {
@@ -148,7 +154,28 @@ public class HazelcastMemberFactory {
 
         compactSupport.registerCompactTypes(config.getSerializationConfig(), compactBasePackage);
         customizers.forEach(customizer -> customizer.customize(config));
+        if (!config.getAdvancedNetworkConfig().isEnabled()) {
+            validateNetwork(config.getNetworkConfig(), tcpIpMembers);
+        }
         return config;
+    }
+
+    private static void validateNetwork(NetworkConfig network, List<String> tcpIpMembers) {
+        if (hasText(network.getPublicAddress())) {
+            HazelcastConnectionValidator.validateAddress(network.getPublicAddress().strip(),
+                    "hazelcast.toolkit.member.network.public-address");
+        }
+        JoinConfig join = network.getJoin();
+        if (!join.getTcpIpConfig().isEnabled()) {
+            return;
+        }
+        if (join.getMulticastConfig().isEnabled()) {
+            throw new IllegalArgumentException("hazelcast.toolkit.member.network.join.multicast-enabled "
+                    + "must be false when TCP/IP discovery is enabled ("
+                    + HazelcastConnectionValidator.SHARED_SEEDS + " or " + HazelcastConnectionValidator.MEMBER_SEEDS + ")");
+        }
+        HazelcastConnectionValidator.validateEffectiveSeeds(tcpIpMembers,
+                join.getTcpIpConfig().getMembers(), HazelcastConnectionValidator.MEMBER_SEEDS);
     }
 
     private HazelcastInstance startMember(Config config) {

@@ -105,6 +105,20 @@ class HazelcastHibernateInstanceConfigurerTest {
     }
 
     @Test
+    void clientConflictsReportThePropertyWithoutEchoingTheValue() {
+        for (String key : java.util.List.of(COMMON_INSTANCE_NAME, NATIVE_CLIENT_INSTANCE_NAME, USE_NATIVE_CLIENT)) {
+            Map<String, Object> properties = new LinkedHashMap<>();
+            properties.put(key, "private-value");
+            IllegalStateException error = assertThrows(IllegalStateException.class,
+                    () -> HazelcastHibernateInstanceConfigurer.apply(properties,
+                            hazelcastInstance("orders-client", endpoint(Client.class)), Mode.NONE));
+            assertTrue(error.getMessage().contains(key));
+            assertTrue(error.getMessage().contains("CLIENT"));
+            assertFalse(error.getMessage().contains("private-value"));
+        }
+    }
+
+    @Test
     void contradictoryNativeClientFlagFailsFast() {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put(USE_NATIVE_CLIENT, "true");

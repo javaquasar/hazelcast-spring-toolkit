@@ -152,6 +152,16 @@
       "description": "Enable Micrometer MeterBinder beans for Hazelcast near-cache and Hibernate L2 metrics."
     },
     {
+      "name": "hazelcast.toolkit.metrics.near-cache-include",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Include map and JCache names matching these * patterns. Empty includes all."
+    },
+    {
+      "name": "hazelcast.toolkit.metrics.near-cache-exclude",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Exclude map and JCache names matching these * patterns, overriding includes."
+    },
+    {
       "name": "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled",
       "type": "java.lang.Boolean",
       "defaultValue": false,
@@ -162,6 +172,12 @@
       "type": "java.lang.Boolean",
       "defaultValue": false,
       "description": "Enable the optional Hazelcast toolkit HealthIndicator for /actuator/health."
+    },
+    {
+      "name": "hazelcast.toolkit.health.require-data-member",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "Require at least one non-lite member for the toolkit health indicator to report UP."
     },
     {
       "name": "hazelcast.toolkit.actuator.near-cache-check.enabled",

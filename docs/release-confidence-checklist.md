@@ -15,9 +15,12 @@ git status --short
 Old local drafts and untracked artifacts are acceptable only if they are known
 and intentionally excluded from the release commit.
 
-2. Run the full test suite:
+2. With Docker available, run the same root test task used by the Central
+   release workflow and the manual `release-confidence` suite. Check the
+   task list for shared modules and examples, then review any skipped tests.
 
 ```bash
+./gradlew test --dry-run
 ./gradlew test --no-daemon
 ```
 
@@ -108,6 +111,10 @@ The workflow:
 - runs the release integration test matrix
 - builds the signed Central aggregate bundle
 - verifies generated `.asc` signatures
+- extracts the bundle and tests both consumer examples with
+  `-PusePublishedToolkit=true`, `-PtoolkitReleaseVersion=<releaseVersion>`
+  and `-PtoolkitStagingRepo=<extracted-directory>`. The toolkit group resolves
+  exclusively from this directory so missing artifacts fail the build.
 - uploads the bundle unless it is a manual dry run
 - shows the resolved version, tag, title, and notes file in the workflow summary
 - creates or updates the GitHub Release from the versioned release-notes file
