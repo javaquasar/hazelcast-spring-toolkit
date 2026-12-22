@@ -4,7 +4,6 @@ import com.hazelcast.core.HazelcastInstance;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
-import org.springframework.boot.autoconfigure.cache.CacheAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -14,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 @AutoConfiguration
 @AutoConfigureAfter(HazelcastToolkitAutoConfiguration.class)
-@AutoConfigureBefore(CacheAutoConfiguration.class)
+@AutoConfigureBefore(name = "org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration")
 public class HazelcastNativeSpringCacheAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)

@@ -1,7 +1,7 @@
 # Compatibility Matrix
 
-This matrix documents the intended starter compatibility surface beginning with
-the `0.11.x` line. It is a support and verification contract, not a promise that every
+This matrix documents the intended starter compatibility surface for
+the `0.13.x` line. It is a support and verification contract, not a promise that every
 nearby dependency patch version has been exhaustively tested.
 
 The project builds all starters with Java 17. Consumer applications should run on
@@ -13,7 +13,7 @@ Java 17 or newer.
 |---|---|---|---|---|---|
 | `hazelcast-toolkit-spring-boot2` | `2.7.x` | `5.3.x` | `javax.persistence` | `5.6.x` | Primary legacy target for Services-style applications. |
 | `hazelcast-toolkit-spring-boot3` | `3.x` | `6.2.x` | `jakarta.persistence` | `6.6.x` | Main modern starter line and example target. |
-| `hazelcast-toolkit-spring-boot4` | `4.0.x` | `6.2.x` | `jakarta.persistence` | `6.6.x` / Boot-managed | Early Boot 4 line; release only after full starter tests are green. |
+| `hazelcast-toolkit-spring-boot4` | `4.0.x` | `7.0.x` | `jakarta.persistence` | `7.1.x` | Tested with the Boot 4 dependency platform and a standalone consumer. |
 
 ## Hazelcast Version Policy
 
@@ -59,12 +59,14 @@ These are the versions currently used by the repository test matrix:
 | Spring Boot 4 | `4.0.0` |
 | Spring Framework for Boot 2 compile/test support | `5.3.31` - `5.3.34` |
 | Spring Framework for Boot 3 compile/test support | `6.2.0` |
-| Spring Framework for Boot 4 compile/test support | `6.2.12` |
+| Spring Framework for Boot 4 compile/test support | `7.0.1` |
 | Hibernate 5 test line | `5.6.15.Final` |
 | Hibernate 6 test line | `6.6.33.Final` |
+| Hibernate 7 test line (Boot 4) | `7.1.8.Final` |
+| Jakarta Persistence (Boot 4) | `3.2.0` |
 | Hazelcast Hibernate native factory bridge | `com.hazelcast:hazelcast-hibernate53:2.2.1` |
 | JCache API | `1.1.1` |
-| Micrometer core | `1.12.13` |
+| Micrometer core | Shared module: `1.12.13`; Boot 4: `1.16.0` |
 | Testcontainers | `1.20.4` |
 
 ## Cache Integration Notes
@@ -78,31 +80,30 @@ These are the versions currently used by the repository test matrix:
 | Native Spring Cache mode | Requires `com.hazelcast:hazelcast-spring` | Requires `com.hazelcast:hazelcast-spring` | Requires `com.hazelcast:hazelcast-spring` |
 | Hibernate L2 default mode | `JCACHE` | `JCACHE` | `JCACHE` |
 | Native Hibernate L2 modes | Require `com.hazelcast:hazelcast-hibernate53` compatible with Hazelcast 5 | Require `com.hazelcast:hazelcast-hibernate53` compatible with Hazelcast 5 | Require `com.hazelcast:hazelcast-hibernate53` compatible with Hazelcast 5 |
+| Near-cache actuator endpoint | `/actuator/hazelcastNearCache` | `/actuator/hazelcastNearCache` | `/actuator/hazelcastNearCache` |
+| Diagnostic controller | Opt-in `/hz-toolkit/...`, separate from Actuator | Opt-in `/hz-toolkit/...`, separate from Actuator | Opt-in `/hz-toolkit/...`, separate from Actuator |
+| Health indicator | Opt-in `hazelcast.toolkit.health.enabled=true` | Opt-in `hazelcast.toolkit.health.enabled=true` | Opt-in `hazelcast.toolkit.health.enabled=true` |
 
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared
 toolkit alias; provider-specific underscore keys remain internal compatibility
 details.
-| Near-cache actuator endpoint | `/actuator/hazelcastNearCache` | `/actuator/hazelcastNearCache` | `/actuator/hazelcastNearCache` |
-| Diagnostic controller | Opt-in `/hz-toolkit/...`, separate from Actuator | Opt-in `/hz-toolkit/...`, separate from Actuator | Opt-in `/hz-toolkit/...`, separate from Actuator |
-| Health indicator | Opt-in `hazelcast.toolkit.health.enabled=true` | Opt-in `hazelcast.toolkit.health.enabled=true` | Opt-in `hazelcast.toolkit.health.enabled=true` |
 
 ## Boot 4 Notes
 
-Boot 4 support is intentionally conservative. The module compiles against Boot 4
-artifacts, but a few integration types that were present in Boot 3 are currently
-provided as compile-time stubs for source compatibility:
+The starter uses the Boot 4 Hibernate, health, cache and Actuator modules.
+Use Boot 4 starters for the integrations you need. The minimal consumer runs
+without JCache, JPA, Actuator, Micrometer or Hazelcast Spring. The full example
+uses Hibernate 7 via `hibernate-jcache`; it does not certify native Hibernate
+region factories for Hibernate 7. Native **Spring Cache** is tested separately
+with `hazelcast-spring`.
 
-- `HibernatePropertiesCustomizer`
-- Actuator endpoint annotations such as `@Endpoint` and `@ReadOperation`
-
-Runtime activation remains guarded by `@ConditionalOnClass`. If those owning
-types are absent from a consumer application, the corresponding auto-configuration
-backs off instead of failing at startup.
+The starter and example test tasks check the actual runtime JARs against
+`springBoot4Version`, including files added outside dependency resolution.
 
 ## Verification Expectations
 
-Before publishing a `0.11.x` release, run:
+Before publishing a release, run:
 
 ```bash
 ./gradlew test
@@ -123,6 +124,7 @@ For targeted starter confidence, run:
 ./gradlew :toolkit-spring-boot4:test
 ./gradlew :example-spring-boot2:test
 ./gradlew :example-spring-boot3:test
+./gradlew :example-spring-boot4:test
 ```
 
 After Maven Central shows the version as available, run:
@@ -130,6 +132,7 @@ After Maven Central shows the version as available, run:
 ```bash
 ./gradlew :example-spring-boot2:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
 ./gradlew :example-spring-boot3:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
+./gradlew :example-spring-boot4:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
 ```
 
 The GitHub Actions `Integration Tests` workflow exposes the same post-release

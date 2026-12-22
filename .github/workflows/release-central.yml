@@ -188,7 +188,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
         run: |
           unzip -q "build/central-bundles/hazelcast-toolkit-${RELEASE_VERSION}-central-bundle.zip" -d "${RUNNER_TEMP}/candidate"
-          ./gradlew :example-spring-boot2:test :example-spring-boot3:test \
+          ./gradlew :example-spring-boot2:test :example-spring-boot3:test :example-spring-boot4:test \
             -PusePublishedToolkit=true "-PtoolkitReleaseVersion=${RELEASE_VERSION}" \
             "-PtoolkitStagingRepo=${RUNNER_TEMP}/candidate"
 
@@ -228,7 +228,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          find . -path "*/build/test-results/test/*.xml" -print0 \
+          find . -path "*/build/test-results/*/*.xml" -print0 \
             | xargs -0 grep -H -E "<failure|<error" \
             || true
 
@@ -255,8 +255,12 @@ jobs:
 
   github-release:
     name: Publish GitHub release notes
-    needs: [release_validation, release]
-    if: needs.release_validation.outputs.dry_run == 'false'
+    needs: [release_validation, release, verify-central]
+    if: >-
+      !cancelled() && needs.release.result == 'success' &&
+      needs.release_validation.outputs.dry_run == 'false' &&
+      (needs.release_validation.outputs.publishing_type == 'USER_MANAGED' ||
+       needs.verify-central.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -295,3 +299,16 @@ jobs:
             gh release create "${TAG}" --target "${WORKFLOW_COMMIT}" --title "${TITLE}" --notes-file "${NOTES_FILE}" --latest
             echo "Created GitHub Release ${TAG}."
           fi
+
+  verify-central:
+    name: Verify published POMs and JARs
+    needs: [release_validation, release]
+    if: needs.release_validation.outputs.dry_run == 'false' && needs.release_validation.outputs.publishing_type == 'AUTOMATIC'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for Maven Central
+        env:
+          RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
+        run: node scripts/check-central.mjs "${RELEASE_VERSION}" --wait

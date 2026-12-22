@@ -17,7 +17,7 @@ import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.util.ClassUtils;
 
@@ -27,14 +27,8 @@ import jakarta.persistence.EntityManagerFactory;
 /**
  * Auto-configuration for Hibernate second-level cache backed by Hazelcast.
  *
- * <p>This is the Spring Boot 4 variant. The implementation is functionally identical to
- * the Boot 3 version; the only difference is the module package.
- *
  * <p>Activated when {@code hazelcast.toolkit.hibernate.l2.enabled=true} is set
- * and {@link HibernatePropertiesCustomizer} is on the classpath (i.e. Spring Data JPA
- * is present). In Spring Boot 4.0.0 this class is not yet present — the condition will
- * evaluate to {@code false} and this auto-configuration will not activate until Boot 4
- * ships its JPA/Hibernate support.
+ * and the Boot 4 Hibernate module provides {@link HibernatePropertiesCustomizer}.
  *
  * <h2>Default behaviour ({@code extended-config=false})</h2>
  * <p>Applies the absolute minimum:

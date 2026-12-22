@@ -69,6 +69,19 @@ subprojects {
     }
 }
 
+configure([project(':toolkit-spring-boot4'), project(':example-spring-boot4')]) {
+    tasks.withType(Test).configureEach {
+        doFirst {
+            // Check the actual files too, including jars appended directly to the task.
+            def bootJars = classpath.files.findAll { it.name ==~ /spring-boot(-.+)?-[0-9].*\.jar/ }
+            def unexpected = bootJars.findAll { !it.name.endsWith("-${springBoot4Version}.jar") }
+            if (!bootJars.any { it.name == "spring-boot-${springBoot4Version}.jar" } || unexpected) {
+                throw new GradleException("Expected Spring Boot ${springBoot4Version} only in ${path}, found ${bootJars*.name}")
+            }
+        }
+    }
+}
+
 def publishedModules = [
         'toolkit-core',
         'toolkit-runtime',

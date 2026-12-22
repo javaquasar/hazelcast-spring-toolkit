@@ -41,13 +41,14 @@ jobs:
           :toolkit-spring-boot2:test
           :toolkit-spring-boot3:test
           :toolkit-spring-boot4:test
+          :example-spring-boot4:test
           -PhazelcastVersion=5.7.0
 
       - name: Print failed tests
         if: failure()
         shell: bash
         run: |
-          find . -path "*/build/test-results/test/*.xml" -print0 \
+          find . -path "*/build/test-results/*/*.xml" -print0 \
             | xargs -0 grep -H -E "<failure|<error" \
             || true
 

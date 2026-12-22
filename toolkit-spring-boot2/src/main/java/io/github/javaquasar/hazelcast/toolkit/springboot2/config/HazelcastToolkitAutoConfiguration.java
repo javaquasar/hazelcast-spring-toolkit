@@ -7,6 +7,7 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCus
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientFactory;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberConfigCustomizer;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberFactory;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientNameSettings;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastConnectionSettingsResolver;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
@@ -105,9 +106,10 @@ public class HazelcastToolkitAutoConfiguration {
                                                HazelcastClientProperties props,
                                                HzToolkitProperties toolkitProps,
                                                Environment environment) {
+        HazelcastClientNameSettings names = HazelcastClientNameSettings.resolve(toolkitProps, props);
         return factory.createClient(
-                resolveClientBaseName(toolkitProps),
-                resolveExplicitInstanceName(props, toolkitProps),
+                names.baseName(),
+                names.explicitInstanceName(),
                 environment.getProperty("spring.application.name"),
                 HazelcastConnectionSettingsResolver.clusterName(
                         toolkitProps, props, HzToolkitProperties.Instance.Mode.CLIENT),
@@ -216,17 +218,5 @@ public class HazelcastToolkitAutoConfiguration {
             return new HazelcastNearCacheMetricsBinder(cacheManager, hazelcastInstance,
                     metrics.getNearCacheInclude(), metrics.getNearCacheExclude());
         }
-    }
-
-    private static String resolveClientBaseName(HzToolkitProperties toolkitProps) {
-        return toolkitProps.getClient().getBaseName();
-    }
-
-    private static String resolveExplicitInstanceName(HazelcastClientProperties props, HzToolkitProperties toolkitProps) {
-        String configuredBaseName = toolkitProps.getClient().getBaseName();
-        if (configuredBaseName != null && !configuredBaseName.isBlank()) {
-            return null;
-        }
-        return props.getInstanceName();
     }
 }

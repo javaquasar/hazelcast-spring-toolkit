@@ -1,7 +1,7 @@
 package io.github.javaquasar.hazelcast.toolkit.boot4;
 
 import io.github.javaquasar.hazelcast.toolkit.boot4.l2.Boot4L2CacheTestConfiguration;
-import io.github.javaquasar.hazelcast.toolkit.spring.test.boot.SharedTestApplication;
+import io.github.javaquasar.hazelcast.toolkit.boot4.app.Boot4TestApplication;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedIntegerIdCachedEntity;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedIntegerIdCachedEntityRepository;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntity;
@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ul>
  */
 @SpringBootTest(
-        classes = SharedTestApplication.class,
+        classes = Boot4TestApplication.class,
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:boot4actuator;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
                 "spring.datasource.driver-class-name=org.h2.Driver",

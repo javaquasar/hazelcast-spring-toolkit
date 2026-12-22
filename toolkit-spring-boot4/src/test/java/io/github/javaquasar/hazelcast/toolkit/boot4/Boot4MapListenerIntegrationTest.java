@@ -25,13 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @SpringBootTest(
         classes = Boot4ListenerTestApplication.class,
         properties = {
-                // Exclude persistence and JCache auto-configs — this test uses an embedded Hazelcast
-                // member and does not need a JCache CacheManager.  Without the JCache exclusion,
-                // HazelcastJCacheAutoConfiguration would attempt to bind the CacheManager to the
-                // server instance via propertiesByInstanceItself, which only works for client instances.
                 "spring.autoconfigure.exclude=" +
-                        "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration," +
-                        "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration," +
+                        "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration," +
+                        "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration," +
                         "io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastJCacheAutoConfiguration"
         }
 )

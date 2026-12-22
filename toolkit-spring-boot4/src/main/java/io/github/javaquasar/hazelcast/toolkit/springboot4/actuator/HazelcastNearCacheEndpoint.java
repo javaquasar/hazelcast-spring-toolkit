@@ -24,10 +24,6 @@ import java.util.Map;
  * parameters {@code entity} and {@code id} to override the values configured in
  * {@code hazelcast.toolkit.actuator.near-cache-check.*}.
  *
- * <p><b>Note:</b> Spring Boot 4.0.0 does not yet ship {@code spring-boot-actuator}.
- * This endpoint will activate automatically once Boot 4 adds Actuator support and
- * {@code spring.boot.actuate.endpoint.annotation.Endpoint} is on the classpath.
- *
  * @see NearCacheProbe
  * @since 0.2.0
  */

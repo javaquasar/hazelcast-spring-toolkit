@@ -1,0 +1,51 @@
+plugins {
+    id 'application'
+}
+
+def usePublishedToolkit = providers.gradleProperty('usePublishedToolkit')
+        .map { it.toBoolean() }
+        .orElse(false)
+def toolkitReleaseVersion = providers.gradleProperty('toolkitReleaseVersion')
+        .orElse(version.toString())
+
+sourceSets {
+    minimalTest
+}
+
+dependencies {
+    def starter = usePublishedToolkit.get()
+            ? "io.github.javaquasar:hazelcast-toolkit-spring-boot4:${toolkitReleaseVersion.get()}"
+            : project(':toolkit-spring-boot4')
+    implementation platform("org.springframework.boot:spring-boot-dependencies:${springBoot4Version}")
+    implementation starter
+    implementation "com.hazelcast:hazelcast-spring:${hazelcastVersion}"
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-cache'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'javax.cache:cache-api'
+    runtimeOnly 'com.h2database:h2'
+    runtimeOnly 'org.hibernate.orm:hibernate-jcache'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testCompileOnly 'com.fasterxml.jackson.core:jackson-annotations'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    minimalTestImplementation platform("org.springframework.boot:spring-boot-dependencies:${springBoot4Version}")
+    minimalTestImplementation starter
+    minimalTestImplementation 'org.springframework.boot:spring-boot-starter'
+    minimalTestImplementation 'org.junit.jupiter:junit-jupiter'
+    minimalTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def minimalConsumer = tasks.register('minimalTest', Test) {
+    testClassesDirs = sourceSets.minimalTest.output.classesDirs
+    classpath = sourceSets.minimalTest.runtimeClasspath
+}
+
+tasks.named('test') {
+    dependsOn minimalConsumer
+}
+
+application {
+    mainClass = 'io.github.javaquasar.hazelcast.toolkit.example.boot4.ExampleSpringBoot4Application'
+}

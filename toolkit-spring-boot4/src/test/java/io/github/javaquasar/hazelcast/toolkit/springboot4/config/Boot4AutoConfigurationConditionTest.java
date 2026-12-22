@@ -14,7 +14,7 @@ import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.context.annotation.Bean;
@@ -36,6 +36,7 @@ class Boot4AutoConfigurationConditionTest {
     private final ApplicationContextRunner toolkitContext = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
                     HazelcastToolkitAutoConfiguration.class,
+                    HazelcastDiagnosticsAutoConfiguration.class,
                     HazelcastHibernateL2AutoConfiguration.class
             ))
             .withUserConfiguration(TestInfrastructure.class);
@@ -53,6 +54,28 @@ class Boot4AutoConfigurationConditionTest {
                     HazelcastHealthAutoConfiguration.class
             ))
             .withUserConfiguration(TestInfrastructure.class);
+
+    @Test
+    void optionalModulesCanBeAbsentOnTheBoot4Classpath() {
+        new ApplicationContextRunner()
+                .withClassLoader(new FilteredClassLoader("org.springframework.boot.hibernate",
+                        "org.springframework.boot.health", "org.springframework.boot.actuate",
+                        "org.springframework.boot.cache", "javax.cache", "jakarta.persistence"))
+                .withConfiguration(AutoConfigurations.of(HazelcastToolkitAutoConfiguration.class,
+                        HazelcastJCacheAutoConfiguration.class, HazelcastNativeSpringCacheAutoConfiguration.class,
+                        HazelcastDiagnosticsAutoConfiguration.class,
+                        HazelcastHealthAutoConfiguration.class, HazelcastActuatorAutoConfiguration.class,
+                        HazelcastHibernateL2AutoConfiguration.class))
+                .withUserConfiguration(TestInstanceFactories.class)
+                .withPropertyValues("hazelcast.toolkit.health.enabled=true",
+                        "hazelcast.toolkit.hibernate.l2.enabled=true",
+                        "hazelcast.toolkit.actuator.near-cache-check.enabled=true")
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(HazelcastInstance.class)
+                        .doesNotHaveBean("hazelcastToolkitHealthIndicator")
+                        .doesNotHaveBean("hazelcastHibernateL2PropertiesCustomizer")
+                        .doesNotHaveBean("hazelcastNearCacheEndpoint")
+                        .doesNotHaveBean("jCacheManager"));
+    }
 
     @Test
     void defaultInstanceModeCreatesClientHazelcastInstance() {
@@ -86,10 +109,25 @@ class Boot4AutoConfigurationConditionTest {
     @Test
     void noneInstanceModeDoesNotCreateHazelcastInstance() {
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(HazelcastToolkitAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(HazelcastToolkitAutoConfiguration.class,
+                        HazelcastDiagnosticsAutoConfiguration.class))
                 .withUserConfiguration(TestInstanceFactories.class)
-                .withPropertyValues("hazelcast.toolkit.instance.mode=none")
-                .run(context -> assertThat(context).doesNotHaveBean(HazelcastInstance.class));
+                .withBean(CacheManager.class, () -> proxy(CacheManager.class))
+                .withPropertyValues("hazelcast.toolkit.instance.mode=none",
+                        "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(HazelcastInstance.class)
+                        .doesNotHaveBean(HzToolkitMetricsController.class));
+    }
+
+    @Test
+    void diagnosticControllerUsesAutoConfiguredClientInstance() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(HazelcastToolkitAutoConfiguration.class,
+                        HazelcastDiagnosticsAutoConfiguration.class))
+                .withUserConfiguration(TestInstanceFactories.class)
+                .withBean(CacheManager.class, () -> proxy(CacheManager.class))
+                .withPropertyValues("hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
+                .run(context -> assertThat(context).hasSingleBean(HzToolkitMetricsController.class));
     }
 
     @Test
@@ -333,6 +371,7 @@ class Boot4AutoConfigurationConditionTest {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         HazelcastToolkitAutoConfiguration.class,
+                        HazelcastDiagnosticsAutoConfiguration.class,
                         HazelcastActuatorAutoConfiguration.class
                 ))
                 .withUserConfiguration(TestInfrastructure.class, UserDefinedBeans.class)

@@ -1,0 +1,25 @@
+package io.github.javaquasar.hazelcast.toolkit.springboot4.config;
+
+import com.hazelcast.core.HazelcastInstance;
+import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+
+import javax.cache.CacheManager;
+
+@AutoConfiguration(after = {HazelcastToolkitAutoConfiguration.class, HazelcastJCacheAutoConfiguration.class})
+@ConditionalOnClass({HzToolkitMetricsController.class, CacheManager.class})
+@ConditionalOnBean({HazelcastInstance.class, CacheManager.class})
+@ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics.diagnostic-endpoint", name = "enabled", havingValue = "true")
+public class HazelcastDiagnosticsAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    HzToolkitMetricsController hzToolkitMetricsController(CacheManager cacheManager, HazelcastInstance instance) {
+        return new HzToolkitMetricsController(cacheManager, instance);
+    }
+}

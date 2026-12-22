@@ -2,7 +2,7 @@ package io.github.javaquasar.hazelcast.toolkit.boot4;
 
 import io.github.javaquasar.hazelcast.toolkit.boot4.l2.Boot4L2CacheTestConfiguration;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties.Hibernate.L2.RegionFactoryType;
-import io.github.javaquasar.hazelcast.toolkit.spring.test.boot.SharedTestApplication;
+import io.github.javaquasar.hazelcast.toolkit.boot4.app.Boot4TestApplication;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.AbstractHibernateL2PerformanceComparisonSupport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +43,7 @@ class Boot4HibernateL2PerformanceComparisonTest extends AbstractHibernateL2Perfo
 
     @Override
     protected SpringApplicationBuilder createApplicationBuilder() {
-        return new SpringApplicationBuilder(SharedTestApplication.class, Boot4L2CacheTestConfiguration.class);
+        return new SpringApplicationBuilder(Boot4TestApplication.class, Boot4L2CacheTestConfiguration.class);
     }
 
     @Override
