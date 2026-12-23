@@ -32,7 +32,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(
         classes = ExampleSpringBoot3Application.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.main.banner-mode=off"
+        properties = {
+                "spring.main.banner-mode=off",
+                "hazelcast.toolkit.actuator.toolkit-endpoint.enabled=true",
+                "management.endpoints.web.exposure.include=health,hazelcastNearCache,hazelcastToolkit"
+        }
 )
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ExampleSpringBoot3HttpIntegrationTest {
@@ -64,6 +68,20 @@ class ExampleSpringBoot3HttpIntegrationTest {
         HazelcastClient.shutdownAll();
         Hazelcast.shutdownAll();
         testMember = null;
+    }
+
+    @Test
+    void toolkitDiagnosticsAreReadOnlyAndDoNotDiscloseConfiguration() {
+        var response = exchange(HttpMethod.GET, "/actuator/hazelcastToolkit", null,
+                new ParameterizedTypeReference<Map<String, Object>>() {});
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        var summary = response.getBody();
+        assertThat(summary).containsEntry("mode", "client").containsEntry("routing", "SINGLE_MEMBER")
+                .containsEntry("status", "UP").containsEntry("memberCount", 1);
+        assertThat(summary.get("cacheProviders").toString()).contains("JCACHE");
+        assertThat((Integer) ((Map<?, ?>) summary.get("listeners")).get("map")).isPositive();
+        assertThat((Integer) ((Map<?, ?>) summary.get("compact")).get("registrations")).isPositive();
+        assertThat(summary.toString()).doesNotContain("hz.example", "127.0.0.1", "ExampleBookEntity");
     }
 
     @Test

@@ -709,7 +709,24 @@ public class HzToolkitProperties {
      */
     public static class Actuator {
 
+        private final ToolkitEndpoint toolkitEndpoint = new ToolkitEndpoint();
         private NearCacheCheck nearCacheCheck = new NearCacheCheck();
+
+        public ToolkitEndpoint getToolkitEndpoint() {
+            return toolkitEndpoint;
+        }
+
+        public static class ToolkitEndpoint {
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+        }
 
         public NearCacheCheck getNearCacheCheck() {
             return nearCacheCheck;

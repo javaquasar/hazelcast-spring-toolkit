@@ -40,7 +40,16 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
         }
 
         public HazelcastHealthSnapshot capture(boolean requireDataMember) {
-            return HazelcastHealthSnapshot.capture(instance, requireDataMember, disconnected);
+            return HazelcastHealthSnapshot.capture(instance, requireDataMember, disconnected, true);
+        }
+
+        HazelcastHealthSnapshot summary(boolean requireDataMember) {
+            // A monitor installed during an outage did not see CLIENT_DISCONNECTED. A 5.7
+            // client can retain stale membership while it has no local connection.
+            boolean offline = disconnected || read(() ->
+                    instance.getLocalEndpoint() instanceof com.hazelcast.client.Client client
+                            && client.getSocketAddress() == null, true);
+            return HazelcastHealthSnapshot.capture(instance, requireDataMember, offline, false);
         }
 
         @Override
@@ -53,9 +62,11 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
     }
 
     private static HazelcastHealthSnapshot capture(HazelcastInstance instance, boolean requireDataMember,
-                                                    boolean disconnected) {
+                                                    boolean disconnected, boolean includeDetails) {
         Map<String, Object> details = new LinkedHashMap<>();
-        details.put("instanceName", instance.getName());
+        if (includeDetails) {
+            details.put("instanceName", instance.getName());
+        }
         String mode = disconnected ? "client" : read(() -> {
             if (instance.getLocalEndpoint() instanceof Member local) {
                 details.put("liteMember", local.isLiteMember());
@@ -64,14 +75,18 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
             return "client";
         }, "unknown");
         details.put("mode", mode);
-        details.put("clusterName", clusterName(instance));
+        if (includeDetails) {
+            details.put("clusterName", clusterName(instance));
+        }
 
         boolean running = read(() -> instance.getLifecycleService().isRunning(), false);
         details.put("lifecycleRunning", running);
         // A disconnected client may retain the entire last membership view.
         Cluster cluster = disconnected ? null : read(instance::getCluster, null);
-        details.put("clusterState", cluster == null ? "unknown" :
-                read(() -> String.valueOf(cluster.getClusterState()), "unknown"));
+        if (includeDetails) {
+            details.put("clusterState", cluster == null ? "unknown" :
+                    read(() -> String.valueOf(cluster.getClusterState()), "unknown"));
+        }
 
         Membership members = Membership.inspect(cluster);
         details.put("memberCount", members.total());

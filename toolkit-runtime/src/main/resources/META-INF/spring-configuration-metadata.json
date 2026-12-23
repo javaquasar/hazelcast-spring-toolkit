@@ -21,6 +21,11 @@
       "description": "Near Cache for toolkit-managed client IMaps."
     },
     {
+      "name": "hazelcast.toolkit.actuator.toolkit-endpoint",
+      "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Actuator$ToolkitEndpoint",
+      "description": "Passive toolkit diagnostics."
+    },
+    {
       "name": "hazelcast.toolkit.actuator.near-cache-check",
       "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Actuator$NearCacheCheck",
       "description": "Actuator near-cache probe settings."
@@ -245,6 +250,12 @@
       "type": "java.lang.Boolean",
       "defaultValue": false,
       "description": "Require at least one non-lite member for the toolkit health indicator to report UP."
+    },
+    {
+      "name": "hazelcast.toolkit.actuator.toolkit-endpoint.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "Register the passive hazelcastToolkit endpoint. Exposure is configured separately."
     },
     {
       "name": "hazelcast.toolkit.actuator.near-cache-check.enabled",

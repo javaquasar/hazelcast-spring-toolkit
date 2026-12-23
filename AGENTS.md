@@ -36,8 +36,9 @@ Use English for repository documentation.
   move or delete them. Preparing refs is not approval to publish. Never
   push `v*` or run an older workflow from a historical branch to prepare it.
 - Release from `main` with `historical_version` only after a separate
-  request. Check the Portal for pending deployments and all 18 Central
-  files before upload. Verify the pinned candidate SHA, not today's main,
+  request. Check the Portal for pending deployments and all Central
+  files before upload (18 through 0.16.x, 20 from 0.17.0, including
+  `hazelcast-toolkit-test`). Verify the pinned candidate SHA, not today's main,
   for the GitHub Release. Record publication only after consumer checks.
   Treat `central-upload/X` as a durable lock, not publication evidence.
   Never clear it automatically or retry an ambiguous upload.

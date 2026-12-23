@@ -83,6 +83,7 @@ configure([project(':toolkit-spring-boot4'), project(':example-spring-boot4')]) 
 }
 
 def publishedModules = [
+        'toolkit-test',
         'toolkit-core',
         'toolkit-runtime',
         'toolkit-scan-api',
@@ -95,6 +96,7 @@ def publishedModules = [
 ]
 
 def publishedArtifactIds = [
+        'toolkit-test'             : 'hazelcast-toolkit-test',
         'toolkit-core'             : 'hazelcast-toolkit-core',
         'toolkit-runtime'          : 'hazelcast-toolkit-runtime',
         'toolkit-scan-api'         : 'hazelcast-toolkit-scan-api',
@@ -110,6 +112,8 @@ def publishedArtifactIds = [
 // Kept in the root build so they are always available when the pom{} closure is evaluated,
 // regardless of subproject script evaluation order.
 def pomMeta = [
+        'toolkit-test'          : [name: 'Hazelcast Toolkit Test Support',
+                                   desc: 'Test-scoped isolated Hazelcast clusters with optional Spring and Testcontainers integration.'],
         'toolkit-core'          : [name: 'Hazelcast Toolkit Core',
                                    desc: 'Core annotations for Hazelcast compact serialization (@HzCompact) and IMap listener auto-registration (@HzIMapListener).'],
         'toolkit-scan-api'      : [name: 'Hazelcast Toolkit Scan API',

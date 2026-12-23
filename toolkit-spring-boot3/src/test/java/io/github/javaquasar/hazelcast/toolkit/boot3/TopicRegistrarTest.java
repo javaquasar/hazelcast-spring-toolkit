@@ -59,6 +59,7 @@ class TopicRegistrarTest {
 
         verify(normalTopic).addMessageListener(ordinary);
         verify(reliableTopic).addMessageListener(reliable);
+        assertEquals(Map.of("map", 0, "topic", 1, "reliableTopic", 1), registrar.registrationCounts());
         ordinary.onMessage(null);
         assertEquals(42L, reliable.retrieveInitialSequence());
         reliable.storeSequence(43L);
@@ -69,6 +70,7 @@ class TopicRegistrarTest {
 
         registrar.destroy();
         registrar.destroy();
+        assertEquals(Map.of("map", 0, "topic", 0, "reliableTopic", 0), registrar.registrationCounts());
         verify(normalTopic).removeMessageListener(normalId);
         verify(reliableTopic).removeMessageListener(reliableId);
         verifyNoMoreInteractions(normalTopic, reliableTopic);

@@ -38,9 +38,11 @@ jobs:
         run: >
           ./gradlew
           :toolkit-runtime:test
+          :toolkit-test:test
           :toolkit-spring-boot2:test
           :toolkit-spring-boot3:test
           :toolkit-spring-boot4:test
+          :example-spring-boot3:test
           :example-spring-boot4:test
           -PhazelcastVersion=5.7.0
 

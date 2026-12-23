@@ -23,7 +23,7 @@ For [ordinary releases](release-publishing.md#hybrid-release-strategy), add
 the verified final main SHA after publication. For a deferred standalone
 version register the source merge SHA and notes by PR. Do not register
 intermediate feature merges or every snapshot. Do not edit recorded SHAs or
-reuse versions. Change `unpublished` to `published` only after all nine POMs
+reuse versions. Change `unpublished` to `published` only after all expected POMs
 and JARs are public and the published consumer checks pass. Preserve the
 selected source SHA even when the release commit differs. See the
 [historical release procedure](release-publishing.md#historical-releases).

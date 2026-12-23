@@ -52,7 +52,7 @@ jobs:
         run: |
           case "${{ inputs.suite }}" in
             docker)
-              ./gradlew :toolkit-spring-boot3:test
+              HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0 ./gradlew :toolkit-test:test :toolkit-spring-boot3:test
               ;;
             release-confidence|all-tests)
               ./gradlew test

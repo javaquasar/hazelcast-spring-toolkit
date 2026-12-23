@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.function.Predicate;
 
 /**
@@ -44,6 +45,7 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
     private final HazelcastInstance hazelcastInstance;
     private final ListableBeanFactory beanFactory;
     private final Map<RegistrationKey, Registration> registrations = new LinkedHashMap<>();
+    private final AtomicIntegerArray counts = new AtomicIntegerArray(Kind.values().length);
     // One lifecycle operation owns registrations at a time. Never hold a monitor across Hazelcast callbacks.
     private boolean busy;
     private volatile boolean destroyed;
@@ -161,6 +163,7 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
 
     private void remember(RegistrationKey key, UUID id, Predicate<UUID> remove) {
         registrations.put(key, new Registration(Objects.requireNonNull(id, "listener registration ID"), remove));
+        counts.incrementAndGet(key.kind().ordinal());
         log.debug("Registered Hazelcast listener: kind={}, name={}, registrationId={}", key.kind(), key.name(), id);
     }
 
@@ -204,6 +207,7 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
             try {
                 registration.remove().test(registration.id());
                 iterator.remove();
+                counts.decrementAndGet(key.kind().ordinal());
             } catch (RuntimeException e) {
                 // Retain failed IDs so destroy can retry removals that failed during startup rollback.
                 if (startupFailure != null && startupFailure != e) {
@@ -213,6 +217,12 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
                         key.kind(), key.name(), registration.id(), e);
             }
         }
+    }
+
+    /** Owned registrations only. No listener bean names, topic names or registration IDs. */
+    public Map<String, Integer> registrationCounts() {
+        return Map.of("map", counts.get(Kind.MAP.ordinal()), "topic", counts.get(Kind.TOPIC.ordinal()),
+                "reliableTopic", counts.get(Kind.RELIABLE_TOPIC.ordinal()));
     }
 
     private enum Kind { MAP, TOPIC, RELIABLE_TOPIC }

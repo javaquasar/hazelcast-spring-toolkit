@@ -12,6 +12,8 @@ import com.hazelcast.map.IMap;
 import com.hazelcast.map.listener.EntryAddedListener;
 import io.github.javaquasar.hazelcast.toolkit.annotation.HzIMapListener;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCustomizer;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
+import io.github.javaquasar.hazelcast.toolkit.spring.actuator.HazelcastToolkitDiagnostics;
 import io.github.javaquasar.hazelcast.toolkit.springboot3.actuator.HazelcastToolkitHealthIndicator;
 import io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHealthAutoConfiguration;
 import io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitAutoConfiguration;
@@ -98,41 +100,48 @@ class Boot3ClientResilienceIntegrationTest {
                                 assertThat(newClients(existingClients)).containsExactly(client);
                             });
 
-                            HazelcastInstance replacement = startMember(clusterName, survivorPort, 0);
-                            try {
+                            try (var lateMonitor = new HazelcastToolkitDiagnostics(client, context.getBeanFactory(),
+                                    context.getBean(HzToolkitProperties.class))) {
+                                assertThat(lateMonitor.read()).containsEntry("status", "DOWN")
+                                        .containsEntry("memberCount", -1);
+                                HazelcastInstance replacement = startMember(clusterName, survivorPort, 0);
                                 try {
-                                    eventually("readiness UP after full outage").untilAsserted(() -> {
-                                        assertUp(readiness, 1);
-                                        assertThat(transitions).containsExactly(
-                                                LifecycleState.CLIENT_DISCONNECTED, LifecycleState.CLIENT_CONNECTED);
-                                    });
-                                } catch (ConditionTimeoutException timeout) {
-                                    throw new AssertionError("Recovery failed after "
-                                            + Duration.ofNanos(System.nanoTime() - outageStarted)
-                                            + "; transitions: " + transitions, timeout);
-                                }
-                                Duration elapsed = Duration.ofNanos(System.nanoTime() - outageStarted);
-                                assertThat(newClients(existingClients)).containsExactly(client);
-                                assertThat(replacement.getClientService().getConnectedClients())
-                                        .extracting(Client::getUuid).containsExactly(client.getLocalEndpoint().getUuid());
-                                // The replacement cluster is empty. Do not retry the first read or repair the cache.
-                                assertThat(cachedMap.get(KEY)).as("first read after recovery (%s)", elapsed).isNull();
+                                    try {
+                                        eventually("readiness UP after full outage").untilAsserted(() -> {
+                                            assertUp(readiness, 1);
+                                            assertThat(lateMonitor.read()).containsEntry("status", "UP")
+                                                    .containsEntry("memberCount", 1);
+                                            assertThat(transitions).containsExactly(
+                                                    LifecycleState.CLIENT_DISCONNECTED, LifecycleState.CLIENT_CONNECTED);
+                                        });
+                                    } catch (ConditionTimeoutException timeout) {
+                                        throw new AssertionError("Recovery failed after "
+                                                + Duration.ofNanos(System.nanoTime() - outageStarted)
+                                                + "; transitions: " + transitions, timeout);
+                                    }
+                                    Duration elapsed = Duration.ofNanos(System.nanoTime() - outageStarted);
+                                    assertThat(newClients(existingClients)).containsExactly(client);
+                                    assertThat(replacement.getClientService().getConnectedClients())
+                                            .extracting(Client::getUuid).containsExactly(client.getLocalEndpoint().getUuid());
+                                    // The replacement cluster is empty. Do not retry the first read or repair the cache.
+                                    assertThat(cachedMap.get(KEY)).as("first read after recovery (%s)", elapsed).isNull();
 
-                                // Wait for asynchronous listener restoration using distinct probe events.
-                                IMap<String, String> events = replacement.getMap(EVENT_MAP);
-                                eventually("map listener re-registration after " + elapsed).until(() -> {
-                                    events.put("probe-" + UUID.randomUUID(), "ready");
-                                    return listener.probeReceived;
-                                });
-                                events.put("after-recovery", "new");
-                                eventually("one listener delivery after recovery (" + elapsed + ")")
-                                        .during(Duration.ofSeconds(1)).untilAsserted(() ->
-                                                assertThat(listener.added).containsExactly("after-recovery=new"));
-                            } finally {
-                                try {
-                                    context.close();
+                                    // Wait for asynchronous listener restoration using distinct probe events.
+                                    IMap<String, String> events = replacement.getMap(EVENT_MAP);
+                                    eventually("map listener re-registration after " + elapsed).until(() -> {
+                                        events.put("probe-" + UUID.randomUUID(), "ready");
+                                        return listener.probeReceived;
+                                    });
+                                    events.put("after-recovery", "new");
+                                    eventually("one listener delivery after recovery (" + elapsed + ")")
+                                            .during(Duration.ofSeconds(1)).untilAsserted(() ->
+                                                    assertThat(listener.added).containsExactly("after-recovery=new"));
                                 } finally {
-                                    replacement.shutdown();
+                                    try {
+                                        context.close();
+                                    } finally {
+                                        replacement.shutdown();
+                                    }
                                 }
                             }
                         });

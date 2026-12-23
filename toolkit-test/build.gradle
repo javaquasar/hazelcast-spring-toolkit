@@ -1,0 +1,14 @@
+dependencies {
+    api "com.hazelcast:hazelcast:${hazelcastVersion}"
+    compileOnly 'org.springframework:spring-test:5.3.31'
+    compileOnly "org.testcontainers:testcontainers:${testcontainersVersion}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testImplementation 'org.springframework:spring-test:5.3.31'
+    testImplementation "org.testcontainers:testcontainers:${testcontainersVersion}"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    inputs.property('containerImage', providers.environmentVariable('HZ_TOOLKIT_TEST_IMAGE').orElse(''))
+}

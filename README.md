@@ -26,7 +26,7 @@ While Spring Boot provides basic Hazelcast auto-configuration, it is intentional
 | **Hibernate 2nd-Level Cache**        | No dedicated support                          | Full auto-configuration with safe defaults + known issue documentation | Production-ready L2 caching |
 | **Configuration Style**              | Properties + XML/YAML files only              | Annotations + properties + type-safe customizers     | Developer-friendly and type-safe |
 | **Multi Boot Version Support**       | Single implementation                         | Published starters for Boot 2 / 3 / 4 | Clear release scope |
-| **Test Infrastructure**              | None                                          | Shared Testcontainers (single Hazelcast node + Postgres) | Ready for integration testing |
+| **Test Infrastructure**              | None                                          | Optional test-only module with embedded and container clusters | Isolated integration tests |
 | **Metrics & Observability**          | Basic                                         | Micrometer near-cache + Hibernate L2 meters, diagnostic controller, and Near-Cache health Actuator endpoint | Production monitoring ready |
 
 **In short:**  
@@ -642,11 +642,12 @@ Cache to Hazelcast native Spring Cache, see
 
 ### Observability
 
-The toolkit exposes observability through three complementary surfaces:
+The toolkit exposes the following observability surfaces:
 
 1. **Micrometer meters** for production monitoring
 2. **`/hz-toolkit/...` diagnostic endpoints** for manual inspection
 3. **`/actuator/hazelcastNearCache`** for an active near-cache probe
+4. **[`/actuator/hazelcastToolkit`](docs/actuator-operations.md#passive-toolkit-diagnostics)** for passive, aggregate diagnostics
 
 Enable Micrometer binders:
 
@@ -951,6 +952,7 @@ Examples:
 | `hibernate.l2.use-query-cache` | `false` | Enable Hibernate query result cache (`extended-config` only) |
 | `hibernate.l2.use-statistics` | `false` | Enable Hibernate cache statistics (`extended-config` only) |
 | `actuator.near-cache-check.enabled` | `false` | Register the `/actuator/hazelcastNearCache` endpoint |
+| `actuator.toolkit-endpoint.enabled` | `false` | Register passive toolkit diagnostics; configure Actuator exposure separately |
 | `actuator.near-cache-check.entity-class` | _(empty)_ | Fully-qualified JPA entity class used as probe |
 | `actuator.near-cache-check.entity-id` | _(empty)_ | Primary-key value of the probe entity; converted through the JPA metamodel id type |
 
@@ -966,6 +968,60 @@ Examples:
 
 ---
 
+## Isolated test clusters
+
+Starting with the 0.17.0 milestone, add the test helper to the **test**
+classpath only. Use the same toolkit version as your application. For an
+unpublished snapshot, use the [local staging procedure](docs/release-publishing.md#development-milestones).
+
+```groovy
+testImplementation "io.github.javaquasar:hazelcast-toolkit-test:${toolkitVersion}"
+// Only for container-backed tests:
+testImplementation "org.testcontainers:testcontainers:1.20.4"
+```
+
+The embedded backend uses a unique cluster and client name, a dynamic
+IPv4 loopback port and no network discovery. It does not need Docker,
+Testcontainers, a database or JPA. For Spring tests, use your normal
+`spring-boot-starter-test` and the toolkit starter:
+
+```java
+import io.github.javaquasar.hazelcast.toolkit.test.HazelcastTestCluster;
+
+@Test
+void isolatedClient() {
+    try (var cluster = HazelcastTestCluster.embedded()) {
+        new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(
+                ConfigurationPropertiesAutoConfiguration.class,
+                HazelcastToolkitAutoConfiguration.class))
+            .withPropertyValues(cluster.properties().entrySet().stream()
+                .map(e -> e.getKey() + "=" + e.getValue()).toArray(String[]::new))
+            .run(context -> {
+                var client = context.getBean(HazelcastInstance.class);
+                assertEquals(1, client.getCluster().getMembers().size());
+            });
+    }
+}
+```
+
+Alternatively, call `cluster.registerProperties(registry)` in a Spring
+`@DynamicPropertySource` method. Keep the cluster alive for the lifetime of
+every context that uses it, including cached contexts. Plain Java clients can
+use `cluster.clusterName()` and `cluster.address()` directly. Close clients
+and contexts before closing their cluster. Closing twice is safe; no global
+shutdown is used. On failed startup, cleanup runs with a five-second wait
+budget. Cleanup errors are suppressed on the original failure; a slow backend
+can finish asynchronously.
+
+For Docker, replace `embedded()` with
+`container("hazelcast/hazelcast:5.7.0")`. Supply Testcontainers on the test
+classpath, a reachable Docker daemon and a cached or pullable image that
+supports Hazelcast environment variables and port 5701. The helper uses
+the mapped host port and single-member routing. Set `HZ_TOOLKIT_TEST_IMAGE`
+to this image name to include the real container test in `:toolkit-test:test`.
+The shared Postgres and JPA fixtures remain internal.
+
 ## Modules
 
 | Module | Published | Description |
@@ -980,6 +1036,7 @@ Examples:
 | `toolkit-spring-boot3` | Yes | Spring Boot 3 auto-configuration (primary) |
 | `toolkit-spring-boot4` | Yes | Spring Boot 4 auto-configuration starter with shared client, JCache, Hibernate L2, Micrometer, and Actuator support |
 | `toolkit-testcontainers` | No | Shared Hazelcast + Postgres test infrastructure |
+| `toolkit-test` | From 0.17.0 | Optional consumer test support; use test scope only |
 | `example-spring-boot2` | No | Minimal consumer smoke app for verifying the Boot 2 starter locally or from Maven Central |
 | `example-spring-boot3` | No | Runnable sample app with `@HzCompact`, `@HzIMapListener`, and Hibernate L2 profiles |
 | `example-spring-boot4` | No | Boot 4 consumer with Hibernate 7, JCache, native Spring Cache and a minimal startup test |

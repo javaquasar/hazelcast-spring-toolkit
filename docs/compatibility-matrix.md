@@ -87,6 +87,7 @@ These are the versions currently used by the repository test matrix:
 | [Client connection resilience](../README.md#client-connection-resilience) | Opt-in overrides | Opt-in overrides | Opt-in overrides |
 | [Compact scan roots and serializer beans](../README.md#compact-scan-roots-and-serializer-beans) | Supported | Supported | Supported |
 | [Topic and reliable topic listeners](../README.md#topic-listeners) | Shared registrar | Shared registrar | Shared registrar |
+| [Passive toolkit diagnostics](actuator-operations.md#passive-toolkit-diagnostics) | Opt-in | Opt-in | Opt-in |
 | JCache topology binding | Client provider for clients; server provider for members | Client provider for clients; server provider for members | Client provider for clients; server provider for members |
 | JPA API | `javax.persistence` | `jakarta.persistence` | `jakarta.persistence` |
 | Default Spring Cache mode | `JCACHE` | `JCACHE` | `JCACHE` |
@@ -136,8 +137,11 @@ For Hazelcast baseline confidence, run the GitHub Actions
 `Hazelcast Compatibility` workflow, or run it locally:
 
 ```bash
-./gradlew :toolkit-runtime:test :toolkit-spring-boot2:test :toolkit-spring-boot3:test :toolkit-spring-boot4:test -PhazelcastVersion=5.7.0
+./gradlew :toolkit-runtime:test :toolkit-test:test :toolkit-spring-boot2:test :toolkit-spring-boot3:test :toolkit-spring-boot4:test :example-spring-boot3:test :example-spring-boot4:test -PhazelcastVersion=5.7.0
 ```
+
+The test helper runs its embedded checks by default. Select the manual
+`Integration Tests` / `docker` suite for its container backend as well.
 
 For targeted starter confidence, run:
 
@@ -150,7 +154,7 @@ For targeted starter confidence, run:
 ./gradlew :example-spring-boot4:test
 ```
 
-After Maven Central shows the version as available, run:
+After Maven Central shows the version as available, run from the release revision:
 
 ```bash
 ./gradlew :example-spring-boot2:test -PusePublishedToolkit=true -PtoolkitReleaseVersion=<releaseVersion>
