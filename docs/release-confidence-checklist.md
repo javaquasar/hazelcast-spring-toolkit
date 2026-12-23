@@ -4,6 +4,12 @@ Use this checklist before creating or pushing a release tag. It is intentionally
 shorter than the full publishing guide so it can be followed during an ordinary
 patch or minor release.
 
+## Milestone PRs
+
+Follow the [development milestone checks](release-publishing.md#development-milestones)
+on snapshots. The signed bundle, final version, tag and publication checks
+below apply only to a separately authorized release.
+
 ## Before The Tag
 
 1. Confirm the working tree has no tracked changes:

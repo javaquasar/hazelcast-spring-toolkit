@@ -130,6 +130,7 @@ def pomMeta = [
                                     desc: 'Spring Boot 4 auto-configuration starter: compact serialization, IMap listener registration, JCache L2 cache, Hibernate L2, Actuator integration, and Micrometer metrics.'],
 ]
 
+def developmentSnapshot = version.toString().endsWith('-SNAPSHOT')
 configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
     apply plugin: 'maven-publish'
     apply plugin: 'signing'
@@ -170,13 +171,22 @@ configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
             }
         }
 
-        // Local staging repository used to assemble the Central Portal bundle ZIP
         repositories {
             maven {
-                name = "localStaging"
-                url = p.layout.buildDirectory.dir("staging-repo")
+                if (developmentSnapshot) {
+                    name = 'development'
+                    url = rootProject.layout.buildDirectory.dir('development-repo')
+                } else {
+                    name = 'localStaging'
+                    url = p.layout.buildDirectory.dir('staging-repo')
+                }
             }
         }
+    }
+
+    // Keep unsigned development builds separate from the Central staging directories.
+    if (developmentSnapshot) {
+        return
     }
 
     signing {
@@ -207,6 +217,11 @@ configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
         archiveFileName = "${p.name}-${p.version}-central-bundle.zip"
         destinationDirectory = p.layout.buildDirectory.dir("central")
     }
+}
+
+// Only final versions have signed Central staging repositories.
+if (developmentSnapshot) {
+    return
 }
 
 // Root helper task that builds bundle ZIPs for all published modules

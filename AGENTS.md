@@ -5,6 +5,20 @@ the current branch, diff and resolved dependencies before making assumptions
 about versions. Preserve unrelated work and published release notes.
 Use English for repository documentation.
 
+## Milestones and publication
+
+- Follow the [milestone workflow](docs/release-publishing.md#development-milestones).
+  Start each milestone on a separate branch from current `main`. Use
+  `<target>-SNAPSHOT` in `gradle.properties` and update the
+  [unreleased notes](docs/unreleased.md) in English.
+- Test the modules and the three examples against locally staged artifacts.
+  Review the PR and check CI before merging. Record the merge SHA. A merge
+  is not a release; Central credentials are not a development prerequisite.
+- Keep tag creation, GitHub Releases and Maven Central publication separate
+  from milestone work. Require explicit authorization for release actions.
+  Combine unpublished milestones in one release when appropriate. Never
+  infer availability from a version, tag, workflow upload or release notes.
+
 ## Planning and delegation
 
 Keep small, tightly coupled tasks local. For independent work across modules,

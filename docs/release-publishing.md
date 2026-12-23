@@ -6,6 +6,42 @@ and how to publish them to Maven Central using the generated Central Portal bund
 For the shorter pre-tag checklist, see
 [release-confidence-checklist.md](release-confidence-checklist.md).
 
+## Development Milestones
+
+1. Branch from current `main` for each roadmap milestone. Set `version` in
+   `gradle.properties` to the target with a `-SNAPSHOT` suffix. Keep changes,
+   migration guidance and verification scope in [unreleased notes](unreleased.md).
+2. Run focused regression tests, then `./gradlew test` with Docker. Stage
+   the snapshot in a clean, isolated filesystem repository and run all
+   example consumers against it. These commands do not upload to Central:
+
+```bash
+./gradlew clean publishMavenJavaPublicationToDevelopmentRepository
+./gradlew :example-spring-boot2:test :example-spring-boot3:test :example-spring-boot4:test -PusePublishedToolkit=true -PtoolkitStagingRepo=build/development-repo --rerun-tasks
+```
+
+   Snapshot builds use `build/development-repo`. They do not register the
+   Central staging repository or bundle tasks. The examples default to the
+   project version and resolve the toolkit group exclusively from this
+   repository. Do not pass a final `-PreleaseVersion` to these checks.
+
+3. Open a PR, review the combined diff, resolve findings and check the
+   compatibility workflow and the manual `Integration Tests` / `all-tests`
+   suite on the PR head. Merge when approved and record the merge SHA.
+   No signing credentials, release tag or Central deployment are required.
+   Do not use the release workflow for snapshots, even for a dry run.
+4. On explicit release approval, select a reviewed revision. For an older
+   milestone, branch from its recorded merge SHA instead of changing the
+   version on newer code. For a combined release, include every change since
+   the last **published** version, including skipped milestones. Prepare a
+   release PR with the final non-snapshot version and cumulative versioned
+   notes. Preserve previously published notes and rerun the release checklist.
+5. After publication, confirm the tag points at the selected release commit,
+   the GitHub Release exists and all Maven Central POMs and JARs resolve.
+   Run the published consumer suite with the explicit final version. Only
+   then retire the corresponding unreleased entries. A failed upload does
+   not block the next development branch. Check Central before any retry.
+
 ## Release Documentation Gate
 
 Release notes are the source of truth for the corresponding GitHub Release.
@@ -217,7 +253,8 @@ The same check is available from GitHub Actions:
 
 1. Open `Integration Tests`.
 2. Select the `published-consumer-smoke` suite.
-3. Enter the published toolkit version or leave it blank to read `gradle.properties`.
+3. Enter the published toolkit version. Only leave it blank if the selected
+   revision has that exact non-snapshot version in `gradle.properties`.
 
 The workflow checks the POM and JAR of each published module before starting
 Gradle. Run `node scripts/check-central.mjs <releaseVersion>` to check availability
@@ -300,11 +337,11 @@ Then either:
 
 Tag-triggered releases use `USER_MANAGED`. Manual releases can use either
 `USER_MANAGED` or `AUTOMATIC`. A tag-triggered version must match the version in
-`gradle.properties`. After a successful non-dry-run Central upload, the workflow
-creates the `v<releaseVersion>` tag when needed and automatically fills the
-GitHub Release title and body from the resolved version and
-`docs/releases/v<releaseVersion>.md`. Re-running the workflow for the same commit
-and version updates the existing release instead of creating a duplicate.
+`gradle.properties`. After a successful non-dry-run Central upload (and
+public artifact verification for `AUTOMATIC`), the workflow creates the
+`v<releaseVersion>` tag when needed and fills the GitHub Release from
+`docs/releases/v<releaseVersion>.md`. If only the GitHub Release failed,
+retry that job rather than repeating the upload.
 
 ### Replacing A Pushed Tag Before Publishing
 

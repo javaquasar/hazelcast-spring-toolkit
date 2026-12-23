@@ -42,6 +42,8 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.network.seed-members",
                 "hazelcast.toolkit.compact.base-package",
                 "hazelcast.toolkit.client.base-name",
+                "hazelcast.toolkit.near-cache.enabled",
+                "hazelcast.toolkit.near-cache.maps",
                 "hazelcast.toolkit.instance.mode",
                 "hazelcast.toolkit.member.instance-name",
                 "hazelcast.toolkit.member.cluster-name",

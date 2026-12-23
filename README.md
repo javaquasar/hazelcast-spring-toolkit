@@ -674,6 +674,59 @@ supported by this probe.
 
 ---
 
+### Declarative Client Near Cache
+
+The 0.14.0 development line adds opt-in local caching for toolkit-managed
+Hazelcast clients. For example, cache `users` and maps starting with
+`catalog-`. Keep live prices for at most five seconds:
+
+```yaml
+hazelcast:
+  toolkit:
+    near-cache:
+      enabled: true
+      maps:
+        users:
+          time-to-live-seconds: 300
+          max-idle-seconds: 60
+          invalidate-on-change: true
+          eviction:
+            size: 10000
+            policy: LRU
+        "[catalog-*]":
+          time-to-live-seconds: 60
+        catalog-prices:
+          time-to-live-seconds: 5
+```
+
+Use quoted bracketed keys for wildcards and punctuation, for example
+`"[catalog.items]"`. Otherwise Spring may strip the wildcard or split the
+key. An exact name wins over a pattern. Hazelcast chooses the most specific
+matching pattern; avoid ambiguous matches. Exact entries do not inherit
+pattern settings. Use one entry per name. Spring resolves properties across
+configuration sources before the toolkit runs. A later Java customizer can
+modify a rule or replace it by adding a configuration with the same name.
+
+| Per-map option | Default | Meaning |
+|---|---|---|
+| `time-to-live-seconds` | `0` | Lifetime since insertion. Zero disables TTL. |
+| `max-idle-seconds` | `0` | Time since last access. Zero disables idle expiration. |
+| `invalidate-on-change` | `true` | Remote writes invalidate cached entries asynchronously. When false, stale values can persist until expiry or eviction. |
+| `eviction.size` | `10000` | Positive entry count per client and map. |
+| `eviction.policy` | `LRU` | `LRU`, `LFU`, `RANDOM` or `NONE` (no eviction). |
+
+TTL and idle time cannot be negative. Names must be nonblank, without
+surrounding spaces, and contain at most one `*`. The global fallback names
+`default` and `*` are rejected. **Use distinct names for different data
+structures.** Hazelcast matches by name, so a JCache cache or ReplicatedMap
+matching an IMap rule can also acquire a Near Cache. The toolkit does not
+translate Hibernate region names or configure member-side Near Caches.
+
+Set `hazelcast.toolkit.near-cache.enabled=false` (the default) to ignore the
+declarative rules. Existing client customizers still run. The toolkit never
+applies these settings in `member` or `none` mode or to an externally
+provided instance. A replacement client factory owns its own configuration.
+
 ### Client Customization
 
 Register `HazelcastClientConfigCustomizer` beans to extend the default config (TLS, connection retry, labels, etc.):
@@ -742,6 +795,8 @@ Examples:
 | `network.seed-members` | `[]` | Shared addresses used by client connections and member TCP/IP discovery |
 | `enterprise-license-key` | _(empty)_ | Shared Hazelcast Enterprise license key for client and member modes |
 | `client.base-name` | _(empty)_ | Toolkit naming prefix; when combined with `spring.application.name`, produces `<base-name>-<app-name>` |
+| `near-cache.enabled` | `false` | Apply client Near Cache rules before user customizers |
+| `near-cache.maps` | `{}` | [Per-name expiry, invalidation and eviction](#declarative-client-near-cache) |
 | `member.lite-member` | `false` | Start member mode without owning primary or backup partitions; useful when application joins/leaves must not move partition data |
 | `compact.base-package` | _(empty)_ | Root package to scan for `@HzCompact` classes |
 | `spring-cache.mode` | `JCACHE` | Spring Cache manager mode: `JCACHE` \| `NATIVE` \| `NONE` |
@@ -793,6 +848,10 @@ Examples:
 ---
 
 ## Build and Release
+
+Development uses `-SNAPSHOT` versions. A milestone merged into `main` is
+not necessarily available on Maven Central. See the [unreleased changes](docs/unreleased.md)
+and [local consumer checks](docs/release-publishing.md#development-milestones).
 
 ```bash
 # Build and test everything
