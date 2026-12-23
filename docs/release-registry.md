@@ -8,7 +8,7 @@ a Git tag or an upload. Always recheck Central and the Portal before uploading.
 ```json
 [
   { "version": "0.12.1", "sha": "7c99a6ef706cb6082112837589a113bc386c916a", "status": "published" },
-  { "version": "0.12.3", "sha": "61b5169989640586fa87b9e1856386c35e4dbf50", "status": "unpublished" },
+  { "version": "0.12.3", "sha": "61b5169989640586fa87b9e1856386c35e4dbf50", "status": "published" },
   { "version": "0.13.0", "sha": "5a86066d82ef98fe31d0f6cc11e4ffdcb2e66f34", "status": "unpublished" },
   { "version": "0.14.0", "sha": "7727353809027e36e1883cda13925ecf58f28d66", "status": "unpublished" },
   { "version": "0.15.0", "sha": "b1951efaa6f9fa499f110a75657604855e1e0387", "status": "unpublished" },
@@ -17,8 +17,12 @@ a Git tag or an upload. Always recheck Central and the Portal before uploading.
 ]
 ```
 
-The 0.12.2 changes were folded into 0.12.3. The existing `v0.12.3` tag
-identifies the exact source even though the upload failed. Never move it.
+The 0.12.2 changes were folded into 0.12.3. The original [v0.12.3 tag](https://github.com/javaquasar/hazelcast-spring-toolkit/releases/tag/v0.12.3)
+was preserved for the [successful upload](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51367843610).
+All nine POMs and JARs were verified on Maven Central, and the
+[Boot 2 and 3 consumer tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51371750565/attempts/3)
+passed against the published version.
+
 0.12.3 and 0.13.0 already have final versions and notes. The next four
 milestones were merged as snapshots. Their versioned notes are preparation
 inputs: [0.14.0](releases/v0.14.0.md), [0.15.0](releases/v0.15.0.md),
