@@ -1,0 +1,57 @@
+name: Prepare Historical Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Registered milestone version without v or SNAPSHOT
+        type: string
+        required: true
+      create_refs:
+        description: Create missing milestone tag and release branch (no publication)
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate source, notes and existing refs
+        id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/historical-release.mjs preview "$VERSION"
+          node scripts/check-central.mjs "$VERSION" --require-absent
+      - name: Summarize candidate
+        env:
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: echo "Candidate release/$VERSION at $COMMIT from milestone/$VERSION. No publication." >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    needs: preview
+    if: inputs.create_refs && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Create only missing refs atomically
+        env:
+          VERSION: ${{ inputs.version }}
+          EXPECTED_COMMIT: ${{ needs.preview.outputs.commit }}
+        run: node scripts/historical-release.mjs prepare "$VERSION"

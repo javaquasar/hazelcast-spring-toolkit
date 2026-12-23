@@ -3,6 +3,11 @@ name: Release to Maven Central
 on:
   workflow_dispatch:
     inputs:
+      historical_version:
+        description: Optional prepared milestone version (run on main only)
+        required: false
+        type: string
+        default: ''
       publishing_type:
         description: Central Portal publishing mode
         required: true
@@ -23,11 +28,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: central-publication
+  cancel-in-progress: false
+
 jobs:
   release_validation:
     name: Validate release request and documentation
     runs-on: ubuntu-latest
     outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      source: ${{ steps.release.outputs.source }}
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
       title: ${{ steps.release.outputs.title }}
@@ -38,6 +49,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Resolve release inputs
         id: release
@@ -45,6 +59,7 @@ jobs:
         env:
           INPUT_PUBLISHING_TYPE: ${{ inputs.publishing_type }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          HISTORICAL_VERSION: ${{ inputs.historical_version }}
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             PUBLISHING_TYPE="${INPUT_PUBLISHING_TYPE}"
@@ -54,8 +69,28 @@ jobs:
             DRY_RUN="false"
           fi
 
-          VERSION="$(node scripts/resolve-release-version.mjs "${GITHUB_EVENT_NAME}" "${GITHUB_REF_NAME}")"
+          if [[ -n "$HISTORICAL_VERSION" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]] || exit 1
+            node scripts/historical-release.mjs verify "$HISTORICAL_VERSION"
+            VERSION="$HISTORICAL_VERSION"
+            COMMIT="$(git rev-parse --verify "refs/remotes/origin/release/$VERSION^{commit}")"
+            echo "source=$(git rev-parse --verify "refs/tags/milestone/$VERSION^{commit}")" >> "$GITHUB_OUTPUT"
+          else
+            VERSION="$(node scripts/resolve-release-version.mjs "${GITHUB_EVENT_NAME}" "${GITHUB_REF_NAME}")"
+            COMMIT="$GITHUB_SHA"
+          fi
           TAG="v${VERSION}"
+          if [[ "$DRY_RUN" == false ]] && git show-ref --verify --quiet "refs/tags/central-upload/$VERSION"; then
+            echo "Upload already reserved. Check Central Portal before recovery." >&2
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$COMMIT" ]] || {
+              echo "Release tag points to another commit." >&2
+              exit 1
+            }
+          fi
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           TITLE="Hazelcast Toolkit ${TAG}"
           NOTES_FILE="docs/releases/${TAG}.md"
 
@@ -71,6 +106,7 @@ jobs:
             echo
             echo "| Field | Value |"
             echo "|---|---|"
+            echo "| Build commit | $COMMIT |"
             echo "| Version | \`${VERSION}\` |"
             echo "| Tag | \`${TAG}\` |"
             echo "| GitHub Release | ${TITLE} |"
@@ -82,19 +118,32 @@ jobs:
       - name: Validate release documentation
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          BUILD_COMMIT: ${{ steps.release.outputs.commit }}
         run: |
           node --test scripts/*.test.mjs
-          node scripts/validate-release-notes.mjs "${RELEASE_VERSION}"
+          git worktree add --detach "$RUNNER_TEMP/candidate-source" "$BUILD_COMMIT"
+          node scripts/validate-release-notes.mjs "$RELEASE_VERSION" "$RUNNER_TEMP/candidate-source"
+
+      - name: Reject existing or partially published versions before signing
+        if: steps.release.outputs.dry_run == 'false'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: node scripts/check-central.mjs "$RELEASE_VERSION" --require-absent
 
   release:
-    name: Build and upload Central bundle
+    name: Build and verify Central bundle
     needs: release_validation
+    outputs:
+      artifact: central-bundle-${{ needs.release_validation.outputs.version }}-${{ github.run_attempt }}
     runs-on: ubuntu-latest
     environment: maven-central
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release_validation.outputs.commit }}
+          persist-credentials: false
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -169,7 +218,7 @@ jobs:
             exit 1
           fi
 
-          unzip -l "${BUNDLE}" | grep -q '\.asc$' || {
+          unzip -l "${BUNDLE}" | grep '\.asc$' > /dev/null || {
             echo "Central bundle does not contain signature files." >&2
             exit 1
           }
@@ -188,12 +237,69 @@ jobs:
           RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
         run: |
           unzip -q "build/central-bundles/hazelcast-toolkit-${RELEASE_VERSION}-central-bundle.zip" -d "${RUNNER_TEMP}/candidate"
-          ./gradlew :example-spring-boot2:test :example-spring-boot3:test :example-spring-boot4:test \
+          consumers=(:example-spring-boot2:test :example-spring-boot3:test)
+          if [[ -f example-spring-boot4/build.gradle ]]; then
+            consumers+=(:example-spring-boot4:test)
+          fi
+          ./gradlew "${consumers[@]}" \
             -PusePublishedToolkit=true "-PtoolkitReleaseVersion=${RELEASE_VERSION}" \
             "-PtoolkitStagingRepo=${RUNNER_TEMP}/candidate"
 
+      - name: Save Central bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: central-bundle-${{ needs.release_validation.outputs.version }}-${{ github.run_attempt }}
+          path: build/central-bundles/*.zip
+          if-no-files-found: error
+      - name: Print failed tests
+        if: failure()
+        shell: bash
+        run: |
+          find . -path "*/build/test-results/*/*.xml" -print0 \
+            | xargs -0 grep -H -E "<failure|<error" \
+            || true
+
+      - name: Save test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-test-reports-${{ needs.release_validation.outputs.version }}-${{ github.run_attempt }}
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          if-no-files-found: warn
+
+  upload:
+    name: Reserve version and upload verified bundle
+    needs: [release_validation, release]
+    if: needs.release_validation.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    environment: maven-central
+    permissions:
+      contents: write
+    steps:
+      - name: Check out preflight tools from the workflow revision
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.release.outputs.artifact }}
+          path: build/central-bundles
+      - name: Recheck Central and remote refs, then reserve the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
+          BUILD_COMMIT: ${{ needs.release_validation.outputs.commit }}
+          SOURCE_COMMIT: ${{ needs.release_validation.outputs.source }}
+          HISTORICAL_VERSION: ${{ inputs.historical_version }}
+        run: |
+          test -s "build/central-bundles/hazelcast-toolkit-$RELEASE_VERSION-central-bundle.zip"
+          node scripts/reserve-upload.mjs
+
       - name: Upload Central bundle
-        if: needs.release_validation.outputs.dry_run != 'true'
+        if: needs.release_validation.outputs.dry_run == 'false'
         id: upload
         shell: bash
         env:
@@ -218,34 +324,6 @@ jobs:
           echo "deployment_id=${DEPLOYMENT_ID}" >> "${GITHUB_OUTPUT}"
           echo "Uploaded Central deployment: ${DEPLOYMENT_ID}"
 
-      - name: Save Central bundle
-        uses: actions/upload-artifact@v7
-        with:
-          name: central-bundle-${{ needs.release_validation.outputs.version }}
-          path: build/central-bundles/*.zip
-
-      - name: Print failed tests
-        if: failure()
-        shell: bash
-        run: |
-          find . -path "*/build/test-results/*/*.xml" -print0 \
-            | xargs -0 grep -H -E "<failure|<error" \
-            || true
-
-      - name: Save test reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-test-reports-${{ needs.release_validation.outputs.version }}
-          path: |
-            **/build/reports/tests/**/*.html
-            **/build/reports/tests/**/*.css
-            **/build/reports/tests/**/*.js
-            **/build/test-results/**/*.xml
-            **/build/test-results/**/*.bin
-            **/build/test-results/**/*.idx
-          if-no-files-found: warn
-
       - name: Print follow-up
         run: |
           echo "Central deployment id: ${{ steps.upload.outputs.deployment_id }}"
@@ -255,9 +333,9 @@ jobs:
 
   github-release:
     name: Publish GitHub release notes
-    needs: [release_validation, release, verify-central]
+    needs: [release_validation, upload, verify-central]
     if: >-
-      !cancelled() && needs.release.result == 'success' &&
+      !cancelled() && needs.upload.result == 'success' &&
       needs.release_validation.outputs.dry_run == 'false' &&
       (needs.release_validation.outputs.publishing_type == 'USER_MANAGED' ||
        needs.verify-central.result == 'success')
@@ -269,7 +347,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v5
         with:
+          ref: ${{ needs.release_validation.outputs.commit }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Create or update GitHub Release
         shell: bash
@@ -278,11 +358,16 @@ jobs:
           RELEASE_TAG: ${{ needs.release_validation.outputs.tag }}
           RELEASE_TITLE: ${{ needs.release_validation.outputs.title }}
           RELEASE_NOTES_FILE: ${{ needs.release_validation.outputs.notes_file }}
+          BUILD_COMMIT: ${{ needs.release_validation.outputs.commit }}
+          HISTORICAL_VERSION: ${{ inputs.historical_version }}
         run: |
           TAG="${RELEASE_TAG}"
           TITLE="${RELEASE_TITLE}"
           NOTES_FILE="${RELEASE_NOTES_FILE}"
-          WORKFLOW_COMMIT="$(git rev-parse "${GITHUB_SHA}^{commit}")"
+          WORKFLOW_COMMIT="$(git rev-parse HEAD)"
+          [[ "$WORKFLOW_COMMIT" == "$BUILD_COMMIT" ]] || exit 1
+          LATEST=--latest
+          if [[ -n "$HISTORICAL_VERSION" ]]; then LATEST=--latest=false; fi
 
           if git rev-parse --verify --quiet "refs/tags/${TAG}" >/dev/null; then
             TAG_COMMIT="$(git rev-list -n 1 "${TAG}")"
@@ -293,16 +378,16 @@ jobs:
           fi
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --title "${TITLE}" --notes-file "${NOTES_FILE}" --latest
+            gh release edit "${TAG}" --title "${TITLE}" --notes-file "${NOTES_FILE}" "$LATEST"
             echo "Updated GitHub Release ${TAG}."
           else
-            gh release create "${TAG}" --target "${WORKFLOW_COMMIT}" --title "${TITLE}" --notes-file "${NOTES_FILE}" --latest
+            gh release create "${TAG}" --target "${WORKFLOW_COMMIT}" --title "${TITLE}" --notes-file "${NOTES_FILE}" "$LATEST"
             echo "Created GitHub Release ${TAG}."
           fi
 
   verify-central:
     name: Verify published POMs and JARs
-    needs: [release_validation, release]
+    needs: [release_validation, upload]
     if: needs.release_validation.outputs.dry_run == 'false' && needs.release_validation.outputs.publishing_type == 'AUTOMATIC'
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -10,6 +10,17 @@ Follow the [development milestone checks](release-publishing.md#development-mile
 on snapshots. The signed bundle, final version, tag and publication checks
 below apply only to a separately authorized release.
 
+## Historical Candidates
+
+- Check the [registry](release-registry.md), source SHA, existing tags and
+  reviewed notes. Use [Prepare Historical Release](release-publishing.md#historical-releases)
+  on `main`, preview first. Creating refs requires separate approval.
+- Confirm `milestone/X` matches the source and `release/X` matches the
+  calculated candidate. Do not push `vX` for historical preparation.
+- Run the current release workflow on `main` with `historical_version=X`.
+  Verify the candidate SHA before any real upload. Never retry an earlier
+  workflow revision as a shortcut. Check the Portal for pending deployments.
+
 ## Before The Tag
 
 1. Confirm the working tree has no tracked changes:
@@ -103,7 +114,7 @@ The `Release to Maven Central` workflow starts on:
 - manual `workflow_dispatch`
 - pushed tags matching `v*`
 
-For manual releases, the workflow derives the release version from the selected
+For ordinary manual releases, the workflow derives the release version from the selected
 branch's `gradle.properties`. For tag-based releases, it derives the version from
 the tag and verifies that it matches `gradle.properties`. For example, pushing
 `v0.12.0` requires the project version to be `0.12.0`.
@@ -117,11 +128,15 @@ The workflow:
 - runs the release integration test matrix
 - builds the signed Central aggregate bundle
 - verifies generated `.asc` signatures
-- extracts the bundle and tests the Boot 2, 3 and 4 examples with
+- extracts the bundle and tests the available Boot 2, 3 and 4 examples with
   `-PusePublishedToolkit=true`, `-PtoolkitReleaseVersion=<releaseVersion>`
   and `-PtoolkitStagingRepo=<extracted-directory>`. The toolkit group resolves
   exclusively from this directory so missing artifacts fail the build.
-- uploads the bundle unless it is a manual dry run
+- for real uploads, requires all 18 public artifact URLs to return 404
+  before signing and again before upload; skips upload for manual dry runs
+- saves the verified ZIP and creates a durable `central-upload/X.Y.Z`
+  reservation immediately before POST. [Investigate existing reservations](release-publishing.md#upload-reservations-and-recovery)
+  before retrying. Do not retry an accepted deployment.
 - shows the resolved version, tag, title, and notes file in the workflow summary
 - for `AUTOMATIC`, waits for the nine POMs and nine JARs on Maven Central
   before creating or updating the GitHub Release. If verification times out,
@@ -152,26 +167,25 @@ git push origin main
 git push origin v<releaseVersion>
 ```
 
-If a tag was pushed before verification completed, delete it locally and remotely:
-
-```bash
-git tag -d v<releaseVersion>
-git push origin :refs/tags/v<releaseVersion>
-```
+Stop on a conflicting tag. Never move or delete a recorded milestone tag.
 
 ## After Publishing
 
-After Maven Central shows the version as available, run the published consumer
-smoke checks:
+Confirm the release tag and GitHub Release match the candidate SHA. Check
+all 18 files, then run the consumer tests from the release revision. Omit
+Boot 4 for milestones without that example (0.12.3).
 
 ```bash
+node scripts/check-central.mjs "<releaseVersion>" --wait
 ./gradlew :example-spring-boot2:test -PusePublishedToolkit=true "-PtoolkitReleaseVersion=<releaseVersion>"
 ./gradlew :example-spring-boot3:test -PusePublishedToolkit=true "-PtoolkitReleaseVersion=<releaseVersion>"
 ./gradlew :example-spring-boot4:test -PusePublishedToolkit=true "-PtoolkitReleaseVersion=<releaseVersion>"
 ```
 
-The same check is available from the `Integration Tests` workflow with the
-`published-consumer-smoke` suite.
+Run the Central script from current main when checking older revisions
+without that script. Use the `Integration Tests` / `published-consumer-smoke`
+suite on the release revision with the explicit version. After verification
+record the outcome in the [registry](release-registry.md).
 
 ## Related Docs
 

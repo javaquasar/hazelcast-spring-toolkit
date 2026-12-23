@@ -4,7 +4,9 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.14.0 milestone (in development)
+## 0.14.0 milestone
+
+Merged at `7727353`. See the [release registry](release-registry.md) for historical preparation.
 
 Boot 2, 3 and 4 now bind [client Near Cache rules](../README.md#declarative-client-near-cache)
 before user customizers. The feature is off by default. Keep IMap names

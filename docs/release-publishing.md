@@ -31,8 +31,8 @@ For the shorter pre-tag checklist, see
    No signing credentials, release tag or Central deployment are required.
    Do not use the release workflow for snapshots, even for a dry run.
 4. On explicit release approval, select a reviewed revision. For an older
-   milestone, branch from its recorded merge SHA instead of changing the
-   version on newer code. For a combined release, include every change since
+   milestone use [historical preparation](#historical-releases), never a
+   version change on newer code. For a combined release, include every change since
    the last **published** version, including skipped milestones. Prepare a
    release PR with the final non-snapshot version and cumulative versioned
    notes. Preserve previously published notes and rerun the release checklist.
@@ -41,6 +41,86 @@ For the shorter pre-tag checklist, see
    Run the published consumer suite with the explicit final version. Only
    then retire the corresponding unreleased entries. A failed upload does
    not block the next development branch. Check Central before any retry.
+
+## Historical Releases
+
+Use this path to ship one milestone after development has continued on
+`main`. Process milestones in ascending order. Never merge a historical
+release branch back into development.
+
+### Register and preview
+
+1. In a follow-up PR add the version, full first-parent merge SHA and
+   publication status to the single JSON block in the [registry](release-registry.md).
+   The version must be a stable `X.Y.Z`. Its source must declare that exact
+   version or `X.Y.Z-SNAPSHOT`. For snapshots, review and commit
+   `docs/releases/vX.Y.Z.md` on main before preparation. Keep the notes
+   unchanged after preparation. A historical final version uses its original notes.
+2. With the full Git history and all tags available, run
+   `node scripts/historical-release.mjs check` after committing the inputs.
+   The PR workflow runs the same check and local Git fixture tests.
+   Neither writes repository refs. Previewing a snapshot creates only
+   unreferenced Git objects and uses a disposable index.
+3. In GitHub Actions, choose **Prepare Historical Release** on `main`,
+   enter the version without `v` and leave `create_refs=false`. Confirm the
+   candidate SHA and source. Published, unknown or conflicting versions
+   are rejected. The workflow expects all nine POMs and nine JARs to return
+   HTTP 404. Any existing file, redirect, timeout or other status blocks it.
+
+### Prepare without publishing
+
+After explicit approval, repeat the same dispatch with `create_refs=true`.
+It creates missing refs in one atomic push, without signing, uploading,
+creating a GitHub Release or triggering the `v*` workflow:
+
+| Ref | Target |
+|---|---|
+| `milestone/X.Y.Z` (tag) | Original registered merge SHA |
+| `release/X.Y.Z` (branch) | That same SHA for a final version; otherwise a deterministic direct child changing only the project version and release notes |
+| `vX.Y.Z` (release tag) | Not created by preparation. An existing tag must match the candidate exactly. |
+
+Matching refs are reused. Do not edit them. A mismatch fails rather than
+overwriting an existing branch or tag. Protect `milestone/*` against updates
+and deletions in GitHub tag rulesets; the automation itself only creates
+missing refs. A milestone tag is not evidence of publication.
+
+### Publish separately
+
+1. Do **not** dispatch from `release/X.Y.Z` or retry an old upload run:
+   that revision may lack the current safeguards. Run **Release to Maven
+   Central** from `main` with `historical_version=X.Y.Z` and `dry_run=true`.
+   Check its summary and signed bundle tests. This uses the current workflow
+   and tools, but checks out the validated candidate SHA for Gradle, release
+   notes and the GitHub Release. The 0.12.3 baseline has Boot 2 and 3
+   examples only. Newer baselines also test Boot 4.
+2. Confirm no pending or accepted deployment in the Central Portal. A public
+   404 cannot rule one out. With separate publication approval, use the same
+   inputs and `dry_run=false`. Start with `USER_MANAGED` after token rotation.
+   The workflow preflights Central before signing and again before upload.
+   A failed preflight requires investigation, not a version bump or retry.
+3. Follow the [post-publication checklist](release-confidence-checklist.md#after-publishing).
+   Historical releases are not forced to be Latest. Update registry status
+   and unreleased notes by PR. Keep source SHAs and prior release notes intact.
+
+### Upload reservations and recovery
+
+The current workflow saves the verified ZIP before upload. A separate job
+downloads that artifact, rechecks public URLs and remote refs and atomically
+creates `central-upload/X.Y.Z` at the build commit before the POST. This
+non-release tag is a durable reservation, **not** proof of publication.
+It blocks another upload even during indexing or manual approval. Neither
+preparation nor a dry run creates it. Releases run serially.
+
+- If a reservation exists, inspect the original run and Central Portal first.
+  Complete a pending deployment there. Never submit the ZIP a second time.
+  For a failed verification or announcement, retry only the failed downstream jobs.
+- A timeout or crash after reservation is ambiguous. Keep the reservation
+  until the owner confirms the upload was never accepted or was conclusively
+  dropped, and the public preflight is clear. Only then may an explicitly
+  authorized maintainer remove that specific reservation and retry. Never
+  remove the milestone tag. Keep reservations for published versions.
+- The reservation covers this workflow, not outside uploads or historical
+  runs before the guard existed. Always check the Portal separately.
 
 ## Release Documentation Gate
 
@@ -343,20 +423,11 @@ public artifact verification for `AUTOMATIC`), the workflow creates the
 `docs/releases/v<releaseVersion>.md`. If only the GitHub Release failed,
 retry that job rather than repeating the upload.
 
-### Replacing A Pushed Tag Before Publishing
+### Conflicting Tags
 
-If a release tag was pushed too early, but the version has not been published to
-Maven Central yet, delete the local and remote tag, commit the fix, then recreate
-the tag on the corrected commit.
-
-Example for `v<releaseVersion>`:
-
-```powershell
-git tag -d v<releaseVersion>
-git push origin :refs/tags/v<releaseVersion>
-git tag v<releaseVersion>
-git push origin v<releaseVersion>
-```
+Stop if a tag points to another commit. Inspect its source, deployment
+history and public artifacts. Never move a milestone or published tag.
+Use a new reviewed version for changes to a frozen release.
 
 ### Manual GitHub Actions Run
 
