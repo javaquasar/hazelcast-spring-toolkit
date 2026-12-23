@@ -1,9 +1,10 @@
 # Hazelcast Toolkit Roadmap Through 1.0
 
-This proposal starts from the `0.12.2` branch at `49712b1`. The milestones
-describe an order of work. Version numbers, property names and annotations
-are proposals. Check the [compatibility matrix](compatibility-matrix.md) for
-current support and the [release notes](releases/v0.12.2.md) for shipped APIs.
+Milestone numbers describe an order of work, not a publication schedule.
+Use [snapshot development](release-publishing.md#development-milestones)
+and track merged work in [unreleased notes](unreleased.md). Check the
+[compatibility matrix](compatibility-matrix.md) for the development branch.
+For consumers, check the artifacts on Maven Central for the chosen version.
 
 ## Delivery order
 
@@ -18,8 +19,7 @@ current support and the [release notes](releases/v0.12.2.md) for shipped APIs.
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
-Start the Boot 4 investigation alongside the patch work. Keep each change
-independently testable. Move changes that alter defaults or require migration
+Keep each change independently testable. Move changes that alter defaults or require migration
 to a minor release. Use the [multi-agent plan](multi-agent-plan.md) to divide
 larger investigations and assign independent verification.
 
@@ -142,8 +142,9 @@ still loads in Boot 2 without pulling in newer Spring or Jakarta-only types.
 
 ## 0.14.0 | Declarative Near Cache
 
-Start with client `IMap` configuration. Treat JCache region naming and member
-Near Cache as separate design decisions. The proposed binding looks like this.
+Start with client `IMap` configuration. See the [binding reference](../README.md#declarative-client-near-cache)
+for defaults, reserved names and the shared Hazelcast name matcher.
+Explicit JCache region mapping and member Near Cache remain separate decisions.
 
 ```yaml
 hazelcast:
@@ -170,6 +171,15 @@ hazelcast:
   near-cache hit, eventual invalidation, updated value, TTL and idle expiry.
   Check metrics against the same objects. Verify that member and external
   instance modes do not silently acquire client settings.
+
+Run the focused checks before the full suite:
+
+```bash
+./gradlew :toolkit-runtime:test --tests '*NearCacheConfigurationTest' --tests '*SpringConfigurationMetadataTest'
+./gradlew :toolkit-spring-boot2:test --tests '*NearCacheBindingTest'
+./gradlew :toolkit-spring-boot3:test --tests '*NearCacheBindingTest' --tests '*DeclarativeNearCacheIntegrationTest'
+./gradlew :toolkit-spring-boot4:test --tests '*NearCacheBindingTest'
+```
 
 ## 0.15.0 | Connection resilience
 

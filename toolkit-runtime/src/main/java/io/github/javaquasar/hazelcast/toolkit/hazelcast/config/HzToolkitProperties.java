@@ -34,6 +34,7 @@ public class HzToolkitProperties {
     private Member member = new Member();
     private Metrics metrics = new Metrics();
     private Client client = new Client();
+    private NearCacheProperties nearCache = new NearCacheProperties();
     private Hibernate hibernate = new Hibernate();
     private SpringCache springCache = new SpringCache();
     private Actuator actuator = new Actuator();
@@ -124,6 +125,14 @@ public class HzToolkitProperties {
 
     public void setClient(Client client) {
         this.client = client;
+    }
+
+    public NearCacheProperties getNearCache() {
+        return nearCache;
+    }
+
+    public void setNearCache(NearCacheProperties nearCache) {
+        this.nearCache = nearCache;
     }
 
     public Hibernate getHibernate() {

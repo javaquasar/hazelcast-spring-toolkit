@@ -6,6 +6,11 @@
       "description": "Hazelcast Toolkit configuration properties."
     },
     {
+      "name": "hazelcast.toolkit.near-cache",
+      "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.NearCacheProperties",
+      "description": "Near Cache for toolkit-managed client IMaps."
+    },
+    {
       "name": "hazelcast.toolkit.actuator.near-cache-check",
       "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Actuator$NearCacheCheck",
       "description": "Actuator near-cache probe settings."
@@ -144,6 +149,17 @@
       "name": "hazelcast.toolkit.member.network.join.tcp-ip-members",
       "type": "java.util.List<java.lang.String>",
       "description": "Static TCP/IP member addresses used by the embedded member."
+    },
+    {
+      "name": "hazelcast.toolkit.near-cache.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Configure client Near Caches before user customizers. Ignored in member and none modes.",
+      "defaultValue": false
+    },
+    {
+      "name": "hazelcast.toolkit.near-cache.maps",
+      "type": "java.util.Map<java.lang.String,io.github.javaquasar.hazelcast.toolkit.hazelcast.config.NearCacheProperties$MapSettings>",
+      "description": "IMap names or bracketed wildcard patterns. Each entry supports time-to-live-seconds and max-idle-seconds (0 disables expiry), invalidate-on-change (true), eviction.size (10000 entries) and eviction.policy (LRU, LFU, RANDOM or NONE)."
     },
     {
       "name": "hazelcast.toolkit.metrics.enabled",

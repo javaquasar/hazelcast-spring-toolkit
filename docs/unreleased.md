@@ -1,0 +1,26 @@
+# Unreleased Changes
+
+These are development milestones, not a list of published artifacts.
+When preparing a combined release, include all relevant entries since the
+last version verified on Maven Central.
+
+## 0.14.0 milestone (in development)
+
+Boot 2, 3 and 4 now bind [client Near Cache rules](../README.md#declarative-client-near-cache)
+before user customizers. The feature is off by default. Keep IMap names
+separate from JCache and ReplicatedMap names because the client shares
+rules by name. No changes are needed for existing Java customizers.
+
+Verification covers YAML binding, member and external mode isolation,
+two-client invalidation, TTL, idle expiry, metrics and same-name JCache behavior.
+Snapshot consumers can be tested locally without Central credentials.
+
+## 0.13.0 milestone
+
+Merged at `5a86066`. The Spring Boot 4 starter now uses the Boot 4 runtime
+and Hibernate 7. See [compatibility and verification](releases/v0.13.0.md).
+
+## 0.12.3 milestone
+
+Merged at `61b5169`. Includes the 0.12.2 work, routing, metrics, readiness
+and validation changes. See [upgrade guidance](releases/v0.12.3.md).

@@ -1,7 +1,7 @@
 # Compatibility Matrix
 
 This matrix documents the intended starter compatibility surface for
-the `0.13.x` line. It is a support and verification contract, not a promise that every
+the current development branch. It is a support and verification contract, not a promise that every
 nearby dependency patch version has been exhaustively tested.
 
 The project builds all starters with Java 17. Consumer applications should run on
@@ -74,6 +74,7 @@ These are the versions currently used by the repository test matrix:
 | Area | Boot 2 | Boot 3 | Boot 4 |
 |---|---|---|---|
 | JCache API | `javax.cache` | `javax.cache` | `javax.cache` |
+| [Declarative client Near Cache](../README.md#declarative-client-near-cache) | Opt-in | Opt-in | Opt-in |
 | JCache topology binding | Client provider for clients; server provider for members | Client provider for clients; server provider for members | Client provider for clients; server provider for members |
 | JPA API | `javax.persistence` | `jakarta.persistence` | `jakarta.persistence` |
 | Default Spring Cache mode | `JCACHE` | `JCACHE` | `JCACHE` |
@@ -103,7 +104,7 @@ The starter and example test tasks check the actual runtime JARs against
 
 ## Verification Expectations
 
-Before publishing a release, run:
+Before merging a development milestone or publishing a release, run:
 
 ```bash
 ./gradlew test

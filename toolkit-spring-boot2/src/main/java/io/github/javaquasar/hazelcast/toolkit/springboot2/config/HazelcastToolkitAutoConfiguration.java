@@ -76,8 +76,9 @@ public class HazelcastToolkitAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public HazelcastClientFactory hazelcastClientFactory(ClassScanner scanner,
+                                                         HzToolkitProperties properties,
                                                          ObjectProvider<HazelcastClientConfigCustomizer> customizers) {
-        return new HazelcastClientFactory(scanner, customizers.orderedStream().toList());
+        return new HazelcastClientFactory(scanner, properties, customizers.orderedStream().toList());
     }
 
     @Bean
