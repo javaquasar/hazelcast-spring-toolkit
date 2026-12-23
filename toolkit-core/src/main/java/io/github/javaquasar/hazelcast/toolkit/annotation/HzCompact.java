@@ -12,7 +12,7 @@ import java.lang.annotation.Target;
 
 /**
  * Marks a class as eligible for Hazelcast Compact serialization and registers it
- * automatically when the toolkit scans the configured base package.
+ * automatically when the toolkit scans the configured base packages.
  *
  * <p>Hazelcast Compact serialization is a schema-based binary format that is more
  * efficient than Java serialization and does not require the serialized class to
@@ -41,9 +41,8 @@ import java.lang.annotation.Target;
  * }
  * }</pre>
  *
- * <p>Scanning and registration are performed by
- * {@code CompactClassesScanner} and {@code CompactClientConfigSupport} in
- * {@code toolkit-scan-reflections} and {@code toolkit-runtime} respectively.
+ * <p>The runtime uses {@code ClassScanner} and {@code CompactClientConfigSupport}.
+ * Scans of overlapping packages register a class once.
  * Explicit serializers are registered before reflective classes to match
  * Hazelcast's recommended registration order.
  *
@@ -58,8 +57,9 @@ public @interface HzCompact {
     /**
      * Optional explicit {@link CompactSerializer} for this class.
      *
-     * <p>When specified, the toolkit instantiates the serializer using its
-     * no-argument constructor and validates that
+     * <p>The Spring starters prefer a unique bean of the specified class.
+     * Without a managed instance the toolkit calls its no-argument constructor.
+     * The toolkit validates that
      * {@code serializer.getCompactClass() == annotatedClass}.  A mismatch
      * causes an {@link IllegalStateException} at application startup.
      *
@@ -67,8 +67,7 @@ public @interface HzCompact {
      * the class is registered for zero-config reflective compact serialization —
      * Hazelcast derives the schema from the class fields automatically.
      *
-     * <p><b>Requirement:</b> the serializer class must have a public no-argument
-     * constructor.
+     * <p>Ambiguous beans and duplicate Compact type names fail configuration.
      */
     Class<? extends CompactSerializer<?>> serializer() default NoopCompactSerializer.class;
 

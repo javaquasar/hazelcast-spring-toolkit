@@ -8,3 +8,10 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
+
+// The round-trip client runs outside Gradle's isolated test worker classloader.
+tasks.named('test') {
+    doFirst {
+        systemProperty 'toolkit.test.classpath', classpath.asPath
+    }
+}

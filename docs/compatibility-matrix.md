@@ -45,6 +45,15 @@ public `com.hazelcast.client.config.RoutingMode` API. The toolkit-level
 client routing configuration, while `true` retains Hazelcast's default
 all-members routing mode.
 
+**Compact diagnostic compatibility:** the scan checks type names using public
+APIs and applies registrations to a copy of the existing configuration. If
+Hazelcast rejects a conflict with a preconfigured type, the runtime attempts
+to include the previous Java class in the error. Hazelcast 5.7 has no public
+lookup for this owner. Only this error path inspects registration metadata
+reflectively; if unavailable, the original Hazelcast exception is preserved.
+Recheck `CompactClientConfigSupportTest` on upgrades and remove the reflective
+lookup when Hazelcast provides a public equivalent.
+
 ## Build-Time Reference Versions
 
 These are the versions currently used by the repository test matrix:
@@ -76,6 +85,8 @@ These are the versions currently used by the repository test matrix:
 | JCache API | `javax.cache` | `javax.cache` | `javax.cache` |
 | [Declarative client Near Cache](../README.md#declarative-client-near-cache) | Opt-in | Opt-in | Opt-in |
 | [Client connection resilience](../README.md#client-connection-resilience) | Opt-in overrides | Opt-in overrides | Opt-in overrides |
+| [Compact scan roots and serializer beans](../README.md#compact-scan-roots-and-serializer-beans) | Supported | Supported | Supported |
+| [Topic and reliable topic listeners](../README.md#topic-listeners) | Shared registrar | Shared registrar | Shared registrar |
 | JCache topology binding | Client provider for clients; server provider for members | Client provider for clients; server provider for members | Client provider for clients; server provider for members |
 | JPA API | `javax.persistence` | `jakarta.persistence` | `jakarta.persistence` |
 | Default Spring Cache mode | `JCACHE` | `JCACHE` | `JCACHE` |
@@ -90,6 +101,11 @@ Client retry binding and customizer precedence are tested on all three Boot
 lines. The shared runtime tests cover startup against an unavailable cluster.
 Boot 3 exercises member loss, total outage, recovery and shutdown during retries
 on a loopback cluster.
+
+Compact binding, constructor injection and Spring proxy handling are tested on
+each starter. A runtime test exchanges reflective and explicitly serialized
+values between two JVMs. Boot 3 exercises the shared listener registrar with
+real topics, including reconnect, restart and reliable-topic sequence loss.
 
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared

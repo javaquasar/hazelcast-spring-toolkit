@@ -42,6 +42,7 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.enterprise-license-key",
                 "hazelcast.toolkit.network.seed-members",
                 "hazelcast.toolkit.compact.base-package",
+                "hazelcast.toolkit.compact.base-packages",
                 "hazelcast.toolkit.client.base-name",
                 "hazelcast.toolkit.client.reconnect-mode",
                 "hazelcast.toolkit.client.retry.cluster-connect-timeout-millis",

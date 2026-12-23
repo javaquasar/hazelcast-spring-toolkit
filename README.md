@@ -279,7 +279,46 @@ public class OrderEntry {
 
 - Explicit serializers are registered **before** reflective classes (Hazelcast's recommended order).
 - The toolkit validates that `serializer.getCompactClass() == annotatedClass` at startup — a mismatch throws `IllegalStateException`.
-- Serializer classes must have a public no-args constructor.
+
+#### Compact scan roots and serializer beans
+
+```yaml
+hazelcast:
+  toolkit:
+    compact:
+      base-package: com.example.orders
+      base-packages:
+        - com.example.orders.history
+        - com.example.catalog
+```
+
+The client and member factories scan the original `base-package` first,
+then `base-packages` in list order. Either setting works alone. Roots are
+trimmed, blank and duplicate roots are skipped, and each class is resolved
+once even when packages overlap. With no roots the toolkit does not scan.
+Explicit type names must be nonblank and unique across the scan, including
+reflective types whose names are the fully qualified Java class names.
+Collisions identify both classes before any scanned type is registered.
+
+Boot 2, 3 and 4 look up the concrete serializer class declared in
+`@HzCompact`. A Spring AOP proxy is matched by its target class and retained
+for callbacks. Prefer a concrete return type to avoid instantiating unrelated
+interface-typed serializer beans during discovery:
+
+```java
+@Bean
+OrderEntryCompactSerializer orderSerializer(OrderCodec codec) {
+    return new OrderEntryCompactSerializer(codec);
+}
+```
+
+One matching bean is used as-is. Multiple matches fail with their bean names,
+even with `@Primary`. With no matching bean, the serializer must have a
+no-argument constructor. Avoid dependencies on the instance being created.
+Use thread-safe serializers and compatible encodings on every endpoint.
+Outside Spring, `new CompactClientConfigSupport(scanner, List.of("com.example.catalog"))`
+adds roots to the original single-package registration method and retains
+constructor-based creation. A custom resolver may supply instances instead.
 
 ### IMap Listeners — `@HzIMapListener`
 
@@ -303,6 +342,56 @@ public class SessionEvictionListener implements EntryRemovedListener<String, Ses
 | `localOnly` | `false` | Listen only to locally-owned partitions |
 
 Listeners are registered after all Spring singletons are initialized (`SmartInitializingSingleton`) and deregistered cleanly on context shutdown (`DisposableBean`). AOP-proxied beans (e.g. `@Transactional`) are handled correctly.
+
+### Topic listeners
+
+Annotate the **class** of a Spring bean. Use `@HzTopicListener(topic = "orders")`
+with `MessageListener<T>` or `@HzReliableTopicListener(topic = "orders")` with
+`ReliableMessageListener<T>`. A proxy must expose the required interface.
+The name is a trimmed, nonblank literal. Property placeholders and SpEL
+are rejected. Invalid declarations fail startup.
+
+```java
+@Component
+@HzTopicListener(topic = "orders")
+class OrderEvents implements MessageListener<OrderEvent> {
+    private final OrderProjection projection;
+
+    OrderEvents(OrderProjection projection) {
+        this.projection = projection;
+    }
+
+    @Override
+    public void onMessage(Message<OrderEvent> message) {
+        OrderEvent event = message.getMessageObject();
+        projection.applyOnce(event.id(), event);
+    }
+}
+```
+
+Implement `applyOnce` in a transactional service: insert the event ID into a
+table with a unique key using `INSERT ... ON CONFLICT DO NOTHING`. Update
+the projection only if the insert affected one row. Commit both writes in
+one transaction so a rollback also releases the ID. Keep callbacks short;
+for slow work use a durable inbox. This handles duplicate events, not gaps.
+
+- [Ordinary topics](https://docs.hazelcast.com/hazelcast/5.7/data-structures/topic)
+  have no replay for messages missed while disconnected. Expect order per
+  publishing member, not global order by default. The toolkit does not retry
+  failed callbacks or impose an order on different listener beans.
+- [Reliable topics](https://docs.hazelcast.com/hazelcast/5.7/data-structures/reliable-topic)
+  read in ringbuffer sequence order. Implement `retrieveInitialSequence()`
+  (`-1` for new messages), `storeSequence(long)`, `isLossTolerant()` and
+  `isTerminal(Throwable)`. If a sequence has been overwritten, returning
+  `false` from `isLossTolerant()` cancels the subscription; `true` skips the
+  gap. A terminal callback error stops the listener; a nonterminal one allows
+  subsequent messages. Sequence notification is not a processing commit.
+  Persist the next safe resume position separately from in-flight work.
+
+The registrar passes the Spring bean itself to Hazelcast after singleton
+initialization. It deduplicates by instance, topic kind, name and bean identity,
+and removes only its own registration IDs on shutdown or failed startup.
+Hazelcast manages reconnection. Neither listener guarantees exactly-once processing.
 
 ### Hibernate Second-Level Cache
 
@@ -848,6 +937,7 @@ Examples:
 | `near-cache.maps` | `{}` | [Per-name expiry, invalidation and eviction](#declarative-client-near-cache) |
 | `member.lite-member` | `false` | Start member mode without owning primary or backup partitions; useful when application joins/leaves must not move partition data |
 | `compact.base-package` | _(empty)_ | Root package to scan for `@HzCompact` classes |
+| `compact.base-packages` | _(empty)_ | Additional scan roots in list order, after the single root |
 | `spring-cache.mode` | `JCACHE` | Spring Cache manager mode: `JCACHE` \| `NATIVE` \| `NONE` |
 | `metrics.enabled` | `false` | Enable Hibernate L2 metrics and client near-cache metrics; the near-cache binder is omitted in member mode |
 | `metrics.near-cache-include` | `[]` | Include map and cache names matching any wildcard pattern. Empty includes all names. |
@@ -880,11 +970,11 @@ Examples:
 
 | Module | Published | Description |
 |---|---|---|
-| `toolkit-core` | Yes | Public annotations: `@HzCompact`, `@HzIMapListener` |
+| `toolkit-core` | Yes | Public annotations: `@HzCompact`, `@HzIMapListener`, `@HzTopicListener`, `@HzReliableTopicListener` |
 | `toolkit-scan-api` | Yes | `ClassScanner` interface |
 | `toolkit-scan-reflections` | Yes | `org.reflections`-based scanner implementation; common companion dependency in shared-module integrations |
 | `toolkit-runtime` | Yes | `HazelcastClientFactory`, `HazelcastClientConfigCustomizer`, properties |
-| `toolkit-spring-common` | Yes | `HzListenersAutoRegistrar` — Spring-aware IMap listener wiring |
+| `toolkit-spring-common` | Yes | Spring-aware Compact serializers and IMap, topic and reliable topic listeners |
 | `toolkit-metrics-spring` | Yes | Optional `HzToolkitMetricsController`; may require explicit `micrometer-core` in stricter consumer builds |
 | `toolkit-spring-boot2` | Yes | Spring Boot 2 auto-configuration |
 | `toolkit-spring-boot3` | Yes | Spring Boot 3 auto-configuration (primary) |

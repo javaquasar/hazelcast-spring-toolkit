@@ -33,7 +33,14 @@ public class HazelcastClientFactory {
     /** Apply declarative client settings before even the first ordered user customizer. */
     public HazelcastClientFactory(ClassScanner classScanner, HzToolkitProperties properties,
                                   List<HazelcastClientConfigCustomizer> customizers) {
-        this.compactSupport = new CompactClientConfigSupport(classScanner);
+        this(classScanner, properties, customizers, type -> null);
+    }
+
+    public HazelcastClientFactory(ClassScanner classScanner, HzToolkitProperties properties,
+                                  List<HazelcastClientConfigCustomizer> customizers,
+                                  CompactClientConfigSupport.SerializerResolver resolver) {
+        this.compactSupport = new CompactClientConfigSupport(classScanner,
+                properties.getCompact().getBasePackages(), resolver);
         var ordered = new ArrayList<HazelcastClientConfigCustomizer>();
         if (properties.getInstance().getMode() == HzToolkitProperties.Instance.Mode.CLIENT) {
             ordered.add(config -> ClientRetryConfigurer.apply(config, properties.getClient()));
