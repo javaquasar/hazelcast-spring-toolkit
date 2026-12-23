@@ -15,9 +15,11 @@ dependencies {
     if (usePublishedToolkit.get()) {
         implementation "io.github.javaquasar:hazelcast-toolkit-spring-boot3:${toolkitReleaseVersion.get()}"
         testImplementation "io.github.javaquasar:hazelcast-toolkit-scan-reflections:${toolkitReleaseVersion.get()}"
+        testImplementation "io.github.javaquasar:hazelcast-toolkit-test:${toolkitReleaseVersion.get()}"
     } else {
         implementation project(':toolkit-spring-boot3')
         testImplementation project(':toolkit-scan-reflections')
+        testImplementation project(':toolkit-test')
     }
 
     implementation "org.springframework.boot:spring-boot-starter-web:${springBoot3Version}"
@@ -41,6 +43,15 @@ application {
 
 tasks.withType(Test).configureEach {
     binaryResultsDirectory = layout.buildDirectory.dir(exampleTestRunId.map { "test-results/${name}/binary-${it}" })
+    doFirst {
+        def leaked = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll { artifact ->
+            artifact.moduleVersion.id.group in ['org.testcontainers', 'org.junit.jupiter', 'org.junit.platform'] ||
+                    artifact.name in ['toolkit-test', 'hazelcast-toolkit-test', 'toolkit-testcontainers', 'spring-test']
+        }
+        if (leaked) {
+            throw new GradleException("Test dependencies on production runtime classpath: ${leaked}")
+        }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

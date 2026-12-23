@@ -3,4 +3,5 @@ io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastJCacheAutoCon
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastNativeSpringCacheAutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHibernateL2AutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHealthAutoConfiguration
+io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitEndpointAutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastActuatorAutoConfiguration

@@ -45,8 +45,11 @@ and intentionally excluded from the release commit.
 
 ```bash
 ./gradlew test --dry-run
-./gradlew test --no-daemon
+HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0 ./gradlew test --no-daemon
 ```
+
+The image variable opts into the additional container backend test from
+0.17.0. Without it, that test is skipped by design.
 
 3. Run whitespace validation:
 
@@ -139,13 +142,14 @@ The workflow:
   `-PusePublishedToolkit=true`, `-PtoolkitReleaseVersion=<releaseVersion>`
   and `-PtoolkitStagingRepo=<extracted-directory>`. The toolkit group resolves
   exclusively from this directory so missing artifacts fail the build.
-- for real uploads, requires all 18 public artifact URLs to return 404
+- for real uploads, requires all public artifact URLs (18 through 0.16.x,
+  20 from 0.17.0) to return 404
   before signing and again before upload; skips upload for manual dry runs
 - saves the verified ZIP and creates a durable `central-upload/X.Y.Z`
   reservation immediately before POST. [Investigate existing reservations](release-publishing.md#upload-reservations-and-recovery)
   before retrying. Do not retry an accepted deployment.
 - shows the resolved version, tag, title, and notes file in the workflow summary
-- for `AUTOMATIC`, waits for the nine POMs and nine JARs on Maven Central
+- for `AUTOMATIC`, waits for the version-specific POMs and JARs on Maven Central
   before creating or updating the GitHub Release. If verification times out,
   check the deployment and rerun verification, not the upload.
 - for `USER_MANAGED`, creates or updates the GitHub Release after a successful
@@ -179,7 +183,7 @@ Stop on a conflicting tag. Never move or delete a recorded milestone tag.
 ## After Publishing
 
 Confirm the release tag and GitHub Release match the candidate SHA. Check
-all 18 files, then run the consumer tests from the release revision. Omit
+all expected files, then run the consumer tests from the release revision. Omit
 Boot 4 for milestones without that example (0.12.3).
 
 ```bash

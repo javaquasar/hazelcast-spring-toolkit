@@ -6,6 +6,22 @@ import * as central from './check-central.mjs';
 
 const { checkCentral } = central;
 
+test('test starter joins both Central checks at 0.17 without changing historical releases', async () => {
+    for (const [version, count] of [['0.16.0', 18], ['0.17.0', 20], ['0.18.1', 20], ['1.0.0', 20]]) {
+        const absent = [];
+        const published = [];
+        await central.assertUnpublished(version, {
+            request: async url => { absent.push(url); return { status: 404 }; }
+        });
+        await checkCentral(version, {
+            request: async url => { published.push(url); return { ok: true }; }, log: () => {}
+        });
+        assert.deepEqual(absent, published);
+        assert.equal(new Set(published).size, count);
+        assert.equal(published.filter(url => url.includes('/hazelcast-toolkit-test/')).length, count - 18);
+    }
+});
+
 test('requires a direct 404 for all nine public POMs and JARs', async () => {
     const urls = [];
     await central.assertUnpublished('0.14.0', {

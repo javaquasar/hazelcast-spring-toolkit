@@ -2,14 +2,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { SEMVER_PATTERN } from './validate-release-notes.mjs';
 
-const modules = [
+const baseModules = [
     'core', 'runtime', 'scan-api', 'scan-reflections', 'metrics-spring',
     'spring-common', 'spring-boot2', 'spring-boot3', 'spring-boot4'
 ];
 const centralBaseUrl = 'https://repo.maven.apache.org/maven2/io/github/javaquasar/';
 
+function modulesFor(version) {
+    const [major, minor] = version.split('.').map(Number);
+    return major > 0 || minor >= 17 ? [...baseModules, 'test'] : baseModules;
+}
+
 function artifactPaths(version) {
-    return modules.flatMap(name => {
+    return modulesFor(version).flatMap(name => {
         const id = 'hazelcast-toolkit-' + name;
         return ['pom', 'jar'].map(ext => `${id}/${version}/${id}-${version}.${ext}`);
     });
@@ -63,7 +68,7 @@ export async function checkCentral(version, { request = fetch, attempts = 1, del
             }
         }
         if (!pending.size) {
-            log(`Verified ${modules.length} POMs and JARs for ${version} on Maven Central.`);
+            log(`Verified ${modulesFor(version).length} POMs and JARs for ${version} on Maven Central.`);
             return;
         }
         if (attempt < attempts) {
@@ -82,7 +87,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
             throw new Error('--require-absent and --wait cannot be combined');
         }
         await assertUnpublished(version);
-        console.log(`Verified ${modules.length} POMs and JARs for ${version} are absent from Maven Central.`);
+        console.log(`Verified ${modulesFor(version).length} POMs and JARs for ${version} are absent from Maven Central.`);
     } else {
         await checkCentral(version, { attempts: wait ? 20 : 1 });
     }

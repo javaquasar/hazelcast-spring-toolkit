@@ -32,6 +32,7 @@ class Boot2AutoConfigurationRegistrationTest {
                 HazelcastNativeSpringCacheAutoConfiguration.class.getName(),
                 HazelcastHibernateL2AutoConfiguration.class.getName(),
                 HazelcastHealthAutoConfiguration.class.getName(),
+                HazelcastToolkitEndpointAutoConfiguration.class.getName(),
                 HazelcastActuatorAutoConfiguration.class.getName()
         );
     }

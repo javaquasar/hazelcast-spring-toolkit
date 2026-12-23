@@ -89,7 +89,8 @@ release branch back into development.
 3. In GitHub Actions, choose **Prepare Historical Release** on `main`,
    enter the version without `v` and leave `create_refs=false`. Confirm the
    candidate SHA and source. Published, unknown or conflicting versions
-   are rejected. The workflow expects all nine POMs and nine JARs to return
+   are rejected. The workflow expects every POM and JAR (nine modules through
+   0.16.x, ten from 0.17.0 including `hazelcast-toolkit-test`) to return
    HTTP 404. Any existing file, redirect, timeout or other status blocks it.
 
 ### Prepare without publishing
@@ -377,7 +378,8 @@ workflow. It is manual by default to avoid spending CI minutes on every push.
 
 Available suites:
 
-- `docker`: runs `:toolkit-spring-boot3:test`, including Testcontainers-backed tests.
+- `docker`: runs `:toolkit-spring-boot3:test` and `:toolkit-test:test`, including
+  the optional cluster test with `HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0`.
 - `release-confidence`: runs the release-confidence matrix listed above.
 - `published-consumer-smoke`: runs the Boot 2, 3 and 4 examples against
   published Maven artifacts for the entered toolkit version.
@@ -561,6 +563,9 @@ Before publishing, confirm all of the following:
 
 ## Notes
 
+- `toolkit-test` is a test-scope consumer artifact from 0.17.0 onward.
+  Verify it with the Boot 3 example from the same revision. Do not run that
+  example from current main against a nine-module historical version.
 - `toolkit-testcontainers` is internal test infrastructure and is not published
 - `example-spring-boot2` is a minimal consumer smoke app, not a published library
 - `example-spring-boot3` is a runnable example application, not a published library

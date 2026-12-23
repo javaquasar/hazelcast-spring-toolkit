@@ -44,6 +44,54 @@ With this setup:
 - `hazelcastToolkit` reports `DOWN` when the client lifecycle is stopped, no
   cluster members are visible, or Hazelcast status inspection fails
 
+## Passive toolkit diagnostics
+
+Boot 2, 3 and 4 can expose an aggregate, GET-only view. This is separate
+from the health component named `hazelcastToolkit` and does not require the
+health indicator, Hibernate, JPA or a Near Cache probe. Registration and
+HTTP exposure are both off by default. Keep access restricted to operators.
+
+```properties
+hazelcast.toolkit.actuator.toolkit-endpoint.enabled=true
+management.endpoints.web.exposure.include=health,hazelcastToolkit
+```
+
+Example `GET /actuator/hazelcastToolkit` response:
+
+```json
+{
+  "status": "UP",
+  "mode": "client",
+  "memberCount": 1,
+  "dataMemberCount": 1,
+  "liteMemberCount": 0,
+  "routing": "SINGLE_MEMBER",
+  "cacheProviders": ["JCACHE"],
+  "listeners": {"map": 2, "topic": 0, "reliableTopic": 0},
+  "compact": {"registrations": 2}
+}
+```
+
+The response contains only aggregate fields. It omits instance, cluster,
+bean, cache and type names, addresses, configuration, exception messages,
+keys and values. The operation reads local membership and existing Spring
+singletons. It does not initialize caches, create distributed objects,
+read entries, write, evict or invoke the active probe.
+
+- `status` uses the passive health snapshot, including
+  `hazelcast.toolkit.health.require-data-member`. Disconnection reports
+  `DOWN` and unavailable membership counts as `-1`, not stale totals.
+  This is a diagnostic document, not a readiness HTTP status code.
+- Routing and programmatic Compact registrations reflect the effective
+  startup configuration. Member routing is `NOT_APPLICABLE`. An inaccessible
+  client configuration gives `UNKNOWN`; an unavailable count is `-1`.
+  Hazelcast 5.7 does not offer a public Compact count, so the isolated
+  reflective lookup may be unavailable under strict module boundaries.
+- `cacheProviders` reports at most three categories of initialized managers:
+  `JCACHE`, `HAZELCAST_NATIVE`, `SPRING_OTHER`. Listener counts are
+  registration IDs owned by the toolkit, not cluster-wide subscriptions
+  or message delivery counts.
+
 ## Optional Active Probe
 
 The near-cache actuator probe is useful when operations teams need an active

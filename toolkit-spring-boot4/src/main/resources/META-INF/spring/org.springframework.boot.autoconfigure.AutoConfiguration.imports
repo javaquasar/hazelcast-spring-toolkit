@@ -4,4 +4,5 @@ io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastDiagnosticsAu
 io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastNativeSpringCacheAutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastHibernateL2AutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastHealthAutoConfiguration
+io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastToolkitEndpointAutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastActuatorAutoConfiguration

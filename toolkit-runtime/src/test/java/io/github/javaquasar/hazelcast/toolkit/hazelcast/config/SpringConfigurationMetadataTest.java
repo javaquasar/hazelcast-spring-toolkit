@@ -68,6 +68,7 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled",
                 "hazelcast.toolkit.health.enabled",
                 "hazelcast.toolkit.actuator.near-cache-check.enabled",
+                "hazelcast.toolkit.actuator.toolkit-endpoint.enabled",
                 "hazelcast.toolkit.actuator.near-cache-check.entity-class",
                 "hazelcast.toolkit.actuator.near-cache-check.entity-id",
                 "hazelcast.toolkit.spring-cache.mode",
