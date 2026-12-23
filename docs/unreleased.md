@@ -55,8 +55,3 @@ rules by name. No changes are needed for existing Java customizers.
 Verification covers YAML binding, member and external mode isolation,
 two-client invalidation, TTL, idle expiry, metrics and same-name JCache behavior.
 Snapshot consumers can be tested locally without Central credentials.
-
-## 0.13.0 milestone
-
-Merged at `5a86066`. The Spring Boot 4 starter now uses the Boot 4 runtime
-and Hibernate 7. See [compatibility and verification](releases/v0.13.0.md).
