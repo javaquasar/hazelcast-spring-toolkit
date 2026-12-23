@@ -96,6 +96,11 @@
       "description": "Root package scanned for Hazelcast Compact serialization annotations."
     },
     {
+      "name": "hazelcast.toolkit.compact.base-packages",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Additional Compact scan roots in order after base-package. Blank roots and duplicate classes are ignored."
+    },
+    {
       "name": "hazelcast.toolkit.client.base-name",
       "type": "java.lang.String",
       "defaultValue": "",

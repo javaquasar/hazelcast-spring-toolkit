@@ -7,6 +7,7 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCus
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientFactory;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberConfigCustomizer;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberFactory;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientNameSettings;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastConnectionSettingsResolver;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
@@ -14,6 +15,7 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperti
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheMetricsBinder;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.scan.reflections.ReflectionsClassScanner;
+import io.github.javaquasar.hazelcast.toolkit.spring.compact.SpringCompactSerializerResolver;
 import io.github.javaquasar.hazelcast.toolkit.spring.listener.HzListenersAutoRegistrar;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ListableBeanFactory;
@@ -57,19 +59,36 @@ public class HazelcastToolkitAutoConfiguration {
         return new ReflectionsClassScanner();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    /** Retained for direct callers of the original factory method. */
     public HazelcastClientFactory hazelcastClientFactory(ClassScanner scanner,
                                                          HzToolkitProperties properties,
                                                          ObjectProvider<HazelcastClientConfigCustomizer> customizers) {
         return new HazelcastClientFactory(scanner, properties, customizers.orderedStream().toList());
     }
 
-    @Bean
+    @Bean("hazelcastClientFactory")
     @ConditionalOnMissingBean
+    HazelcastClientFactory managedClientFactory(ClassScanner scanner, HzToolkitProperties properties,
+                                                ListableBeanFactory beans,
+                                                ObjectProvider<HazelcastClientConfigCustomizer> customizers) {
+        return new HazelcastClientFactory(scanner, properties, customizers.orderedStream().toList(),
+                new SpringCompactSerializerResolver(beans));
+    }
+
+    /** Retained for direct callers of the original factory method. */
     public HazelcastMemberFactory hazelcastMemberFactory(ClassScanner scanner,
                                                          ObjectProvider<HazelcastMemberConfigCustomizer> customizers) {
         return new HazelcastMemberFactory(scanner, customizers.orderedStream().toList());
+    }
+
+    @Bean("hazelcastMemberFactory")
+    @ConditionalOnMissingBean
+    HazelcastMemberFactory managedMemberFactory(ClassScanner scanner, HzToolkitProperties properties,
+                                                ListableBeanFactory beans,
+                                                ObjectProvider<HazelcastMemberConfigCustomizer> customizers) {
+        var compact = new CompactClientConfigSupport(scanner, properties.getCompact().getBasePackages(),
+                new SpringCompactSerializerResolver(beans));
+        return new HazelcastMemberFactory(compact, customizers.orderedStream().toList());
     }
 
     @Bean

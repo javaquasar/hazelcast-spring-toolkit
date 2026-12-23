@@ -174,6 +174,15 @@ public class HzToolkitProperties {
      */
     public static class Compact {
         private String basePackage = "";
+        private java.util.List<String> basePackages = new java.util.ArrayList<>();
+
+        public java.util.List<String> getBasePackages() {
+            return basePackages;
+        }
+
+        public void setBasePackages(java.util.List<String> basePackages) {
+            this.basePackages = basePackages;
+        }
 
         public String getBasePackage() {
             return basePackage;
