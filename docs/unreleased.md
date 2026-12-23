@@ -42,16 +42,3 @@ Verification covers YAML binding, invalid settings, unavailable startup,
 member loss, full outage, readiness recovery, Near Cache invalidation,
 listener delivery, automatic shutdown on retry exhaustion and explicit
 shutdown during retries.
-
-## 0.14.0 milestone
-
-Merged at `7727353`. See the [release registry](release-registry.md) for historical preparation.
-
-Boot 2, 3 and 4 now bind [client Near Cache rules](../README.md#declarative-client-near-cache)
-before user customizers. The feature is off by default. Keep IMap names
-separate from JCache and ReplicatedMap names because the client shares
-rules by name. No changes are needed for existing Java customizers.
-
-Verification covers YAML binding, member and external mode isolation,
-two-client invalidation, TTL, idle expiry, metrics and same-name JCache behavior.
-Snapshot consumers can be tested locally without Central credentials.
