@@ -977,7 +977,7 @@ unpublished snapshot, use the [local staging procedure](docs/release-publishing.
 ```groovy
 testImplementation "io.github.javaquasar:hazelcast-toolkit-test:${toolkitVersion}"
 // Only for container-backed tests:
-testImplementation "org.testcontainers:testcontainers:1.20.4"
+testImplementation "org.testcontainers:testcontainers:1.21.4"
 ```
 
 The embedded backend uses a unique cluster and client name, a dynamic

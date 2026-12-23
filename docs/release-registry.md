@@ -12,8 +12,7 @@ a Git tag or an upload. Always recheck Central and the Portal before uploading.
   { "version": "0.13.0", "sha": "5a86066d82ef98fe31d0f6cc11e4ffdcb2e66f34", "status": "published" },
   { "version": "0.14.0", "sha": "7727353809027e36e1883cda13925ecf58f28d66", "status": "published" },
   { "version": "0.15.0", "sha": "b1951efaa6f9fa499f110a75657604855e1e0387", "status": "published" },
-  { "version": "0.16.0", "sha": "cd186fd58542dd83c29e58cca70899391c287f53", "status": "published" },
-  { "version": "0.17.0", "sha": "636eda81412b7583da2c158f124c4aabe4f05caa", "status": "unpublished" }
+  { "version": "0.16.0", "sha": "cd186fd58542dd83c29e58cca70899391c287f53", "status": "published" }
 ]
 ```
 
@@ -49,8 +48,12 @@ all nine POMs and nine JARs were downloaded from Maven Central and their
 checksums verified. The [Boot 2, 3 and 4 consumer tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51444705669/attempts/1)
 passed against the published artifacts.
 
-The remaining snapshot uses the [0.17.0 release notes](releases/v0.17.0.md)
-as its preparation input.
+The [0.17.0 release](releases/v0.17.0.md) follows the ordinary `main` path
+with Testcontainers 1.21.4. The original `milestone/0.17.0` source
+(`636eda81412b7583da2c158f124c4aabe4f05caa`) and frozen `release/0.17.0`
+candidate (`f1f2448d047cce22bb78fdf708f53eecc31e6665`) are retained for
+audit only. That candidate [failed the Docker suite](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51445338565)
+before upload. Do not dispatch it with `historical_version`.
 
 For [ordinary releases](release-publishing.md#hybrid-release-strategy), add
 the verified final main SHA after publication. For a deferred standalone

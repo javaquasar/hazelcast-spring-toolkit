@@ -76,7 +76,7 @@ These are the versions currently used by the repository test matrix:
 | Hazelcast Hibernate native factory bridge | `com.hazelcast:hazelcast-hibernate53:2.2.1` |
 | JCache API | `1.1.1` |
 | Micrometer core | Shared module: `1.12.13`; Boot 4: `1.16.0` |
-| Testcontainers | `1.20.4` |
+| Testcontainers | `1.21.4` |
 
 ## Cache Integration Notes
 
