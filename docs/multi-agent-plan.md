@@ -68,7 +68,11 @@ medium effort for a separate diagnostic task only if a failure is ambiguous.
 3. Return up to 100 words on a state change. Distinguish pending approval,
    failed, cancelled, skipped and successful checks. Stop on failure, a
    required decision, completion or the agreed timeout.
-4. Verify the release tag and published GitHub Release against the merge SHA.
+4. For a release, verify the tag and GitHub Release against the approved
+   [release SHA](release-publishing.md#hybrid-release-strategy): the final
+   main commit by default, the frozen `release/X.Y.Z` candidate for a
+   historical release (not the workflow head or the original snapshot),
+   or the approved patch commit for a supported maintenance line.
    Report Central upload and public artifact availability separately. Leave
    pushes, merges, approvals, retries and publication to the coordinator.
 

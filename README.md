@@ -676,7 +676,7 @@ supported by this probe.
 
 ### Declarative Client Near Cache
 
-The 0.14.0 development line adds opt-in local caching for toolkit-managed
+The 0.14.0 milestone introduced opt-in local caching for toolkit-managed
 Hazelcast clients. For example, cache `users` and maps starting with
 `catalog-`. Keep live prices for at most five seconds:
 
@@ -726,6 +726,49 @@ Set `hazelcast.toolkit.near-cache.enabled=false` (the default) to ignore the
 declarative rules. Existing client customizers still run. The toolkit never
 applies these settings in `member` or `none` mode or to an externally
 provided instance. A replacement client factory owns its own configuration.
+
+### Client Connection Resilience
+
+Starting with the 0.15.0 milestone, Boot 2, 3 and 4 can configure the
+[Hazelcast Java client](https://docs.hazelcast.com/hazelcast/5.7/clients/java)
+without a customizer. For example, allow 30 seconds for each connection
+cycle and reconnect in the background after an outage:
+
+```yaml
+hazelcast:
+  toolkit:
+    client:
+      reconnect-mode: "ASYNC"
+      retry:
+        cluster-connect-timeout-millis: 30000
+        initial-backoff-millis: 250
+        max-backoff-millis: 5000
+        multiplier: 2.0
+        jitter: 0.2
+```
+
+**Startup** is synchronous by default, even with `ASYNC`. The client must
+connect before the bean is ready. Exhausting the retry budget fails startup.
+The budget applies to a whole connection cycle, not each socket attempt or
+map operation. An in-flight attempt can extend the elapsed time.
+
+**After startup**, losing one member need not disconnect the client. When
+all connections are lost, `"ON"` waits for reconnection subject to operation
+timeouts. `"ASYNC"` reconnects in the background; operations requiring a
+connection can throw `HazelcastClientOfflineException`. `"OFF"` shuts down
+the client. Quote mode names in YAML to avoid interpreting ON/OFF as booleans.
+Each reconnect cycle gets a fresh retry budget. Once exhausted, the client
+shuts down; the toolkit does not create a replacement. Restart the application
+to recreate its managed client.
+
+The [configuration reference](#configuration-reference) lists the Hazelcast
+5.7 defaults. Omitted values remain untouched. Backoff grows by the multiplier
+up to the base maximum. Jitter then varies the delay to spread retries across
+clients: a 5000 ms maximum with 0.2 jitter can yield delays near 6000 ms.
+Prefer a positive initial delay to avoid a tight retry loop. The toolkit
+validates the effective delay pair, including any inherited default, before
+running user customizers. These settings apply only to toolkit-managed clients,
+not member mode, external instances or a replacement client factory.
 
 ### Client Customization
 
@@ -795,6 +838,12 @@ Examples:
 | `network.seed-members` | `[]` | Shared addresses used by client connections and member TCP/IP discovery |
 | `enterprise-license-key` | _(empty)_ | Shared Hazelcast Enterprise license key for client and member modes |
 | `client.base-name` | _(empty)_ | Toolkit naming prefix; when combined with `spring.application.name`, produces `<base-name>-<app-name>` |
+| `client.reconnect-mode` | `ON` | `ON`, `ASYNC` or `OFF` after losing all connections |
+| `client.retry.cluster-connect-timeout-millis` | `-1` | Milliseconds per startup or reconnect cycle; `-1` unlimited, `0` stops once elapsed time exceeds zero (not a single-attempt guarantee) |
+| `client.retry.initial-backoff-millis` | `1000` | Initial retry delay in milliseconds, at least 0 |
+| `client.retry.max-backoff-millis` | `30000` | Base delay cap in milliseconds before jitter, at least the effective initial delay |
+| `client.retry.multiplier` | `1.05` | Finite growth factor, at least 1 |
+| `client.retry.jitter` | `0.0` | Fraction from 0 to 1 inclusive; 0 disables jitter |
 | `near-cache.enabled` | `false` | Apply client Near Cache rules before user customizers |
 | `near-cache.maps` | `{}` | [Per-name expiry, invalidation and eviction](#declarative-client-near-cache) |
 | `member.lite-member` | `false` | Start member mode without owning primary or backup partitions; useful when application joins/leaves must not move partition data |
@@ -871,12 +920,16 @@ and [local consumer checks](docs/release-publishing.md#development-milestones).
 
 ### Publishing to Maven Central
 
-For a previously merged milestone, use the [release registry](docs/release-registry.md)
+The [hybrid strategy](docs/release-publishing.md#hybrid-release-strategy)
+uses a verified final commit on `main` and a `vX.Y.Z` tag by default.
+Maintenance branches are only for supported older lines. For a deferred
+standalone milestone, use the [release registry](docs/release-registry.md)
 and [historical release procedure](docs/release-publishing.md#historical-releases).
 Prepare and publish from `main` in separate runs. Preparation never publishes.
 
-For an ordinary manual GitHub Actions release, select the release branch in
-`Release to Maven Central`. The workflow reads the final version from
+For an ordinary manual GitHub Actions release, select `main` in
+`Release to Maven Central` with `historical_version` blank instead of pushing
+a tag manually. The workflow reads the final version from
 `gradle.properties` and automatically fills the release tag, title, and notes
 from `docs/releases/v<releaseVersion>.md`.
 

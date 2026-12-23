@@ -10,6 +10,13 @@ Follow the [development milestone checks](release-publishing.md#development-mile
 on snapshots. The signed bundle, final version, tag and publication checks
 below apply only to a separately authorized release.
 
+## Ordinary Releases
+
+Use [main plus tags](release-publishing.md#hybrid-release-strategy) by
+default. Merge the final version and notes into `main`, check the exact SHA,
+and choose one publication trigger. Do not create `milestone/*`, `release/*`
+or a maintenance branch as part of this flow.
+
 ## Historical Candidates
 
 - Check the [registry](release-registry.md), source SHA, existing tags and
@@ -153,18 +160,18 @@ Before pushing a tag, run the workflow manually with:
 | `publishing_type` | `USER_MANAGED` |
 | `dry_run` | `true` |
 
-Select the release branch that contains the final non-SNAPSHOT version in
-`gradle.properties`. This verifies the release path without uploading to Maven
-Central.
+Select the reviewed final `main` commit with `historical_version` blank
+for an ordinary release, or use the historical inputs above. A dry run
+does not upload to Central.
 
 ## Tag Commands
 
-Use a concrete version only at the shell boundary:
+Only after explicit approval, for the ordinary tag-triggered path instead
+of a real manual dispatch. Confirm the SHA belongs to the reviewed main history:
 
 ```bash
-git tag -a v<releaseVersion> -m "Release v<releaseVersion>"
-git push origin main
-git push origin v<releaseVersion>
+git tag -a "v<releaseVersion>" "<verifiedMainSHA>" -m "Release v<releaseVersion>"
+git push origin "refs/tags/v<releaseVersion>"
 ```
 
 Stop on a conflicting tag. Never move or delete a recorded milestone tag.

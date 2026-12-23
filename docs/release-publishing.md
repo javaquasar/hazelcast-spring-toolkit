@@ -6,9 +6,33 @@ and how to publish them to Maven Central using the generated Central Portal bund
 For the shorter pre-tag checklist, see
 [release-confidence-checklist.md](release-confidence-checklist.md).
 
+## Hybrid Release Strategy
+
+Keep one development line on `main`. Pick the simplest path that fits:
+
+| Situation | Source and refs | Action |
+|---|---|---|
+| Current version (default) | Reviewed final commit on `main`, immutable `vX.Y.Z` | Follow the ordinary path below. No milestone tag or release branch. |
+| Several milestones shipped together | Same as current version | Include all changes since the last published version. No tags for skipped versions. |
+| Older milestone must ship on its own | Registered source, `milestone/X.Y.Z` and frozen `release/X.Y.Z` | Use [historical preparation](#historical-releases) on demand, not on every merge. |
+| Fixes for a supported older line | `maintenance/X.Y` from the last published tag of that line | Only with a support decision. Backport reviewed fixes, test the patch independently and keep fixes on main too. Never edit a historical candidate. |
+
+For an ordinary release, merge a short-lived PR that sets the final version
+and adds versioned notes. Verify the exact main SHA, checks and documentation.
+Run a manual dry run on that SHA with `historical_version` empty. With explicit
+approval **either** push `vX.Y.Z` at that commit (real `USER_MANAGED` upload)
+**or** dispatch the workflow on the same main commit and let it create the
+tag. Never do both. If main moves, do not release its new tip by mistake.
+Confirm the tag, GitHub Release, all public artifacts and consumer tests,
+then record the final SHA as published. Resume development with a new snapshot.
+
+The historical workflow is not a backport tool. The registry expects
+first-parent main commits; a maintenance patch needs its own release review,
+including the workflow revision, credentials policy and latest-release flag.
+
 ## Development Milestones
 
-1. Branch from current `main` for each roadmap milestone. Set `version` in
+1. Use short-lived branches from current `main`. Set `version` in
    `gradle.properties` to the target with a `-SNAPSHOT` suffix. Keep changes,
    migration guidance and verification scope in [unreleased notes](unreleased.md).
 2. Run focused regression tests, then `./gradlew test` with Docker. Stage
@@ -27,7 +51,8 @@ For the shorter pre-tag checklist, see
 
 3. Open a PR, review the combined diff, resolve findings and check the
    compatibility workflow and the manual `Integration Tests` / `all-tests`
-   suite on the PR head. Merge when approved and record the merge SHA.
+   suite on the PR head. Merge when approved. For deferred standalone
+   milestones, register the merge SHA and review the versioned notes.
    No signing credentials, release tag or Central deployment are required.
    Do not use the release workflow for snapshots, even for a dry run.
 4. On explicit release approval, select a reviewed revision. For an older
@@ -411,7 +436,7 @@ subkey.
 
 Then either:
 
-1. Run `Release to Maven Central` manually from the release branch. The workflow
+1. Run `Release to Maven Central` manually from the verified final `main` commit. The workflow
    reads `<releaseVersion>` from `gradle.properties`.
 2. Push a release tag such as `v<releaseVersion>`.
 
@@ -438,7 +463,8 @@ assembly without uploading anything to Central Portal:
 2. Open `Actions`.
 3. Select `Release to Maven Central`.
 4. Click `Run workflow`.
-5. Select the release branch containing the final version in `gradle.properties`.
+5. Select `main` containing the final version in `gradle.properties`. Leave
+   `historical_version` blank for an ordinary release.
 6. Select `publishing_type`: `USER_MANAGED`.
 7. Leave `dry_run`: `true`.
 8. Click `Run workflow`.
@@ -446,7 +472,8 @@ assembly without uploading anything to Central Portal:
    workflow summary.
 10. If the `maven-central` environment requires approval, approve the deployment.
 
-When the dry run is green, run the workflow again from the same branch with:
+When the dry run is green, confirm the SHA has not changed. For the manual
+publication path only, run the workflow again from that same commit with:
 
 ```text
 publishing_type = USER_MANAGED
@@ -540,10 +567,5 @@ Before publishing, confirm all of the following:
 - `example-spring-boot4` is a runnable example application, not a published library
 - `SECRETS.md` contains the Windows-oriented operator notes for signing key setup
 
-```bash
-git tag v<releaseVersion>
-```
-
-```bash
-git push origin v<releaseVersion>
-```
+Only for an approved ordinary tag-triggered release, use the
+[verified SHA commands](release-confidence-checklist.md#tag-commands).

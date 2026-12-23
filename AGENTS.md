@@ -5,16 +5,26 @@ the current branch, diff and resolved dependencies before making assumptions
 about versions. Preserve unrelated work and published release notes.
 Use English for repository documentation.
 
-## Milestones and publication
+## Hybrid release strategy
 
+- Default to [main and release tags](docs/release-publishing.md#hybrid-release-strategy).
+  Use short-lived feature branches, not a permanent branch per version.
+  Finalize the version and notes in a reviewed PR to `main`. On explicit
+  release approval use `vX.Y.Z` at that verified main commit, or dispatch
+  from that same main revision with `historical_version` blank, never both.
+  Pushing a `v*` tag starts a real upload. Never put a `v*` tag on a snapshot.
+- Reserve `milestone/X` and `release/X` for explicitly requested historical
+  preparation. Only open `maintenance/X.Y` from a published tag for an
+  agreed support line needing backports. Never repurpose a frozen candidate.
 - Follow the [milestone workflow](docs/release-publishing.md#development-milestones).
   Start each milestone on a separate branch from current `main`. Use
   `<target>-SNAPSHOT` in `gradle.properties` and update the
   [unreleased notes](docs/unreleased.md) in English.
 - Test the modules and the three examples against locally staged artifacts.
-  Review the PR and check CI before merging. Record the full first-parent
-  merge SHA and Central status by follow-up PR in the
-  [release registry](docs/release-registry.md). A merge
+  Review the PR and check CI before merging. In the
+  [release registry](docs/release-registry.md), record the final main SHA
+  after normal publication or the source merge SHA and reviewed notes for
+  a deferred standalone version. Do not register every development PR. A merge
   is not a release; Central credentials are not a development prerequisite.
 - Keep tag creation, GitHub Releases and Maven Central publication separate
   from milestone work. Require explicit authorization for release actions.

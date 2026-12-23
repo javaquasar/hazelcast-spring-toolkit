@@ -4,6 +4,19 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.15.0 milestone (in development)
+
+Boot 2, 3 and 4 support [client connection resilience](../README.md#client-connection-resilience)
+through `hazelcast.toolkit.client.reconnect-mode` and
+`hazelcast.toolkit.client.retry.*`. No migration is required. Omitted settings keep Hazelcast
+defaults; ordered Java customizers still run last. A finite connection budget
+limits both synchronous startup and subsequent reconnect cycles.
+
+Verification covers YAML binding, invalid settings, unavailable startup,
+member loss, full outage, readiness recovery, Near Cache invalidation,
+listener delivery, automatic shutdown on retry exhaustion and explicit
+shutdown during retries.
+
 ## 0.14.0 milestone
 
 Merged at `7727353`. See the [release registry](release-registry.md) for historical preparation.
