@@ -11,7 +11,7 @@ a Git tag or an upload. Always recheck Central and the Portal before uploading.
   { "version": "0.12.3", "sha": "61b5169989640586fa87b9e1856386c35e4dbf50", "status": "published" },
   { "version": "0.13.0", "sha": "5a86066d82ef98fe31d0f6cc11e4ffdcb2e66f34", "status": "published" },
   { "version": "0.14.0", "sha": "7727353809027e36e1883cda13925ecf58f28d66", "status": "published" },
-  { "version": "0.15.0", "sha": "b1951efaa6f9fa499f110a75657604855e1e0387", "status": "unpublished" },
+  { "version": "0.15.0", "sha": "b1951efaa6f9fa499f110a75657604855e1e0387", "status": "published" },
   { "version": "0.16.0", "sha": "cd186fd58542dd83c29e58cca70899391c287f53", "status": "unpublished" },
   { "version": "0.17.0", "sha": "636eda81412b7583da2c158f124c4aabe4f05caa", "status": "unpublished" }
 ]
@@ -35,8 +35,14 @@ all nine POMs and nine JARs were downloaded from Maven Central and their
 checksums verified. The [Boot 2, 3 and 4 consumer tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51396727297/attempts/1)
 passed against the published artifacts.
 
+The [0.15.0 release](https://github.com/javaquasar/hazelcast-spring-toolkit/releases/tag/v0.15.0)
+was built from candidate `144ca0d` based on snapshot merge `b1951ef`.
+After the [upload](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51398765644),
+all nine POMs and nine JARs were downloaded from Maven Central and their
+checksums verified. The [Boot 2, 3 and 4 consumer tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51406130938/attempts/2)
+passed against the published artifacts.
+
 The remaining snapshots use these versioned notes as preparation inputs:
-[0.15.0](releases/v0.15.0.md),
 [0.16.0](releases/v0.16.0.md) and [0.17.0](releases/v0.17.0.md).
 
 For [ordinary releases](release-publishing.md#hybrid-release-strategy), add

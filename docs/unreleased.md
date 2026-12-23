@@ -27,18 +27,3 @@ class before upgrading. Boot 2, 3 and 4 share the same adapter.
 topics. Select a reliable listener's loss and exception policies explicitly.
 Test coverage includes mixed single/list-root client and member exchange,
 Spring proxies, cleanup, context restart, reconnect and overwritten sequences.
-
-## 0.15.0 milestone
-
-Merged at `b1951ef`.
-
-Boot 2, 3 and 4 support [client connection resilience](../README.md#client-connection-resilience)
-through `hazelcast.toolkit.client.reconnect-mode` and
-`hazelcast.toolkit.client.retry.*`. No migration is required. Omitted settings keep Hazelcast
-defaults; ordered Java customizers still run last. A finite connection budget
-limits both synchronous startup and subsequent reconnect cycles.
-
-Verification covers YAML binding, invalid settings, unavailable startup,
-member loss, full outage, readiness recovery, Near Cache invalidation,
-listener delivery, automatic shutdown on retry exhaustion and explicit
-shutdown during retries.
