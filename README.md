@@ -871,7 +871,11 @@ and [local consumer checks](docs/release-publishing.md#development-milestones).
 
 ### Publishing to Maven Central
 
-For a manual GitHub Actions release, select the release branch in
+For a previously merged milestone, use the [release registry](docs/release-registry.md)
+and [historical release procedure](docs/release-publishing.md#historical-releases).
+Prepare and publish from `main` in separate runs. Preparation never publishes.
+
+For an ordinary manual GitHub Actions release, select the release branch in
 `Release to Maven Central`. The workflow reads the final version from
 `gradle.properties` and automatically fills the release tag, title, and notes
 from `docs/releases/v<releaseVersion>.md`.

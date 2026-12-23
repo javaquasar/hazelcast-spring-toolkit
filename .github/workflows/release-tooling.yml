@@ -1,0 +1,24 @@
+name: Release tooling
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/*release*.yml'
+      - 'scripts/**'
+      - 'docs/release-registry.md'
+      - 'docs/releases/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test release scripts and preview registered milestones
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node --test scripts/*.test.mjs
+      - run: node scripts/historical-release.mjs check

@@ -120,7 +120,7 @@ export function validateRepositoryReleaseDocumentation(repositoryRoot, version) 
 
 function main() {
     const version = process.argv[2] ?? '';
-    const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    const repositoryRoot = process.argv[3] ? resolve(process.argv[3]) : resolve(dirname(fileURLToPath(import.meta.url)), '..');
     const errors = validateRepositoryReleaseDocumentation(repositoryRoot, version);
 
     if (errors.length > 0) {

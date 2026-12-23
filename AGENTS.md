@@ -12,12 +12,28 @@ Use English for repository documentation.
   `<target>-SNAPSHOT` in `gradle.properties` and update the
   [unreleased notes](docs/unreleased.md) in English.
 - Test the modules and the three examples against locally staged artifacts.
-  Review the PR and check CI before merging. Record the merge SHA. A merge
+  Review the PR and check CI before merging. Record the full first-parent
+  merge SHA and Central status by follow-up PR in the
+  [release registry](docs/release-registry.md). A merge
   is not a release; Central credentials are not a development prerequisite.
 - Keep tag creation, GitHub Releases and Maven Central publication separate
   from milestone work. Require explicit authorization for release actions.
   Combine unpublished milestones in one release when appropriate. Never
   infer availability from a version, tag, workflow upload or release notes.
+- For historical versions follow the [historical procedure](docs/release-publishing.md#historical-releases).
+  Review the registry, versioned notes and a read-only preview on `main`.
+  Require explicit approval to create `milestone/X` and `release/X`; never
+  move or delete them. Preparing refs is not approval to publish. Never
+  push `v*` or run an older workflow from a historical branch to prepare it.
+- Release from `main` with `historical_version` only after a separate
+  request. Check the Portal for pending deployments and all 18 Central
+  files before upload. Verify the pinned candidate SHA, not today's main,
+  for the GitHub Release. Record publication only after consumer checks.
+  Treat `central-upload/X` as a durable lock, not publication evidence.
+  Never clear it automatically or retry an ambiguous upload.
+- For release tooling PRs, run `node --test scripts/*.test.mjs` and
+  `node scripts/historical-release.mjs check` with full history and the
+  reviewed inputs committed. Test ref creation only against a local fixture.
 
 ## Planning and delegation
 
