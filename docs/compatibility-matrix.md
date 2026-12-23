@@ -75,6 +75,7 @@ These are the versions currently used by the repository test matrix:
 |---|---|---|---|
 | JCache API | `javax.cache` | `javax.cache` | `javax.cache` |
 | [Declarative client Near Cache](../README.md#declarative-client-near-cache) | Opt-in | Opt-in | Opt-in |
+| [Client connection resilience](../README.md#client-connection-resilience) | Opt-in overrides | Opt-in overrides | Opt-in overrides |
 | JCache topology binding | Client provider for clients; server provider for members | Client provider for clients; server provider for members | Client provider for clients; server provider for members |
 | JPA API | `javax.persistence` | `jakarta.persistence` | `jakarta.persistence` |
 | Default Spring Cache mode | `JCACHE` | `JCACHE` | `JCACHE` |
@@ -84,6 +85,11 @@ These are the versions currently used by the repository test matrix:
 | Near-cache actuator endpoint | `/actuator/hazelcastNearCache` | `/actuator/hazelcastNearCache` | `/actuator/hazelcastNearCache` |
 | Diagnostic controller | Opt-in `/hz-toolkit/...`, separate from Actuator | Opt-in `/hz-toolkit/...`, separate from Actuator | Opt-in `/hz-toolkit/...`, separate from Actuator |
 | Health indicator | Opt-in `hazelcast.toolkit.health.enabled=true` | Opt-in `hazelcast.toolkit.health.enabled=true` | Opt-in `hazelcast.toolkit.health.enabled=true` |
+
+Client retry binding and customizer precedence are tested on all three Boot
+lines. The shared runtime tests cover startup against an unavailable cluster.
+Boot 3 exercises member loss, total outage, recovery and shutdown during retries
+on a loopback cluster.
 
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared

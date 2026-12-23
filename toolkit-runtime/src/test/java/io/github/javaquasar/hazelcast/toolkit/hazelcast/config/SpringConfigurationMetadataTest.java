@@ -30,6 +30,7 @@ class SpringConfigurationMetadataTest {
         String metadata = readMetadata();
 
         assertHintValues(metadata, "hazelcast.toolkit.instance.mode", "CLIENT", "MEMBER", "NONE");
+        assertHintValues(metadata, "hazelcast.toolkit.client.reconnect-mode", "ON", "OFF", "ASYNC");
         assertHintValues(metadata, "hazelcast.toolkit.spring-cache.mode", "JCACHE", "NATIVE", "NONE");
         assertHintValues(metadata, "hazelcast.toolkit.hibernate.l2.region-factory",
                 "JCACHE", "HAZELCAST_LOCAL", "HAZELCAST");
@@ -42,6 +43,12 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.network.seed-members",
                 "hazelcast.toolkit.compact.base-package",
                 "hazelcast.toolkit.client.base-name",
+                "hazelcast.toolkit.client.reconnect-mode",
+                "hazelcast.toolkit.client.retry.cluster-connect-timeout-millis",
+                "hazelcast.toolkit.client.retry.initial-backoff-millis",
+                "hazelcast.toolkit.client.retry.max-backoff-millis",
+                "hazelcast.toolkit.client.retry.multiplier",
+                "hazelcast.toolkit.client.retry.jitter",
                 "hazelcast.toolkit.near-cache.enabled",
                 "hazelcast.toolkit.near-cache.maps",
                 "hazelcast.toolkit.instance.mode",

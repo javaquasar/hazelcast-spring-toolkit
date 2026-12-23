@@ -1,5 +1,7 @@
 package io.github.javaquasar.hazelcast.toolkit.hazelcast.config;
 
+import com.hazelcast.client.config.ClientConnectionStrategyConfig.ReconnectMode;
+
 /**
  * Configuration properties bound under the {@code hazelcast.toolkit} prefix.
  *
@@ -424,11 +426,25 @@ public class HzToolkitProperties {
     }
 
     /**
-     * Client naming settings.
-     * Takes precedence over {@link HazelcastClientProperties#getInstanceName()}.
+     * Client naming and connection strategy. The base name takes precedence
+     * over {@link HazelcastClientProperties#getInstanceName()}.
      */
     public static class Client {
         private String baseName = "";
+        private ReconnectMode reconnectMode;
+        private final ClientRetryProperties retry = new ClientRetryProperties();
+
+        public ReconnectMode getReconnectMode() {
+            return reconnectMode;
+        }
+
+        public void setReconnectMode(ReconnectMode reconnectMode) {
+            this.reconnectMode = reconnectMode;
+        }
+
+        public ClientRetryProperties getRetry() {
+            return retry;
+        }
 
         public String getBaseName() {
             return baseName;

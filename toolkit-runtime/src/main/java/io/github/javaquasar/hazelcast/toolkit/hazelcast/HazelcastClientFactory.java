@@ -6,6 +6,7 @@ import com.hazelcast.client.config.RoutingMode;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.ClientRetryConfigurer;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.HazelcastConnectionValidator;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.NearCacheConfigurer;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
@@ -34,9 +35,11 @@ public class HazelcastClientFactory {
                                   List<HazelcastClientConfigCustomizer> customizers) {
         this.compactSupport = new CompactClientConfigSupport(classScanner);
         var ordered = new ArrayList<HazelcastClientConfigCustomizer>();
-        if (properties.getInstance().getMode() == HzToolkitProperties.Instance.Mode.CLIENT
-                && properties.getNearCache().isEnabled()) {
-            ordered.add(config -> NearCacheConfigurer.apply(config, properties.getNearCache()));
+        if (properties.getInstance().getMode() == HzToolkitProperties.Instance.Mode.CLIENT) {
+            ordered.add(config -> ClientRetryConfigurer.apply(config, properties.getClient()));
+            if (properties.getNearCache().isEnabled()) {
+                ordered.add(config -> NearCacheConfigurer.apply(config, properties.getNearCache()));
+            }
         }
         ordered.addAll(customizers);
         this.customizers = List.copyOf(ordered);

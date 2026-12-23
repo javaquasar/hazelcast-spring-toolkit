@@ -6,6 +6,16 @@
       "description": "Hazelcast Toolkit configuration properties."
     },
     {
+      "name": "hazelcast.toolkit.client",
+      "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Client",
+      "description": "Client naming and connection strategy."
+    },
+    {
+      "name": "hazelcast.toolkit.client.retry",
+      "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.ClientRetryProperties",
+      "description": "Optional retry overrides for startup and reconnection."
+    },
+    {
       "name": "hazelcast.toolkit.near-cache",
       "type": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.NearCacheProperties",
       "description": "Near Cache for toolkit-managed client IMaps."
@@ -90,6 +100,42 @@
       "type": "java.lang.String",
       "defaultValue": "",
       "description": "Toolkit-managed Hazelcast client name prefix."
+    },
+    {
+      "name": "hazelcast.toolkit.client.reconnect-mode",
+      "type": "com.hazelcast.client.config.ClientConnectionStrategyConfig$ReconnectMode",
+      "defaultValue": "ON",
+      "description": "Action after losing all connections. Does not enable asynchronous startup."
+    },
+    {
+      "name": "hazelcast.toolkit.client.retry.cluster-connect-timeout-millis",
+      "type": "java.lang.Long",
+      "defaultValue": -1,
+      "description": "Retry budget in milliseconds per connection cycle. -1 retries indefinitely; 0 stops once elapsed time exceeds zero, not necessarily after one attempt."
+    },
+    {
+      "name": "hazelcast.toolkit.client.retry.initial-backoff-millis",
+      "type": "java.lang.Integer",
+      "defaultValue": 1000,
+      "description": "Initial retry delay in milliseconds, at least 0."
+    },
+    {
+      "name": "hazelcast.toolkit.client.retry.max-backoff-millis",
+      "type": "java.lang.Integer",
+      "defaultValue": 30000,
+      "description": "Maximum base delay in milliseconds before jitter, at least the effective initial delay. Jitter can increase the actual delay beyond this value."
+    },
+    {
+      "name": "hazelcast.toolkit.client.retry.multiplier",
+      "type": "java.lang.Double",
+      "defaultValue": 1.05,
+      "description": "Finite backoff growth factor, at least 1."
+    },
+    {
+      "name": "hazelcast.toolkit.client.retry.jitter",
+      "type": "java.lang.Double",
+      "defaultValue": 0.0,
+      "description": "Random variation as a fraction from 0 to 1 inclusive."
     },
     {
       "name": "hazelcast.toolkit.instance.mode",
@@ -249,6 +295,14 @@
     }
   ],
   "hints": [
+    {
+      "name": "hazelcast.toolkit.client.reconnect-mode",
+      "values": [
+        { "value": "ON", "description": "Wait for reconnection." },
+        { "value": "ASYNC", "description": "Reconnect in the background." },
+        { "value": "OFF", "description": "Shut down the disconnected client." }
+      ]
+    },
     {
       "name": "hazelcast.toolkit.instance.mode",
       "values": [

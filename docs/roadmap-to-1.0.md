@@ -5,9 +5,10 @@ Use [snapshot development](release-publishing.md#development-milestones)
 and track merged work in [unreleased notes](unreleased.md). Check the
 [compatibility matrix](compatibility-matrix.md) for the development branch.
 For consumers, check the artifacts on Maven Central for the chosen version.
-After a milestone merge, register its full SHA in the [release registry](release-registry.md).
-Use [historical preparation](release-publishing.md#historical-releases) to
-ship a recorded milestone without including later work.
+Use [main plus version tags](release-publishing.md#hybrid-release-strategy)
+for ordinary releases. Register deferred standalone milestones in the
+[release registry](release-registry.md). Use historical preparation only
+to ship one of them without including later work.
 
 ## Delivery order
 
