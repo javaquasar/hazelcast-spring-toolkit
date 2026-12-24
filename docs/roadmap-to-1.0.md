@@ -22,6 +22,7 @@ to ship one of them without including later work.
 | 0.17.0 | Test starter and operational diagnostics | Consumer tests and a read-only Actuator endpoint |
 | [0.18.0](plan-0.18.0.md) | Smaller Maven Central uploads with verified contents | 30 versioned files per module, all signatures retained, Boot 2/3/4 consumers pass |
 | [0.19.0](plan-0.19.0.md) | Decide Hazelcast Java runtime compatibility (C1) | One staged build, verified Boot 2/3/4 classpaths and a decision per tested combination |
+| [0.20.0](plan-0.20.0.md) | Evaluate two named clients in one Spring context (C2) | Isolation, outage and ownership evidence plus a go/no-go decision |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -275,6 +276,13 @@ the default. Check routing and diagnostics together, verify JCache instance
 ownership and document only demonstrated combinations. Connecting a newer
 client to an older server is a separate question.
 
+## 0.20.0 | Two named clients in one Spring context
+
+The [C2 prototype](plan-0.20.0.md) uses one Boot 3 context and two
+independent clusters with identical object names. The [decision](multi-cluster-decision.md)
+is **no-go** for public support: starter selection is ambiguous and a
+shared registry conflates Near Cache metrics. Keep single-instance support.
+
 ## Compatibility decisions before 1.0
 
 ### C1. Hazelcast 5.5, 5.6 and 5.7
@@ -300,15 +308,9 @@ Keep these gates for future upgrades; the public
 
 ### C2. Multiple clusters
 
-Prototype two named clients with identical map names. Define a default
-instance, qualifiers and ownership for cache managers, listener registration,
-customizers, health and metrics. Require explicit selection for ambiguous
-injection. Preserve the existing single-instance configuration.
-
-Demonstrate independent writes, failure of one cluster, correct listener
-delivery, bounded metric labels and shutdown of toolkit-owned clients only.
-Decide whether Hibernate requires a separate persistence unit per cluster.
-Schedule a dedicated minor release if the prototype meets these criteria.
+Revisit only after the [C2 blockers](multi-cluster-decision.md#conditions-to-reopen)
+have a design and regression tests. Do not treat test-only wiring as a
+supported configuration or extend the single-instance compatibility grid.
 
 ### C3. Spring AOT and native images
 
