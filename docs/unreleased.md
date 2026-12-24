@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.20.0 milestone (in development)
+
+Added test-only coverage for two named clients in one Boot 3 context.
+The [C2 investigation](multi-cluster-decision.md) found ambiguous starter
+selection and a collision between same-name Near Cache metrics. No new
+starter configuration, published API or supported topology is introduced.
+
 ## 0.19.0 milestone (in development)
 
 The same toolkit binaries now handle the 5.5.0 routing API and report
