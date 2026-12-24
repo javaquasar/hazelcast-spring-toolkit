@@ -6,6 +6,11 @@ import yaml
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_release_tooling_runs_the_python_suite(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-tooling.yml"
+        steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
+        self.assertTrue(any("unittest discover -s scripts" in step.get("run", "") for step in steps))
+
     def test_only_the_verified_and_reserved_bundle_can_be_uploaded(self):
         workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-central.yml"
         jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
