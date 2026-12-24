@@ -1,18 +1,11 @@
 package io.github.javaquasar.hazelcast.toolkit.example.boot3;
 
-import com.hazelcast.client.HazelcastClient;
-import com.hazelcast.config.Config;
-import com.hazelcast.config.NetworkConfig;
-import com.hazelcast.core.Hazelcast;
-import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.model.ExampleBookCacheEntry;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.model.ExampleBookRecommendation;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.model.ExampleBookEntity;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.web.CreateBookRequest;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.web.NearCacheDemoResponse;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.web.UpdateBookRequest;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,36 +32,13 @@ import static org.assertj.core.api.Assertions.assertThat;
         }
 )
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class ExampleSpringBoot3HttpIntegrationTest {
-
-    private static HazelcastInstance testMember;
+class ExampleSpringBoot3HttpIntegrationTest extends IsolatedClientTest {
 
     @LocalServerPort
     private int port;
 
     @Autowired
     private TestRestTemplate restTemplate;
-
-    @BeforeAll
-    static void startHazelcast() {
-        Config config = new Config();
-        config.setClusterName("dev");
-        config.setProperty("hazelcast.logging.type", "slf4j");
-        config.setProperty("hazelcast.shutdownhook.enabled", "false");
-
-        NetworkConfig networkConfig = config.getNetworkConfig();
-        networkConfig.setPort(5701);
-        networkConfig.setPortAutoIncrement(false);
-
-        testMember = Hazelcast.newHazelcastInstance(config);
-    }
-
-    @AfterAll
-    static void shutdownHazelcast() {
-        HazelcastClient.shutdownAll();
-        Hazelcast.shutdownAll();
-        testMember = null;
-    }
 
     @Test
     void toolkitDiagnosticsAreReadOnlyAndDoNotDiscloseConfiguration() {

@@ -15,6 +15,7 @@ CHECKSUMS = (".md5", ".sha1", ".sha256", ".sha512")
 
 def seed_project(project):
     for path in ["build.gradle", "settings.gradle", "gradlew", "gradlew.bat",
+                 "gradle/consumer-compatibility.gradle",
                  "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"]:
         (project / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / path, project / path)

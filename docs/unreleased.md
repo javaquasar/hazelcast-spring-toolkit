@@ -4,6 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.19.0 milestone (in development)
+
+The same toolkit binaries now handle the 5.5.0 routing API and report
+the effective client mode across Hazelcast 5.5.0, 5.6.0 and 5.7.0.
+The default remains 5.7.0. Older runtimes require an application-level
+version override. With `hazelcast-spring:5.6.0`, also apply the
+[object extraction exclusion](compatibility-matrix.md#selecting-an-older-runtime).
+The [consumer grid](plan-0.19.0.md) covers Boot 2, 3 and 4.
+
 ## 0.18.0 milestone (in development)
 
 Central ZIPs omit checksums of detached signatures, retaining the signatures

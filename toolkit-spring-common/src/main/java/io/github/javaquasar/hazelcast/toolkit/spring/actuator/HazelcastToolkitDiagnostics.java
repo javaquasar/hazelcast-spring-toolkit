@@ -11,6 +11,7 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.util.ClassUtils;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.EnumSet;
 import java.util.Map;
 
@@ -96,8 +97,15 @@ public final class HazelcastToolkitDiagnostics implements AutoCloseable {
             try {
                 var method = instance.getClass().getMethod("getClientConfig");
                 if (method.trySetAccessible() && method.invoke(instance) instanceof ClientConfig client) {
-                    return new Configuration(client.getNetworkConfig().getClusterRoutingConfig().getRoutingMode().name(),
+                    // The getter's JVM return type changed in 5.6. Preserve the exact enum name.
+                    var routing = client.getNetworkConfig().getClusterRoutingConfig();
+                    var mode = (Enum<?>) routing.getClass().getMethod("getRoutingMode").invoke(routing);
+                    return new Configuration(mode.name(),
                             count(client.getSerializationConfig().getCompactSerializationConfig()));
+                }
+            } catch (InvocationTargetException failure) {
+                if (failure.getCause() instanceof Error error) {
+                    throw error;
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // External instances may hide client configuration.

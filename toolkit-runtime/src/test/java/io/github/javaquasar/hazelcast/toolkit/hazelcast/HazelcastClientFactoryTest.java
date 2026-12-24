@@ -1,6 +1,7 @@
 package io.github.javaquasar.hazelcast.toolkit.hazelcast;
 
 import com.hazelcast.client.config.ClientConfig;
+import com.hazelcast.client.config.ClientNetworkConfig;
 import com.hazelcast.client.config.RoutingMode;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastConnectionSettingsResolver;
@@ -57,6 +58,19 @@ class HazelcastClientFactoryTest {
 
         assertEquals(RoutingMode.ALL_MEMBERS,
                 config.getNetworkConfig().getClusterRoutingConfig().getRoutingMode());
+    }
+
+    @Test
+    @SuppressWarnings("removal")
+    void publicRoutingDoesNotRequireTheDeprecatedSetter() {
+        var network = new ClientNetworkConfig() {
+            @Override
+            public ClientNetworkConfig setSmartRouting(boolean enabled) {
+                throw new AssertionError("Unexpected legacy routing path");
+            }
+        };
+        ClientRouting.singleMember(network);
+        assertEquals(RoutingMode.SINGLE_MEMBER, network.getClusterRoutingConfig().getRoutingMode());
     }
 
     @Test

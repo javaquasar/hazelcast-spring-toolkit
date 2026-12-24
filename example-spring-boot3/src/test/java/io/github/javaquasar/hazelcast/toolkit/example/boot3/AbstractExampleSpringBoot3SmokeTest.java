@@ -2,24 +2,15 @@ package io.github.javaquasar.hazelcast.toolkit.example.boot3;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.hazelcast.client.HazelcastClient;
-import com.hazelcast.config.Config;
-import com.hazelcast.config.NetworkConfig;
-import com.hazelcast.core.Hazelcast;
-import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.listener.ExampleBookCacheListener;
 import io.github.javaquasar.hazelcast.toolkit.example.boot3.listener.ExampleBookRecommendationListener;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Duration;
@@ -37,11 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         webEnvironment = SpringBootTest.WebEnvironment.MOCK
 )
 @AutoConfigureMockMvc
-@ContextConfiguration(initializers = AbstractExampleSpringBoot3SmokeTest.EmbeddedHazelcastInitializer.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-abstract class AbstractExampleSpringBoot3SmokeTest {
-
-    private static volatile HazelcastInstance testMember;
+abstract class AbstractExampleSpringBoot3SmokeTest extends IsolatedClientTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -54,30 +42,6 @@ abstract class AbstractExampleSpringBoot3SmokeTest {
 
     @Autowired
     private ExampleBookRecommendationListener recommendationListener;
-
-    @AfterAll
-    static void shutdownHazelcast() {
-        HazelcastClient.shutdownAll();
-        Hazelcast.shutdownAll();
-        testMember = null;
-    }
-
-    private static synchronized void ensureMemberRunning() {
-        if (testMember != null && testMember.getLifecycleService().isRunning()) {
-            return;
-        }
-
-        Config config = new Config();
-        config.setClusterName("dev");
-        config.setProperty("hazelcast.logging.type", "slf4j");
-        config.setProperty("hazelcast.shutdownhook.enabled", "false");
-
-        NetworkConfig networkConfig = config.getNetworkConfig();
-        networkConfig.setPort(5701);
-        networkConfig.setPortAutoIncrement(false);
-
-        testMember = Hazelcast.newHazelcastInstance(config);
-    }
 
     @BeforeEach
     void resetListener() {
@@ -140,6 +104,9 @@ abstract class AbstractExampleSpringBoot3SmokeTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id));
 
+        var before = mockMvc.perform(get("/api/books/stats")).andExpect(status().isOk()).andReturn();
+        long hitsBefore = objectMapper.readTree(before.getResponse().getContentAsString())
+                .required("l2HitCount").asLong();
         mockMvc.perform(get("/api/books/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id));
@@ -152,7 +119,7 @@ abstract class AbstractExampleSpringBoot3SmokeTest {
 
         JsonNode stats = objectMapper.readTree(statsResponse);
         assertThat(stats.path("l2PutCount").asLong()).isGreaterThan(0L);
-        assertThat(stats.path("l2HitCount").asLong()).isGreaterThan(0L);
+        assertThat(stats.required("l2HitCount").asLong()).isGreaterThan(hitsBefore);
 
         mockMvc.perform(put("/api/books/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -240,12 +207,4 @@ abstract class AbstractExampleSpringBoot3SmokeTest {
         throw new AssertionError("Timed out waiting for @HzIMapListener to receive the Hazelcast map remove event");
     }
 
-    static class EmbeddedHazelcastInitializer
-            implements ApplicationContextInitializer<ConfigurableApplicationContext> {
-
-        @Override
-        public void initialize(ConfigurableApplicationContext applicationContext) {
-            ensureMemberRunning();
-        }
-    }
 }

@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/hazelcast-compatibility.yml"
       - "build.gradle"
+      - "gradle/**"
       - "gradle.properties"
       - "settings.gradle"
       - "toolkit-*/**"
@@ -15,6 +16,82 @@ permissions:
   contents: read
 
 jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.inventory.outputs.digest }}
+      version: ${{ steps.inventory.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Stage one unsigned build
+        id: inventory
+        run: |
+          chmod +x ./gradlew
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          version="${version%-SNAPSHOT}-SNAPSHOT"
+          ./gradlew clean stageCompatibility "-PreleaseVersion=$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: staged-consumers
+          path: |
+            build/development-repo
+            build/consumer-manifest.json
+          if-no-files-found: error
+
+  consumer:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        boot: [2, 3, 4]
+        hazelcast: ['5.7.0', '5.6.0', '5.5.0']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Verify the staged repository and run the consumer
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          HZ: ${{ matrix.hazelcast }}
+          BOOT: ${{ matrix.boot }}
+        run: |
+          echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
+          chmod +x ./gradlew
+          args=()
+          if [[ "$HZ" != 5.7.0 ]]; then args+=("-PconsumerHazelcastVersion=$HZ"); fi
+          ./gradlew ":example-spring-boot${BOOT}:qualifyConsumer" "-PreleaseVersion=$VERSION" \
+            -PusePublishedToolkit=true -PtoolkitStagingRepo=build/development-repo \
+            -PverifyConsumer=true "${args[@]}" --rerun-tasks
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: boot-${{ matrix.boot }}-hazelcast-${{ matrix.hazelcast }}
+          path: |
+            example-spring-boot${{ matrix.boot }}/build/test-results/**/*.xml
+            build/consumer-manifest.json
+
   hazelcast-compatibility:
     name: Hazelcast 5.7 baseline
     runs-on: ubuntu-latest

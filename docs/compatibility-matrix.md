@@ -17,30 +17,68 @@ Java 17 or newer.
 
 ## Hazelcast Version Policy
 
-The toolkit compiles and tests against Hazelcast `5.7.0`. For the current line,
-the supported Hazelcast range is:
+The toolkit still compiles against and selects Hazelcast `5.7.0` by default.
+From the 0.19.0 development milestone, the same Java 17 binaries are tested
+with these exact Java dependencies. The results below are local snapshot
+checks, subject to the PR matrix, not a Maven Central release announcement.
 
-| Hazelcast line | Reference version | Verification status |
-|---|---:|---|
-| `5.7.x` | `5.7.0` | Compile baseline and CI target |
+| Spring Boot | 5.7.0 | 5.6.0 | 5.5.0 |
+|---|---|---|---|
+| 2.7.18 | Pass | Pass with exclusion | Pass |
+| 3.5.7 | Pass | Pass with exclusion | Pass |
+| 4.0.0 | Pass | Pass with exclusion | Pass |
+
+These are same-version clients and members. The grid does not certify
+other patches, mixed-version clusters, a 5.7 client against older servers
+or Enterprise-only features. The MULTI_MEMBER check reads configuration
+without opening an Enterprise connection.
+
+### Selecting an older runtime
+
+Pin both modules together if using Hazelcast Spring. Do not introduce it
+just to change versions. A lower direct Gradle request alone can lose to
+the starter's transitive version. For example, in the consuming application:
+
+```groovy
+def hz = '5.5.0'
+configurations.configureEach {
+    resolutionStrategy.force "com.hazelcast:hazelcast:$hz", "com.hazelcast:hazelcast-spring:$hz"
+}
+```
+
+For Maven, manage both coordinates at the same version in the application's
+`dependencyManagement`. Inspect the runtime graph, including tests. Do not
+change the toolkit's producer `hazelcastVersion` to simulate an older consumer.
+
+**Only with `hazelcast-spring:5.6.0` on the classpath**, add the following
+entry to the application's existing Spring Boot exclusions:
+
+```properties
+spring.autoconfigure.exclude=com.hazelcast.spring.HazelcastObjectExtractionConfiguration
+```
+
+Without it, object extraction can request the instance before configuration
+binding, inspect unsupported client configuration, or reference a missing
+Boot 4 type. The exclusion disables automatic object export, not native
+Spring Cache. Applications relying on that exporter should stay on the
+default combination. Do not apply this workaround globally. The toolkit
+does not inject it. Boot 3 needs it only in the example's tests, while
+Boot 4's minimal profile runs without Hazelcast Spring.
 
 Keep source code on public Hazelcast APIs available in `5.7.0`. Do not use
 `@Beta`, `@EvolvingApi`, `@PrivateApi`, `impl`, or `internal` Hazelcast types in
 published modules unless the access is isolated behind reflection and covered by
 the Hazelcast 5.7 baseline job.
 
-Consumers may test a newer Hazelcast version by adding their own direct Hazelcast
-dependency or dependency-management entry. The repository uses the same override:
-
-```bash
-./gradlew :toolkit-runtime:test :toolkit-spring-boot3:test -PhazelcastVersion=5.7.0
-```
-
 ## Client Routing Compatibility
 
 `HazelcastClientFactory` maps `smartRouting=false` to
 `ClusterRoutingConfig#setRoutingMode(RoutingMode.SINGLE_MEMBER)` using the
-public `com.hazelcast.client.config.RoutingMode` API. The toolkit-level
+public `com.hazelcast.client.config.RoutingMode` API on 5.6.0 and 5.7.0.
+On 5.5.0 only, `ClientRouting` uses the public but deprecated
+`setSmartRouting(false)`. Remove this fallback when dropping 5.5. The
+diagnostic reads the effective enum name reflectively because the getter's
+return type changed in 5.6. It never imports the old internal enum. The toolkit-level
 `smartRouting` property remains unchanged: `false` creates a single-member
 client routing configuration, while `true` retains Hazelcast's default
 all-members routing mode.
@@ -72,7 +110,7 @@ These are the versions currently used by the repository test matrix:
 |---|---|
 | Java toolchain | `17` |
 | Hazelcast compile baseline | `5.7.0` |
-| Hazelcast verified lines | `5.7.0` |
+| Hazelcast Java runtime probes | `5.5.0`, `5.6.0` (see exclusion), `5.7.0` |
 | Spring Boot 2 | `2.7.18` |
 | Spring Boot 3 | `3.5.7` |
 | Spring Boot 4 | `4.0.0` |
@@ -143,8 +181,9 @@ Before merging a development milestone or publishing a release, run:
 ./gradlew test
 ```
 
-For Hazelcast baseline confidence, run the GitHub Actions
-`Hazelcast Compatibility` workflow, or run it locally:
+The [one-build matrix](plan-0.19.0.md#execution-and-release-boundary)
+in `Hazelcast Compatibility` is separate from project dependency tests.
+For the 5.7 baseline alone, run:
 
 ```bash
 ./gradlew :toolkit-runtime:test :toolkit-test:test :toolkit-spring-boot2:test :toolkit-spring-boot3:test :toolkit-spring-boot4:test :example-spring-boot3:test :example-spring-boot4:test -PhazelcastVersion=5.7.0
