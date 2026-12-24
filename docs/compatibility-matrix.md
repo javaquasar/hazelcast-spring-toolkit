@@ -54,6 +54,16 @@ reflectively; if unavailable, the original Hazelcast exception is preserved.
 Recheck `CompactClientConfigSupportTest` on upgrades and remove the reflective
 lookup when Hazelcast provides a public equivalent.
 
+## JCache instance binding
+
+Starting with 0.18.0, the shared factory selects the public
+`HazelcastMemberCachingProvider` or `HazelcastClientCachingProvider` from
+the live endpoint. Both receive the caller's instance via
+`propertiesByInstanceItself`. On 5.7.0 the factory tests verify identity,
+isolation of same-named caches on two independent members and member
+survival after manager shutdown. This replaces direct construction of the
+internal server provider, not the Hazelcast 5.7 baseline.
+
 ## Build-Time Reference Versions
 
 These are the versions currently used by the repository test matrix:

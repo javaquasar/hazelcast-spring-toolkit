@@ -1,6 +1,6 @@
 package io.github.javaquasar.hazelcast.toolkit.spring.cache;
 
-import com.hazelcast.cache.impl.HazelcastServerCachingProvider;
+import com.hazelcast.cache.HazelcastMemberCachingProvider;
 import com.hazelcast.client.Client;
 import com.hazelcast.client.cache.HazelcastClientCachingProvider;
 import com.hazelcast.cluster.Member;
@@ -26,9 +26,9 @@ class HazelcastJCacheProviderSelectionTest {
     }
 
     @Test
-    void selectsServerProviderFromLiveMemberEndpoint() {
+    void selectsMemberProviderFromLiveMemberEndpoint() {
         assertInstanceOf(
-                HazelcastServerCachingProvider.class,
+                HazelcastMemberCachingProvider.class,
                 HazelcastJCacheManagerFactory.cachingProvider(
                         hazelcastInstance(endpoint(Member.class)),
                         Mode.CLIENT

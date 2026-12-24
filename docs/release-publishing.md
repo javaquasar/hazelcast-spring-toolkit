@@ -263,11 +263,11 @@ are not ready for Maven Central upload.
 
 ## Step 3: Build The Central Portal Bundles
 
-After local staging succeeds, create one uploadable ZIP bundle containing all
-published modules:
+On a reviewed final build, generate the individual ZIPs and the one uploadable
+aggregate from the same clean staging trees in one invocation:
 
 ```bash
-./gradlew collectCentralAggregateBundle "-PreleaseVersion=<releaseVersion>"
+./gradlew clean centralBundleAll collectCentralAggregateBundle "-PreleaseVersion=<releaseVersion>"
 ```
 
 Collected bundle location:
@@ -276,13 +276,7 @@ Collected bundle location:
 build/central-bundles/hazelcast-toolkit-<releaseVersion>-central-bundle.zip
 ```
 
-If you still want separate per-module bundles for manual diagnostics, use:
-
-```bash
-./gradlew centralBundleAll "-PreleaseVersion=<releaseVersion>"
-```
-
-This creates one ZIP per published module under:
+The diagnostic per-module ZIPs are under:
 
 ```text
 <module>/build/central/<module>-<version>-central-bundle.zip
@@ -296,6 +290,32 @@ Each ZIP should contain Maven repository layout entries, including:
 - signed `.pom`
 - `.module`
 - checksums
+
+### Central ZIP inventory
+
+From 0.18.0, count **35 files per module**: five payloads, five detached
+signatures, twenty payload checksums and five repository metadata files
+(`maven-metadata.xml` and its checksums). The ten-module ZIP therefore has
+300 versioned files and 50 metadata files. Directories do not count.
+The ZIP tasks omit only `.asc.md5`, `.asc.sha1`, `.asc.sha256` and
+`.asc.sha512`. The staging repository retains them. This follows
+[Sonatype's checksum policy](https://central.sonatype.org/publish/requirements/).
+Older releases retain 55 files per module, with nine modules before 0.17.0.
+Selection depends on the built version, not the dispatch mode.
+
+The workflow checks every expected path, checksum, coordinate and detached
+signature before extraction. It compares the optimized aggregate to the
+individual ZIPs byte for byte by entry and records counts in the job summary.
+Only the verified aggregate is saved. The upload job must match its SHA-256
+before reserving the version. On failure check the build SHA, inventory,
+signing subkey and artifact from that run. Never edit a signed ZIP or
+substitute a digest. If a reservation exists, follow
+[recovery](#upload-reservations-and-recovery) before any further action.
+
+After publication, compare the public version directories and the Portal
+Usage Center delta for the same month and namespace. Record reporting lag
+and unrelated uploads. A 350-file ZIP is not a measurement of quota usage.
+See the [0.18.0 baseline](plan-0.18.0.md#baseline-and-target).
 
 ## Optional Convenience Step: Collect Per-Module Bundles Into One Folder
 

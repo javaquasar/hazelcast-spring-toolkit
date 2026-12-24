@@ -135,6 +135,8 @@ def pomMeta = [
 ]
 
 def developmentSnapshot = version.toString().endsWith('-SNAPSHOT')
+// Central requires the detached signatures, but not checksums of the signatures.
+def signatureChecksums = ['md5', 'sha1', 'sha256', 'sha512'].collect { "**/*.asc.${it}".toString() }
 configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
     apply plugin: 'maven-publish'
     apply plugin: 'signing'
@@ -218,6 +220,7 @@ configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
     p.tasks.register("centralBundleZip", Zip) {
         dependsOn p.tasks.named("publishMavenJavaPublicationToLocalStagingRepository")
         from(p.layout.buildDirectory.dir("staging-repo"))
+        exclude signatureChecksums
         archiveFileName = "${p.name}-${p.version}-central-bundle.zip"
         destinationDirectory = p.layout.buildDirectory.dir("central")
     }
@@ -236,6 +239,7 @@ tasks.register("centralBundleAll") {
 // Single Central Portal bundle that contains every published module in one deployment.
 tasks.register("centralBundleAggregate", Zip) {
     dependsOn publishedModules.collect { ":${it}:publishMavenJavaPublicationToLocalStagingRepository" }
+    exclude signatureChecksums
     publishedModules.each { moduleName ->
         from(project(":${moduleName}").layout.buildDirectory.dir("staging-repo"))
     }
