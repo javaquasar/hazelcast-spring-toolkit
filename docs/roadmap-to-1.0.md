@@ -20,6 +20,7 @@ to ship one of them without including later work.
 | 0.15.0 | Predictable reconnect behavior | Bounded outage and recovery tests |
 | 0.16.0 | Compact serialization and topic listeners | Cross-process round trips and listener lifecycle tests |
 | 0.17.0 | Test starter and operational diagnostics | Consumer tests and a read-only Actuator endpoint |
+| [0.18.0](plan-0.18.0.md) | Smaller Maven Central uploads with verified contents | 30 versioned files per module, all signatures retained, Boot 2/3/4 consumers pass |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -254,14 +255,25 @@ Verify disabled and unexposed defaults, redaction using sentinel values,
 degraded responses during disconnection and absence of cache reads, writes,
 evictions or object creation. Include a sample response in the operations guide.
 
+## 0.18.0 | Maven Central publication efficiency
+
+Follow the [implementation and verification plan](plan-0.18.0.md). Remove
+only checksums of signatures from both Central ZIP paths. Check the actual
+archive before upload and compare public file counts after publication.
+Keep all ten modules, their metadata and the existing consumer contract.
+
+The [member JCache investigation](compatibility-matrix.md#jcache-instance-binding)
+verified the public provider on 5.7.0. Older runtimes remain a separate C1
+decision.
+
 ## Compatibility decisions before 1.0
 
 ### C1. Hazelcast 5.5, 5.6 and 5.7
 
 The baseline targets `5.7.0`. The public `com.hazelcast.client.config.RoutingMode`
-used by `HazelcastClientFactory` is absent from the `5.5.0` jar. The member
-JCache path also references `com.hazelcast.cache.impl.HazelcastServerCachingProvider`.
-Investigate these dependencies before expanding the support statement.
+used by `HazelcastClientFactory` is absent from the `5.5.0` jar. Verify the
+public JCache providers and instance binding on each older runtime before
+expanding the support statement.
 
 1. Identify consumers needing older Java libraries separately from consumers
    connecting a 5.7 client to older servers. Record the required combinations.

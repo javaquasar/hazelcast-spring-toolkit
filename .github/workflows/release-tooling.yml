@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - '.github/workflows/*release*.yml'
+      - 'build.gradle'
+      - 'gradle.properties'
+      - 'settings.gradle'
+      - 'gradle/wrapper/**'
       - 'scripts/**'
       - 'docs/release-registry.md'
       - 'docs/releases/**'
@@ -20,5 +24,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
       - run: node --test scripts/*.test.mjs
+      - run: python3 -m pip install --only-binary=:all: PyYAML==6.0.3
+      - name: Test bundle inventory, signatures and isolated Gradle ZIP tasks
+        run: python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
       - run: node scripts/historical-release.mjs check

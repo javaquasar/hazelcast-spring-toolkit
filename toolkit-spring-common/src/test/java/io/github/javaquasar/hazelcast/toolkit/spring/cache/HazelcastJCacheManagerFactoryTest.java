@@ -1,9 +1,7 @@
 package io.github.javaquasar.hazelcast.toolkit.spring.cache;
 
 import com.hazelcast.cache.HazelcastCacheManager;
-import com.hazelcast.cache.impl.HazelcastServerCachingProvider;
 import com.hazelcast.client.HazelcastClient;
-import com.hazelcast.client.cache.impl.HazelcastClientCachingProvider;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.config.Config;
 import com.hazelcast.config.JoinConfig;
@@ -13,27 +11,38 @@ import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties.Instance.Mode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
+import javax.cache.Cache;
 import javax.cache.CacheManager;
 import javax.cache.configuration.MutableConfiguration;
 import java.net.InetSocketAddress;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@Timeout(60)
 class HazelcastJCacheManagerFactoryTest {
 
     private CacheManager cacheManager;
 
     @AfterEach
     void tearDown() {
-        if (cacheManager != null && !cacheManager.isClosed()) {
-            cacheManager.close();
+        try {
+            if (cacheManager != null && !cacheManager.isClosed()) {
+                cacheManager.close();
+            }
+        } finally {
+            try {
+                HazelcastClient.shutdownAll();
+            } finally {
+                Hazelcast.shutdownAll();
+            }
         }
-        HazelcastClient.shutdownAll();
-        Hazelcast.shutdownAll();
     }
 
     @Test
@@ -42,8 +51,7 @@ class HazelcastJCacheManagerFactoryTest {
 
         cacheManager = HazelcastJCacheManagerFactory.create(member, Mode.CLIENT);
 
-        assertInstanceOf(HazelcastServerCachingProvider.class, cacheManager.getCachingProvider());
-        assertSame(member, ((HazelcastCacheManager) cacheManager).getHazelcastInstance());
+        assertBoundTo(member, cacheManager);
         assertCacheRoundTrip(cacheManager, "member-cache");
     }
 
@@ -55,18 +63,53 @@ class HazelcastJCacheManagerFactoryTest {
 
         cacheManager = HazelcastJCacheManagerFactory.create(client, Mode.NONE);
 
-        assertInstanceOf(HazelcastClientCachingProvider.class, cacheManager.getCachingProvider());
-        assertSame(client, ((HazelcastCacheManager) cacheManager).getHazelcastInstance());
+        assertBoundTo(client, cacheManager);
         assertCacheRoundTrip(cacheManager, "client-cache");
     }
 
+    @Test
+    void isolatesSameNamedCachesAndLeavesCallerOwnedMembersRunning() {
+        HazelcastInstance first = startMember(uniqueClusterName());
+        HazelcastInstance second = startMember(uniqueClusterName());
+        Set<HazelcastInstance> membersBefore = Set.copyOf(Hazelcast.getAllHazelcastInstances());
+        Set<HazelcastInstance> clientsBefore = Set.copyOf(HazelcastClient.getAllHazelcastClients());
+
+        try (CacheManager firstManager = HazelcastJCacheManagerFactory.create(first, Mode.CLIENT);
+             CacheManager secondManager = HazelcastJCacheManagerFactory.create(second, Mode.CLIENT)) {
+            assertBoundTo(first, firstManager);
+            assertBoundTo(second, secondManager);
+            assertEquals(membersBefore, Hazelcast.getAllHazelcastInstances());
+            assertEquals(clientsBefore, Set.copyOf(HazelcastClient.getAllHazelcastClients()));
+
+            Cache<String, String> firstCache = createCache(firstManager, "shared-cache");
+            Cache<String, String> secondCache = createCache(secondManager, "shared-cache");
+            firstCache.put("status", "first");
+            secondCache.put("status", "second");
+            assertEquals("first", firstCache.get("status"));
+            assertEquals("second", secondCache.get("status"));
+        }
+
+        assertTrue(first.getLifecycleService().isRunning());
+        assertTrue(second.getLifecycleService().isRunning());
+        assertEquals(membersBefore, Hazelcast.getAllHazelcastInstances());
+        assertEquals(clientsBefore, Set.copyOf(HazelcastClient.getAllHazelcastClients()));
+    }
+
+    private static void assertBoundTo(HazelcastInstance instance, CacheManager manager) {
+        assertSame(instance, assertInstanceOf(HazelcastCacheManager.class, manager).getHazelcastInstance());
+    }
+
     private static void assertCacheRoundTrip(CacheManager manager, String cacheName) {
-        javax.cache.Cache<String, String> cache = manager.createCache(
+        Cache<String, String> cache = createCache(manager, cacheName);
+        cache.put("status", "ok");
+        assertEquals("ok", cache.get("status"));
+    }
+
+    private static Cache<String, String> createCache(CacheManager manager, String cacheName) {
+        return manager.createCache(
                 cacheName,
                 new MutableConfiguration<String, String>().setTypes(String.class, String.class)
         );
-        cache.put("status", "ok");
-        assertEquals("ok", cache.get("status"));
     }
 
     private static HazelcastInstance startMember(String clusterName) {
@@ -89,6 +132,7 @@ class HazelcastJCacheManagerFactoryTest {
         config.setClusterName(clusterName);
         config.setInstanceName("client-" + clusterName);
         config.getNetworkConfig().setAddresses(java.util.List.of(address));
+        config.getConnectionStrategyConfig().getConnectionRetryConfig().setClusterConnectTimeoutMillis(10_000);
         return HazelcastClient.newHazelcastClient(config);
     }
 

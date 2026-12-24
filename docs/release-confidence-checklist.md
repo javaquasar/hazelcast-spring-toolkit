@@ -57,10 +57,10 @@ The image variable opts into the additional container backend test from
 git diff --check
 ```
 
-4. Build and sign the aggregate Central bundle:
+4. Build and sign the per-module and aggregate Central bundles together:
 
 ```bash
-./gradlew clean collectCentralAggregateBundle "-PreleaseVersion=<releaseVersion>" --stacktrace
+./gradlew clean centralBundleAll collectCentralAggregateBundle "-PreleaseVersion=<releaseVersion>" --stacktrace
 ```
 
 5. Confirm the bundle exists:
@@ -79,8 +79,14 @@ Run the same documentation gate used by the release workflow:
 
 ```bash
 node --test scripts/*.test.mjs
+python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 node scripts/validate-release-notes.mjs <releaseVersion>
 ```
+
+The Python tests require Python 3.10+, PyYAML 6.0.3, GnuPG and Java 17. They create
+disposable keys and use a temporary Gradle project, never a release key.
+Set `BUNDLE_TEST_GRADLE` to an installed matching Gradle executable for
+offline use; otherwise the isolated wrapper downloads its distribution.
 
 7. Verify generated publication metadata before uploading:
 
@@ -136,8 +142,10 @@ The workflow:
 - validates release secrets
 - derives the short Gradle signing key id from the full signing subkey id
 - runs the release integration test matrix
-- builds the signed Central aggregate bundle
-- verifies generated `.asc` signatures
+- verifies the [ZIP inventory](release-publishing.md#central-zip-inventory),
+  including signatures against payload bytes and the configured signer.
+  From 0.18.0, require 350 aggregate files (300 versioned), 50 signatures,
+  no signature checksums and identical contents in the ten individual ZIPs.
 - extracts the bundle and tests the available Boot 2, 3 and 4 examples with
   `-PusePublishedToolkit=true`, `-PtoolkitReleaseVersion=<releaseVersion>`
   and `-PtoolkitStagingRepo=<extracted-directory>`. The toolkit group resolves
@@ -145,7 +153,8 @@ The workflow:
 - for real uploads, requires all public artifact URLs (18 through 0.16.x,
   20 from 0.17.0) to return 404
   before signing and again before upload; skips upload for manual dry runs
-- saves the verified ZIP and creates a durable `central-upload/X.Y.Z`
+- saves only the verified aggregate, rechecks its SHA-256 after download
+  and only then creates a durable `central-upload/X.Y.Z`
   reservation immediately before POST. [Investigate existing reservations](release-publishing.md#upload-reservations-and-recovery)
   before retrying. Do not retry an accepted deployment.
 - shows the resolved version, tag, title, and notes file in the workflow summary
