@@ -27,6 +27,9 @@ dependencies {
     implementation 'io.micrometer:micrometer-core:1.12.13'
 
     testImplementation "org.springframework.boot:spring-boot-starter-test:${springBoot2Version}"
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    testImplementation 'org.hibernate:hibernate-jcache:5.6.15.Final'
+    testRuntimeOnly 'com.h2database:h2:2.2.224'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

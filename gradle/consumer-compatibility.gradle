@@ -1,0 +1,146 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+def digest = { File jar -> MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString() }
+def inventory = { File repo ->
+    def files = new TreeMap<String, String>()
+    fileTree(repo).visit { entry ->
+        if (!entry.directory) {
+            files[entry.relativePath.pathString] = digest(entry.file)
+        }
+    }
+    if (!files) throw new GradleException("Empty consumer repository: $repo")
+    files
+}
+
+if (version.toString().endsWith('-SNAPSHOT')) {
+    tasks.register('stageCompatibility') {
+        dependsOn subprojects.findAll { it.plugins.hasPlugin('maven-publish') }.collect {
+            it.tasks.named('publishMavenJavaPublicationToDevelopmentRepository')
+        }
+        doLast {
+            def repo = layout.buildDirectory.dir('development-repo').get().asFile
+            def files = inventory(repo)
+            def payloads = files.keySet().findAll { it.endsWith('.jar') && !(it ==~ /.*-(sources|javadoc)\.jar/) }
+            if (payloads.size() != 10) {
+                throw new GradleException('Expected ten unique snapshot artifacts; run clean stageCompatibility')
+            }
+            new File(repo.parentFile, 'consumer-manifest.json').text = JsonOutput.toJson(files)
+        }
+    }
+}
+
+def override = providers.gradleProperty('consumerHazelcastVersion').orNull
+if (!override && !providers.gradleProperty('verifyConsumer').getOrElse('false').toBoolean()) return
+if (!providers.gradleProperty('usePublishedToolkit').getOrElse('false').toBoolean() ||
+        !providers.gradleProperty('toolkitStagingRepo').isPresent()) {
+    throw new GradleException('Compatibility checks require usePublishedToolkit=true and toolkitStagingRepo')
+}
+def expected = override ?: '5.7.0'
+def repository = file(providers.gradleProperty('toolkitStagingRepo').get())
+def manifest = new JsonSlurper().parse(new File(repository.parentFile, 'consumer-manifest.json'))
+if (inventory(repository) != manifest) throw new GradleException('Staged consumer repository differs from manifest')
+
+configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { example ->
+    sourceSets.test.java.srcDir(rootProject.file('gradle/consumer-tests/java'))
+    if (override) {
+        configurations.configureEach {
+            resolutionStrategy.force "com.hazelcast:hazelcast:$expected", "com.hazelcast:hazelcast-spring:$expected"
+        }
+    }
+    def verify = tasks.register('verifyConsumerClasspath') {
+        doLast {
+            example.configurations.findAll { it.name ==~ /(?:compile|runtime|(?:test|minimalTest)(Compile|Runtime))Classpath/ }.each { cfg ->
+                def artifacts = cfg.resolvedConfiguration.resolvedArtifacts
+                def toolkit = artifacts.findAll { it.moduleVersion.id.group == 'io.github.javaquasar' }
+                if (!toolkit.any { it.name == "hazelcast-toolkit-${example.name - 'example-'}" }) {
+                    throw new GradleException("Missing starter on ${cfg.name}")
+                }
+                toolkit.each { artifact ->
+                    def id = artifact.moduleVersion.id
+                    def prefix = "io/github/javaquasar/${id.name}/${id.version}/"
+                    def hash = digest(artifact.file)
+                    if (artifact.id.componentIdentifier instanceof ProjectComponentIdentifier ||
+                            !manifest.any { path, sha -> path.startsWith(prefix) && sha == hash }) {
+                        throw new GradleException("Not a staged toolkit artifact: ${artifact.file}")
+                    }
+                }
+                ['hazelcast', 'hazelcast-spring'].each { module ->
+                    def selected = artifacts.findAll { it.moduleVersion.id.group == 'com.hazelcast' && it.name == module }
+                    def springExpected = !cfg.name.startsWith('minimal') &&
+                            (!example.name.endsWith('3') || cfg.name.startsWith('test'))
+                    def versions = (module == 'hazelcast' || springExpected) ? [expected] : []
+                    if (selected*.moduleVersion*.id*.version != versions) {
+                        throw new GradleException("${cfg.name}: expected $module $expected, got ${selected*.moduleVersion}")
+                    }
+                }
+                logger.lifecycle("{}:{} verified Hazelcast {} and {} staged JARs", example.name, cfg.name, expected, toolkit.size())
+            }
+        }
+    }
+    sourceSets.matching { it.name in ['test', 'minimalTest'] }.all {
+        java.srcDir(rootProject.file('gradle/consumer-origin/java'))
+    }
+    tasks.withType(Test).configureEach { suite ->
+        dependsOn verify
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf('Requires a fresh consumer run') { true }
+        if (expected == '5.6.0' && suite.name == 'test') {
+            // This 5.6.0 auto-configuration requests the instance before property binding.
+            systemProperty 'spring.autoconfigure.exclude', 'com.hazelcast.spring.HazelcastObjectExtractionConfiguration'
+        }
+        doFirst {
+            def cfg = example.configurations.getByName(suite.name + 'RuntimeClasspath')
+            def source = example.sourceSets.getByName(suite.name)
+            if (suite.classpath.files != source.runtimeClasspath.files ||
+                    cfg.files != (cfg.resolvedConfiguration.resolvedArtifacts*.file as Set)) {
+                throw new GradleException("Unexpected files on ${suite.path} classpath")
+            }
+            def jars = cfg.resolvedConfiguration.resolvedArtifacts
+            systemProperty 'origin.boot', example.name[-1]
+            jars.findAll { it.moduleVersion.id.group == 'io.github.javaquasar' ||
+                    it.name in ['hazelcast', 'hazelcast-spring'] }.each { jar ->
+                systemProperty "origin.${jar.name}", jar.file.canonicalPath
+            }
+        }
+    }
+    tasks.register('qualifyConsumer') {
+        dependsOn tasks.named('test')
+        doLast {
+            def required = [ConsumerOriginTest: 1, HazelcastCompatibilityTest: 8]
+            switch (example.name) {
+                case 'example-spring-boot2':
+                    required += [ExampleSpringBoot2HibernateL2Test: 2, ExampleSpringBoot2PublishedArtifactSmokeTest: 1,
+                                 ExampleSpringBoot2LegacyNativeCacheSmokeTest: 1]
+                    break
+                case 'example-spring-boot3':
+                    required += [ExampleTestClusterTest: 1, ExampleSpringBoot3HttpIntegrationTest: 2,
+                                 ExampleSpringBoot3JcacheSmokeTest: 2, ExampleSpringBoot3NativeSpringCacheSmokeTest: 2,
+                                 ExampleSpringBoot3NoSpringCacheSmokeTest: 2, ExampleSpringBoot3HazelcastLocalSmokeTest: 1,
+                                 ExampleSpringBoot3MemberSmokeTest: 1, ExampleSpringBoot3CompactScanningTest: 1]
+                    break
+                case 'example-spring-boot4':
+                    required += [ExampleSpringBoot4SmokeTest: 1, MinimalConsumerTest: 1, ConsumerOriginTest: 2]
+                    break
+            }
+            def counts = [:].withDefault { 0 }
+            example.tasks.withType(Test).each { suite ->
+                if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
+                    throw new GradleException("Missing suite: ${suite.path}")
+                }
+                fileTree(suite.reports.junitXml.outputLocation).matching { include 'TEST-*.xml' }.each { report ->
+                    def xml = new XmlSlurper().parse(report)
+                    if (xml.testcase.any { it.skipped.size() || it.failure.size() || it.error.size() }) {
+                        throw new GradleException("Skipped or failed consumer test: $report")
+                    }
+                    counts[xml.@name.text().tokenize('.').last()] += xml.testcase.size()
+                }
+            }
+            required.each { test, minimum ->
+                if (counts[test] < minimum) throw new GradleException("Expected $minimum tests in $test; ran ${counts[test]}")
+            }
+            logger.lifecycle("{} / Hazelcast {}: {} passed, no skips", example.name, expected, counts.values().sum())
+        }
+    }
+}

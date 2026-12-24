@@ -80,6 +80,9 @@ Published Maven artifact IDs use the `hazelcast-toolkit-*` prefix, for example:
 
 See [docs/compatibility-matrix.md](docs/compatibility-matrix.md) for the current
 Boot, Spring Framework, Hibernate, Hazelcast, and JPA namespace support matrix.
+The 0.19.0 development line keeps Hazelcast 5.7.0 as the default. See
+[older runtime configuration](docs/compatibility-matrix.md#selecting-an-older-runtime)
+before pinning 5.5.0 or 5.6.0, especially when using Hazelcast Spring.
 
 ### Companion Dependencies in Real Consumer Apps
 

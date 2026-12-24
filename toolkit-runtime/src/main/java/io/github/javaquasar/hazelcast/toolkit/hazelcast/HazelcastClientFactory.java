@@ -2,7 +2,6 @@ package io.github.javaquasar.hazelcast.toolkit.hazelcast;
 
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
-import com.hazelcast.client.config.RoutingMode;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
@@ -140,7 +139,7 @@ public class HazelcastClientFactory {
         HazelcastConnectionValidator.validateEntries(clusterMembers, HazelcastConnectionValidator.CLIENT_SEEDS);
         clientConfig.getNetworkConfig().setAddresses(clusterMembers);
         if (!smartRouting) {
-            clientConfig.getNetworkConfig().getClusterRoutingConfig().setRoutingMode(RoutingMode.SINGLE_MEMBER);
+            ClientRouting.singleMember(clientConfig.getNetworkConfig());
         }
 
         compactSupport.registerCompactTypes(clientConfig.getSerializationConfig(), compactBasePackage);

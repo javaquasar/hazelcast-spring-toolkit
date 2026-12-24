@@ -21,6 +21,7 @@ to ship one of them without including later work.
 | 0.16.0 | Compact serialization and topic listeners | Cross-process round trips and listener lifecycle tests |
 | 0.17.0 | Test starter and operational diagnostics | Consumer tests and a read-only Actuator endpoint |
 | [0.18.0](plan-0.18.0.md) | Smaller Maven Central uploads with verified contents | 30 versioned files per module, all signatures retained, Boot 2/3/4 consumers pass |
+| [0.19.0](plan-0.19.0.md) | Decide Hazelcast Java runtime compatibility (C1) | One staged build, verified Boot 2/3/4 classpaths and a decision per tested combination |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -266,14 +267,21 @@ The [member JCache investigation](compatibility-matrix.md#jcache-instance-bindin
 verified the public provider on 5.7.0. Older runtimes remain a separate C1
 decision.
 
+## 0.19.0 | Hazelcast runtime compatibility
+
+Follow the [qualification plan](plan-0.19.0.md) for C1. Test the same
+toolkit binaries with Hazelcast 5.7.0, 5.6.0 and 5.5.0. Keep 5.7.0 as
+the default. Check routing and diagnostics together, verify JCache instance
+ownership and document only demonstrated combinations. Connecting a newer
+client to an older server is a separate question.
+
 ## Compatibility decisions before 1.0
 
 ### C1. Hazelcast 5.5, 5.6 and 5.7
 
-The baseline targets `5.7.0`. The public `com.hazelcast.client.config.RoutingMode`
-used by `HazelcastClientFactory` is absent from the `5.5.0` jar. Verify the
-public JCache providers and instance binding on each older runtime before
-expanding the support statement.
+See the [development results and 5.6.0 condition](compatibility-matrix.md#hazelcast-version-policy).
+Keep these gates for future upgrades; the public
+`com.hazelcast.client.config.RoutingMode` is absent from the `5.5.0` JAR.
 
 1. Identify consumers needing older Java libraries separately from consumers
    connecting a 5.7 client to older servers. Record the required combinations.
