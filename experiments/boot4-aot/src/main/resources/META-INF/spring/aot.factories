@@ -1,0 +1,1 @@
+org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor=probe.CompactIndex,probe.ListenerIndex

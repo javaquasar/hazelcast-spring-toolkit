@@ -1,0 +1,219 @@
+import java.time.Duration
+import java.security.MessageDigest
+
+plugins {
+    id 'java'
+}
+
+def stage = file(providers.gradleProperty('toolkitStagingRepo').get())
+def pins = new Properties()
+file('../../gradle.properties').withInputStream { pins.load(it) }
+pins.version = pins.version.replaceFirst(/-SNAPSHOT$/, '') + '-SNAPSHOT'
+def toolkit = 'io.github.javaquasar'
+def boot = pins.springBoot4Version
+def hz = pins.hazelcastVersion
+def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+def manifest = new File(stage.parentFile, 'consumer-manifest.json')
+def inventory = new groovy.json.JsonSlurper().parse(manifest)
+def verifyStage = { File repo ->
+    def actual = [:]
+    fileTree(repo).visit { entry ->
+        if (!entry.directory) actual[entry.relativePath.pathString] = digest(entry.file)
+    }
+    if (actual != inventory) throw new GradleException('Staging content differs from manifest')
+}
+verifyStage(stage)
+if (inventory.keySet().count {
+    it.endsWith('.jar') && !(it ==~ /.*-(sources|javadoc)\.jar/)
+} != 10) {
+    throw new GradleException('Expected an intact snapshot staging repository')
+}
+logger.lifecycle("Stage SHA-256: ${digest(manifest)}")
+
+tasks.register('copyForTamper', Sync) {
+    from stage
+    into layout.buildDirectory.dir('tamper-stage')
+}
+tasks.register('tamperControl') {
+    dependsOn 'copyForTamper'
+    doLast {
+        def copyDir = layout.buildDirectory.dir('tamper-stage').get().asFile
+        def jar = fileTree(copyDir).matching { include '**/*.jar' }.files.first()
+        jar.append('altered', 'UTF-8')
+        try {
+            verifyStage(copyDir)
+        } catch (GradleException expected) {
+            if (expected.message != 'Staging content differs from manifest') throw expected
+            return
+        }
+        throw new GradleException('Accepted a modified staged JAR')
+    }
+}
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = stage.toURI() } }
+        filter { includeGroup toolkit }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform("org.springframework.boot:spring-boot-dependencies:$boot")
+    implementation 'org.springframework.boot:spring-boot-starter'
+    implementation "$toolkit:hazelcast-toolkit-spring-boot4:${pins.version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.compilerArgs += '-parameters'
+}
+
+def verify = tasks.register('verifyInputs') {
+    doLast {
+        [configurations.compileClasspath, configurations.runtimeClasspath].each { cfg ->
+            def jars = cfg.resolvedConfiguration.resolvedArtifacts
+            if (cfg.files != (jars*.file as Set)) throw new GradleException("Unexpected files on ${cfg.name}")
+            def modules = jars*.moduleVersion*.id
+            ["org.springframework.boot:spring-boot:$boot", "com.hazelcast:hazelcast:$hz",
+             "$toolkit:hazelcast-toolkit-spring-boot4:${pins.version}"].each { expected ->
+                if (!modules.any { it.toString() == expected }) throw new GradleException("Missing $expected")
+            }
+            jars.each { jar ->
+                def id = jar.moduleVersion.id
+                if (id.group == toolkit) {
+                    def prefix = "io/github/javaquasar/${id.name}/${pins.version}/"
+                    if (jar.id.componentIdentifier instanceof ProjectComponentIdentifier ||
+                            id.version != pins.version || !inventory.any { path, sha ->
+                        path.startsWith(prefix) && path.endsWith('.jar') && sha == digest(jar.file)
+                    }) throw new GradleException("Not a staged JAR: $id")
+                }
+                if (id.group == 'org.springframework.boot' && id.version != boot) {
+                    throw new GradleException("Unexpected Spring Boot artifact: $id")
+                }
+            }
+        }
+    }
+}
+compileJava.dependsOn verify
+
+// Hazelcast loads these providers by class name from non-standard service lists.
+def services = tasks.register('hazelcastServices') {
+    dependsOn verify
+    inputs.files configurations.runtimeClasspath
+    def output = layout.buildDirectory.file('spi/META-INF/native-image/probe/services/reachability-metadata.json')
+    outputs.file output
+    doLast {
+        def lists = ['DataSerializerHook', 'SerializerHook', 'PortableHook', 'client.impl.ClientExtension']
+                .collect { "META-INF/services/com.hazelcast.$it".toString() }
+        def providers = new TreeSet<String>()
+        def jar = configurations.runtimeClasspath.files.find { it.name == "hazelcast-${hz}.jar" }
+        new java.util.jar.JarFile(jar).withCloseable { archive ->
+            lists.each { path ->
+                archive.getInputStream(archive.getJarEntry(path)).eachLine('UTF-8') { line ->
+                    def name = line.replaceFirst(/#.*/, '').trim()
+                    if (name) providers.add(name)
+                }
+            }
+        }
+        def hints = [resources: lists.collect { [glob: it] }, reflection: providers.collect {
+            [type: it, methods: [[name: '<init>', parameterTypes: []]]]
+        }]
+        output.get().asFile.text = groovy.json.JsonOutput.toJson(hints)
+    }
+}
+processResources {
+    dependsOn services
+    from layout.buildDirectory.dir('spi')
+}
+
+def generated = layout.buildDirectory.dir('aot').get().asFile
+def process = tasks.register('processAot', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.springframework.boot.SpringApplicationAotProcessor'
+    systemProperty 'probe.processing', 'true'
+    systemProperty 'probe.indexed', 'true'
+    args 'probe.ClientApp', "$generated/java", "$generated/resources", "$generated/classes", 'probe', 'boot4'
+    outputs.dir generated
+    inputs.files sourceSets.main.runtimeClasspath
+}
+def compileGenerated = tasks.register('compileAot', JavaCompile) {
+    dependsOn process
+    source fileTree("$generated/java")
+    classpath = sourceSets.main.runtimeClasspath + files("$generated/classes")
+    destinationDirectory = layout.buildDirectory.dir('generated-classes')
+}
+def aotFiles = files(compileGenerated.flatMap { it.destinationDirectory }, "$generated/classes", "$generated/resources")
+tasks.register('controlInputs', Sync) {
+    dependsOn classes
+    into layout.buildDirectory.dir('control')
+    from(sourceSets.main.output) {
+        include 'probe/Hello.class', 'probe/Plain.class', 'META-INF/native-image/**'
+    }
+    from(configurations.runtimeClasspath) {
+        include 'hazelcast-*.jar'
+        exclude 'hazelcast-toolkit-*.jar'
+        into 'lib'
+    }
+}
+
+tasks.register('imageInputs', Sync) {
+    dependsOn classes, compileGenerated
+    into layout.buildDirectory.dir('image')
+    from sourceSets.main.output, aotFiles
+    from(configurations.runtimeClasspath) { into 'lib' }
+}
+
+// Derive the expected inventory from the verified Gradle inputs, never the copied tree.
+tasks.register('verifyImage', DefaultTask) {
+    dependsOn 'controlInputs', 'imageInputs'
+    doLast {
+        def lines = []
+        ['control', 'image'].each { name ->
+            def tree = tasks.named(name + 'Inputs').get()
+            def expected = [:]
+            tree.source.files.findAll { it.isFile() }.each { source ->
+                def path = source.name.endsWith('.jar') ? 'lib/' + source.name :
+                        ([sourceSets.main.output, aotFiles].collectMany { it.files.toList() }
+                                .find { source.toPath().startsWith(it.toPath()) }
+                                .toPath().relativize(source.toPath()).toString().replace('\\', '/'))
+                expected[path] = digest(source)
+            }
+            def copied = [:]
+            fileTree(tree.destinationDir).visit { entry ->
+                if (!entry.directory) copied[entry.relativePath.pathString] = digest(entry.file)
+            }
+            if (copied != expected) throw new GradleException("Unexpected files in $name")
+            lines.addAll(expected.collect { path, sha -> "$sha  $name/$path" })
+        }
+        layout.buildDirectory.file('inputs.sha256').get().asFile.text = lines.sort().join('\n') + '\n'
+    }
+}
+
+def negative = ['omitCompact', 'omitListener', 'drift', 'stalled']
+tasks.register('negativeControls') { dependsOn negative }
+(['jvm', 'aot'] + negative).each { scenario ->
+    def mode = scenario == 'jvm' ? 'jvm' : 'aot'
+    tasks.register(scenario in negative ? scenario : mode + 'Smoke', JavaExec) {
+        dependsOn classes
+        classpath = sourceSets.main.runtimeClasspath
+        if (mode == 'aot') classpath += aotFiles
+        mainClass = 'probe.Harness'
+        args mode
+        if (scenario in negative) args scenario
+        timeout = Duration.ofMinutes(2)
+    }
+}
+
+tasks.register('nativeSmoke', Exec) {
+    dependsOn 'verifyImage'
+    workingDir layout.buildDirectory
+    // Both the Docker and local Linux paths use the same staged input trees.
+    commandLine 'bash', '../native-smoke.sh', providers.gradleProperty('nativeImage').getOrElse('native-image')
+    timeout = Duration.ofMinutes(40)
+}
