@@ -11,6 +11,7 @@ on:
       - "settings.gradle"
       - "toolkit-*/**"
       - "example-*/**"
+      - "experiments/boot4-aot/**"
 
 permissions:
   contents: read
@@ -47,6 +48,51 @@ jobs:
             build/development-repo
             build/consumer-manifest.json
           if-no-files-found: error
+
+  boot4-aot:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Verify the staged Boot 4 client on JVM and AOT JVM
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+        run: |
+          echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
+          chmod +x ./gradlew
+          ./gradlew -p experiments/boot4-aot -PtoolkitStagingRepo="$PWD/build/development-repo" \
+            --no-daemon tamperControl test jvmSmoke aotSmoke negativeControls verifyImage
+      - name: Compile and run the native client twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd experiments/boot4-aot/build
+          free -h
+          df -h .
+          nproc
+          mkdir -p evidence
+          bash ../native-smoke.sh docker 2>&1 | tee evidence/native.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: boot-4-aot
+          path: |
+            experiments/boot4-aot/build/test-results/test/*.xml
+            experiments/boot4-aot/build/evidence/
+            experiments/boot4-aot/build/aot/resources/META-INF/probe/
+            build/consumer-manifest.json
 
   consumer:
     needs: stage

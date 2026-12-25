@@ -1,0 +1,25 @@
+{
+  "reflection": [
+    { "type": "com.hazelcast.client.impl.ClientDelegatingFuture", "fields": [{ "name": "decodedResponse" }] },
+    { "type": "com.hazelcast.spi.impl.DelegatingCompletableFuture", "fields": [{ "name": "deserializedValue" }] },
+    { "type": "com.hazelcast.internal.util.counters.SwCounter", "fields": [{ "name": "value" }] },
+    { "type": "com.hazelcast.spi.impl.AbstractInvocationFuture", "fields": [{ "name": "state" }] },
+    { "type": "com.hazelcast.client.impl.spi.impl.ClientInvocation", "fields": [{ "name": "sentConnection" }] },
+    {
+      "type": "com.hazelcast.internal.networking.nio.AbstractChannel",
+      "fields": [{ "name": "closed" }, { "name": "localAddress" }, { "name": "remoteAddress" }]
+    },
+    {
+      "type": "com.hazelcast.instance.GeneratedBuildProperties",
+      "fields": [
+        { "name": "VERSION" },
+        { "name": "BUILD" },
+        { "name": "REVISION" },
+        { "name": "COMMIT_ID" },
+        { "name": "LAST_LTS_VERSION" },
+        { "name": "PREVIOUS_MINOR_VERSION" },
+        { "name": "SERIALIZATION_VERSION" }
+      ]
+    }
+  ]
+}

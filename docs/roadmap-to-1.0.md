@@ -23,6 +23,7 @@ to ship one of them without including later work.
 | [0.18.0](plan-0.18.0.md) | Smaller Maven Central uploads with verified contents | 30 versioned files per module, all signatures retained, Boot 2/3/4 consumers pass |
 | [0.19.0](plan-0.19.0.md) | Decide Hazelcast Java runtime compatibility (C1) | One staged build, verified Boot 2/3/4 classpaths and a decision per tested combination |
 | [0.20.0](plan-0.20.0.md) | Evaluate two named clients in one Spring context (C2) | Isolation, outage and ownership evidence plus a go/no-go decision |
+| [0.21.0](plan-0.21.0.md) | Evaluate Spring AOT and a native Boot 4 client (C3) | JVM controls, native CI evidence or a reproducible blocker, and a scoped decision |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -283,6 +284,14 @@ independent clusters with identical object names. The [decision](multi-cluster-d
 is **no-go** for public support: starter selection is ambiguous and a
 shared registry conflates Near Cache metrics. Keep single-instance support.
 
+## 0.21.0 | Spring AOT and a native client
+
+The [C3 experiment](plan-0.21.0.md) verified Compact exchange and a
+remote map event on the JVM, AOT JVM and a Linux native Boot 4 client.
+The [local decision](aot-native-decision.md) is to pursue a separate
+design subject to CI. Keep the existing JVM matrix; the experiment
+does not reopen C2 or establish native support.
+
 ## Compatibility decisions before 1.0
 
 ### C1. Hazelcast 5.5, 5.6 and 5.7
@@ -313,6 +322,9 @@ have a design and regression tests. Do not treat test-only wiring as a
 supported configuration or extend the single-instance compatibility grid.
 
 ### C3. Spring AOT and native images
+
+Start with the [0.21.0 client experiment](plan-0.21.0.md). Decide whether
+to pursue a starter feature separately from the feasibility result.
 
 Inventory runtime scanning, reflective constructors, proxies and resource
 lookups. Prototype build-time Compact and listener registration plus runtime

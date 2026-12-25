@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.21.0 milestone (in development)
+
+Added an isolated [Boot 4 AOT and native client experiment](aot-native-decision.md)
+with staged artifacts, generated Compact and listener indexes, and Linux
+smoke checks. No change to JVM support or published APIs.
+
 ## 0.20.0 milestone (in development)
 
 Added test-only coverage for two named clients in one Boot 3 context.
