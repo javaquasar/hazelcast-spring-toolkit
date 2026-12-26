@@ -165,5 +165,21 @@ ran separately in network-isolated Linux x86-64 containers. Spring native
 compilation took 194 s with reported peak RSS 3.26 GB. Executable SHA-256:
 `1c17124c702ec5165d334a711ef2b05296fbe66a85512e50624ba6ccf17a57eb`.
 Readiness took 811 ms on port 36829 and 1705 ms on port 46289. These
-are observations, not a performance comparison. PR compatibility and
-manual integration CI remain separate gates; no publication is implied.
+are observations, not a performance comparison.
+
+### CI confirmation for 0.22.0
+
+[PR #27](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/27)
+merged as `62e4ddb9616d6b7fc63cf4556ae80350a926d8d3`. All 18 checks
+passed on the first attempt for head `27ad1b47a078c4b4fde524301e4670e4f198cf5d`.
+The [compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51870059003)
+included all nine JVM combinations and [both native launches](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51870059003/job/160365289597).
+Staging, consumers and AOT used the PR head; the baseline job used the PR
+merge ref. The separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51870081248)
+passed at the same head. This was a development merge, not a publication.
+
+Keep C3 experimental. Retain the CI probe and JVM defaults. Reopen public
+integration only for a concrete consumer scenario with an owner for
+version-specific metadata, a supported discovery boundary and tests for
+user overrides. The [next milestone](plan-0.23.0.md) measures the current
+Java API without making the probe a supported product configuration.

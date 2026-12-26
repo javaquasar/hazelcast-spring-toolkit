@@ -230,6 +230,7 @@ apply from: 'gradle/consumer-compatibility.gradle'
 
 // Only final versions have signed Central staging repositories.
 if (developmentSnapshot) {
+    apply from: 'gradle/api-compatibility.gradle'
     return
 }
 

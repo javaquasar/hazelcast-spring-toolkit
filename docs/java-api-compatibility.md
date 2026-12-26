@@ -1,0 +1,123 @@
+# Java API comparison
+
+Use this review alongside the [consumer matrix](compatibility-matrix.md).
+It does not replace tests or claim compatibility for configuration, metrics,
+serialized data, behavior or arbitrary consumer source code.
+
+## Run locally
+
+Use a Java 17 JDK, the Gradle wrapper and Python 3.10+ (standard library).
+Use `-PapiPython=python3` if needed. Run from a clean snapshot checkout:
+
+```sh
+./gradlew apiCompatibilityFixtures
+./gradlew clean stageCompatibility
+./gradlew apiCompatibilityReport -PapiCandidateRepo=build/development-repo
+./gradlew apiCompatibilityReport -PapiCandidateRepo=build/development-repo --offline --rerun-tasks
+```
+
+The report never builds toolkit binaries. Provide the staging directory
+with its sibling `consumer-manifest.json`; do not set `toolkitStagingRepo`,
+which redirects the entire toolkit group. A cold offline cache is not
+sufficient. [CI](../.github/workflows/hazelcast-compatibility.yml) checks
+the digest from the stage job, compares the same inputs twice, verifies
+the normalized findings hash and uploads the output even on report errors.
+
+Inspect `build/reports/api-compatibility/status.json` first. Only a
+successful task with status `complete` is usable. The review files are:
+
+- `summary.md`: per-module counts and changed symbols. Categories overlap:
+  an overload can also be a source risk.
+- `findings.json`: sorted normalized findings and inventory counts without
+  snapshot filenames, absolute paths or run metadata.
+- `report.json`: the findings plus Java and comparator versions, manifest
+  digest, input hashes, sibling modules and external coordinates per side.
+
+Missing, duplicate, malformed or unverifiable inputs are errors. Changes
+themselves do not fail this milestone's report. For each binary, source
+or review risk, record the affected call, evidence, owner and migration
+or follow-up decision. Inspect all additions for overload ambiguity and
+changed target selection, including compatible additions. Recompile a
+minimal caller for credible risks; label anything unverified explicitly.
+No blanket allowlist or automatic acceptance of breaking changes.
+
+## Baseline and maintenance
+
+The [registry](release-registry.md) identifies 0.17.0, main `b219b94`,
+not the historical candidate. The original publication check verified the
+ten POMs and ten binaries against the uploaded bundle. For this comparison
+the same coordinates were fetched directly from
+[Maven Central](https://repo.maven.apache.org/maven2/io/github/javaquasar/)
+and their SHA-256 values compared with the existing Gradle cache before
+recording [the pins](../gradle/api-baseline.json). This second check was
+not a new signature verification. The tool is the Apache-2.0
+[japicmp 0.23.1](https://repo.maven.apache.org/maven2/com/github/siom79/japicmp/japicmp/0.23.1/)
+standalone JAR, hash checked before use, not a toolkit dependency.
+
+Resolve the pins without project substitution, verify both POM coordinates
+and binary hashes, and use each side's POM graph for toolkit siblings.
+The metrics module additionally compiles against runtime. External
+[baseline classpaths](../gradle/api-baseline-classpaths.json) include
+compile-only dependencies. They were captured from the Java 17 compile
+configurations after checking module build files and dependency versions
+against `b219b94` (unchanged for this baseline). Resolve each pinned JAR
+independently, not transitively against the candidate. The new side uses
+its own resolved external compile artifacts. Do not mix Boot generations.
+
+On the next **verified publication**, update the baseline only by review.
+Check the registry and upload evidence, fetch every published main JAR and
+POM directly, recompute SHA-256 and compare with trusted release evidence.
+Generate a fresh external compile inventory from the matching revision
+(not the new development branch), including any compile-only toolkit edges.
+Reconcile additions and removals with the root publication mapping, review
+the pin diff, rerun controls and repeat the report offline. Do not update
+pins just because a snapshot merged or a digest mismatched.
+
+## Interpretation
+
+Java 17 `jdeps --api-only --missing-deps` checks each side independently.
+japicmp compares protected and public declarations, including synthetic
+methods. The normalizer retains generic and annotation changes and flags
+added overloads for review, including inherited methods. A Java helper
+reads ancestor signatures on the candidate classpath without initializing
+the classes. Neither tool proves compatibility for every source call,
+reflection, constants inlined by a compiler, or external implementations.
+The fixture suite runs unchanged consumer bytecode, recompiles the same
+source, and separates a missing method from an ambiguous overload.
+
+## 0.23.0 review
+
+Local candidate `0.23.0-SNAPSHOT` based on `62e4ddb`, compared with 0.17.0.
+The manifest digest for this staged build was
+`5799318664ee29b9493d807f04876bdbb621f3fe951e33b8d3b5fd97cf9326a3`.
+A fresh snapshot build can change that digest.
+
+The initial and repeated offline comparisons produced identical
+`findings.json` (SHA-256
+`c90c8773d04317ab3ae5f17498636d9c8abe954543618f411a65878f53ec5719`).
+The root suite with Docker passed 429 tests without skips. The consumer
+grid passed 138 tests without skips on those staged inputs.
+The isolated Boot 4 run passed ten tests, JVM and AOT JVM exchange and
+four negative controls. These are local results, not native or CI evidence.
+
+| Module suffix | Visible types | Findings | New overloads |
+|---|---:|---:|---:|
+| core | 5 | 0 | 0 |
+| metrics-spring | 3 | 0 | 0 |
+| runtime | 40 | 0 | 0 |
+| scan-api | 1 | 0 | 0 |
+| scan-reflections | 3 | 0 | 0 |
+| spring-boot2 | 10 | 0 | 0 |
+| spring-boot3 | 10 | 0 | 0 |
+| spring-boot4 | 11 | 0 | 0 |
+| spring-common | 10 | 0 | 0 |
+| test | 1 | 0 | 0 |
+
+All ten pairs were compared. No binary or source incompatibilities, added
+overloads or unresolved findings were reported across 94 visible types.
+The scanner interface and starter factory signatures remain unchanged.
+`CompactClassesScanner` and `CompactScanResult` remain deprecated since
+0.9.0, not scheduled for removal. Prefer `ClassScanner` and
+`CompactClientConfigSupport` for new callers. The package-private routing
+and listener helpers are not new public contracts. Keep behavioral checks
+for routing, JCache ownership and [experimental AOT](aot-native-decision.md).
