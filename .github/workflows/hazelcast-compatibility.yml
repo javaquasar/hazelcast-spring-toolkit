@@ -9,6 +9,8 @@ on:
       - "gradle/**"
       - "scripts/api_*.py"
       - "scripts/check_meter_tests.py"
+      - "scripts/check_http_tests.py"
+      - "scripts/test_http_checks.py"
       - "scripts/test_meter_checks.py"
       - "scripts/metadata_*.py"
       - "scripts/test_metadata*.py"
@@ -245,6 +247,23 @@ jobs:
 
       - name: Prepare Gradle wrapper
         run: chmod +x ./gradlew
+
+      - name: Verify passive HTTP contracts on all Boot lines
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/test_http_checks.py
+          ./gradlew clean
+          ./gradlew :toolkit-spring-boot{2,3,4}:httpTest -PhazelcastVersion=5.7.0 --no-build-cache \
+            | tee "$RUNNER_TEMP/http-tests.log"
+          grep ' HTTP runtime: ' "$RUNNER_TEMP/http-tests.log" > "$RUNNER_TEMP/http-contract.txt"
+          python3 -B scripts/check_http_tests.py | tee -a "$RUNNER_TEMP/http-contract.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: passive-http-contract
+          path: ${{ runner.temp }}/http-contract.txt
+          if-no-files-found: error
 
       - name: Run starter compatibility tests
         run: >

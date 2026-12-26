@@ -226,6 +226,7 @@ configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
     }
 }
 
+apply from: 'gradle/http-contract.gradle'
 apply from: 'gradle/consumer-compatibility.gradle'
 
 // Only final versions have signed Central staging repositories.

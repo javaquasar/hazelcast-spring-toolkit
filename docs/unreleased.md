@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.26.0 milestone (in development)
+
+Added [passive Actuator HTTP tests](actuator-operations.md#passive-http-contract-tests)
+on Boot 2, 3 and 4 for the diagnostic summary, health detail visibility,
+readiness and liveness. No application dependencies, endpoint exposure
+or health defaults changed.
+
 ## 0.25.0 milestone (in development)
 
 Added [Micrometer contract checks](micrometer-compatibility.md) for Near

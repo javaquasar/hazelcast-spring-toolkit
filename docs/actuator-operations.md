@@ -92,6 +92,89 @@ read entries, write, evict or invoke the active probe.
   registration IDs owned by the toolkit, not cluster-wide subscriptions
   or message delivery counts.
 
+## Passive HTTP contract tests
+
+The [0.26.0 checks](plan-0.26.0.md) exercise management routes over
+loopback HTTP. They use the probe groups above, Boot's default status
+mapping, no security filter and a healthy process. The toolkit does not
+add itself to readiness automatically.
+
+| Condition | GET /actuator/hazelcastToolkit | GET /actuator/health/readiness | GET /actuator/health/liveness |
+|---|---|---|---|
+| Running with a data member | 200 UP | 200 UP | 200 UP |
+| Only lite members, default policy | 200 UP | 200 UP | 200 UP |
+| Only lite members, strict policy | 200 DOWN | 503 DOWN | 200 UP |
+| Disconnect event or unavailable membership | 200 DOWN | 503 DOWN | 200 UP |
+| Reconnected with a data member | 200 UP | 200 UP | 200 UP |
+
+Use the readiness group, not the summary HTTP code, for traffic routing.
+Before a disconnect event the summary also checks the local client
+socket. A missing socket can suppress stale counts there while health
+still sees the previous membership view.
+
+The aggregate summary omits names. Visible health details can include
+instance and cluster names and, if inspection throws, exception text.
+Keep details restricted. With components visible but details hidden,
+the direct component still returns status. When both are hidden by
+`never` or anonymous `when_authorized`, the tested Boot versions return
+404 for `/actuator/health/hazelcastToolkit` and
+`/actuator/health/readiness/hazelcastToolkit`. This is not an access
+control test for an application's authentication or proxy configuration.
+
+Run from the root with Java 17 (Bash). The HTTP suites need neither
+Docker nor a live cluster. Run before staging, since clean removes the
+local development repository.
+
+```bash
+set -euo pipefail
+python3 -B scripts/test_http_checks.py
+./gradlew clean
+./gradlew :toolkit-spring-boot{2,3,4}:httpTest --no-build-cache
+python3 -B scripts/check_http_tests.py
+```
+
+The tests use a borrowed Hazelcast double, the actual starter adapters,
+servlet server and JSON serializer. JCache provider creation is excluded
+only in these fixtures. Ordinary `test` and the staged consumer grid
+cover different paths. The dedicated suites run under `check` and in
+the 5.7 baseline; see the [workflow](../.github/workflows/hazelcast-compatibility.yml).
+
+### 0.26.0 local review
+
+Base `ba488ad`, Java 17, Hazelcast 5.7.0. All 78 HTTP cases ran without
+skips: 14 summary and 12 health tests on each runtime. The server address
+and ports were overridden in the environment to check that the fixture
+still binds to loopback on a random port.
+
+| Boot and Actuator | Spring MVC | Tomcat | Jackson Databind |
+|---|---|---|---|
+| 2.7.18 | 5.3.31 | 9.0.83 | 2.13.5 |
+| 3.5.7 | 6.2.12 | 10.1.48 | 2.19.2 |
+| 4.0.0 (including spring-boot-health) | 7.0.1 | 11.0.14 | 3.0.2 |
+
+The initial fixture failed during JCache manager creation because a
+test double is not a provider client. After isolating that provider,
+the first 63 cases passed. Review added checks for a nonzero map
+listener, missing providers, duplicate JSON keys, instance ownership
+and a failed membership read. The expanded run passed on all three
+lines. Simulating a failed build after cleanup returned its nonzero
+exit code before the workflow could check the previous report.
+
+The separate module and example run passed 468 tests with Docker, no
+skips, including 87 cases checked by the Micrometer gate. Ten verified
+artifact pairs against 0.17.0 showed no Java API findings and ten
+nonblocking configuration findings. No HTTP helpers or new web/test
+dependencies were found in the staged artifacts. This does not establish
+HTTP equivalence to a published release.
+
+All nine staged consumers passed without skips or retries: 13/21/12
+tests on Boot 2/3/4 respectively for each Hazelcast version (5.7.0,
+5.6.0 with the [existing exclusion](compatibility-matrix.md#hazelcast-version-policy),
+5.5.0). Boot 4 JVM, AOT JVM, negative controls and image input checks
+passed using the same stage. The manifest SHA-256 remained
+`ffe4c288a9bb1a68ec9bc873430f5a8f3d270448e880e604b641c340e0183b71`.
+Linux native execution and PR checks remain CI work.
+
 ## Optional Active Probe
 
 The near-cache actuator probe is useful when operations teams need an active

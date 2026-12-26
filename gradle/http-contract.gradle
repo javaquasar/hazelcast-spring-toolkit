@@ -1,0 +1,43 @@
+// Keep servlet and test dependencies out of the regular starter and consumer classpaths.
+[2, 3, 4].each { line ->
+    project(":toolkit-spring-boot${line}") {
+        def bootVersion = property("springBoot${line}Version")
+        def web = line == 4 ? 'webmvc' : 'web'
+        def http = sourceSets.create('httpTest') {
+            java.srcDir(rootProject.file('gradle/http-contract/java'))
+        }
+        configurations.httpTestImplementation.extendsFrom(configurations.implementation)
+        configurations.httpTestRuntimeOnly.extendsFrom(configurations.runtimeOnly)
+        dependencies {
+            httpTestImplementation sourceSets.main.output
+            httpTestImplementation platform("org.springframework.boot:spring-boot-dependencies:${bootVersion}")
+            httpTestImplementation "org.springframework.boot:spring-boot-starter-${web}"
+            httpTestImplementation 'org.springframework.boot:spring-boot-starter-actuator'
+            httpTestImplementation "com.hazelcast:hazelcast-spring:${hazelcastVersion}"
+            httpTestImplementation 'javax.cache:cache-api:1.1.1'
+            httpTestImplementation 'org.junit.jupiter:junit-jupiter'
+            httpTestImplementation 'org.mockito:mockito-core'
+            httpTestImplementation 'org.json:json:20250517'
+            httpTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        }
+        def contract = tasks.register('httpTest', Test) {
+            group = 'verification'
+            description = 'Checks passive Actuator responses over loopback HTTP.'
+            testClassesDirs = http.output.classesDirs
+            classpath = http.runtimeClasspath
+            systemProperty 'httpTest.bootLine', line
+            doFirst {
+                def runtime = classpath.files*.name.findAll {
+                    it ==~ /(spring-boot(-actuator|-health)?|spring-webmvc|tomcat-embed-core|jackson-databind|hazelcast)-[0-9].*\.jar/
+                }.sort()
+                logger.lifecycle("{} HTTP runtime: {}", path, runtime)
+                if (!runtime.contains("spring-boot-${bootVersion}.jar".toString()) ||
+                        !runtime.contains("hazelcast-${hazelcastVersion}.jar".toString())) {
+                    throw new GradleException("Unexpected HTTP runtime for ${path}")
+                }
+            }
+            shouldRunAfter(tasks.named('test'))
+        }
+        tasks.named('check') { dependsOn(contract) }
+    }
+}

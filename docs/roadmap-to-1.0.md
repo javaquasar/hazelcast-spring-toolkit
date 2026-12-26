@@ -28,6 +28,7 @@ to ship one of them without including later work.
 | [0.23.0](plan-0.23.0.md) | Compare public Java APIs with the published baseline | Ten verified JAR pairs, reproducible binary and source findings, and reviewed exceptions |
 | [0.24.0](plan-0.24.0.md) | Check Spring configuration compatibility | Per-starter metadata comparisons, reviewed defaults and binding tests on Boot 2/3/4 |
 | [0.25.0](plan-0.25.0.md) | Protect Micrometer dashboard queries | Exact Near Cache and Hibernate meter IDs, tags, types, readings and lifecycle tests |
+| [0.26.0](plan-0.26.0.md) | Verify passive Actuator HTTP contracts | Summary schema, health visibility and readiness vs liveness over HTTP on Boot 2/3/4 |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -327,6 +328,15 @@ against isolated registries and real starter contexts. Preserve names,
 tags, types, readings and ownership without adding dimensions or
 changing application defaults. Keep HTTP response contracts and health
 detail visibility for a separate milestone before 1.0.
+
+## 0.26.0 | Passive Actuator HTTP compatibility
+
+After the [Micrometer checks](micrometer-compatibility.md#ci-confirmation-for-0250),
+test the [passive endpoints](plan-0.26.0.md) over real HTTP. Distinguish
+a successful diagnostic read reporting `DOWN` from failed readiness.
+Verify which fields operators can see and that hidden details stay hidden.
+Keep liveness independent of cluster availability in the documented
+probe configuration. Do not change exposure or invoke active diagnostics.
 
 ## Compatibility decisions before 1.0
 
