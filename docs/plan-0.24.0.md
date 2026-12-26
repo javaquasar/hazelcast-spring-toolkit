@@ -1,6 +1,6 @@
 # 0.24.0 plan: Spring configuration compatibility
 
-**Status: implemented locally, pending CI.** Base: main `c38c801` after PR #28.
+**Status: merged in PR #29, CI passed, not released.** Base: main `c38c801` after PR #28.
 See the [operating procedure and reviewed gaps](configuration-compatibility.md).
 This addresses the configuration part of the [1.0 criteria](roadmap-to-1.0.md#100--release-criteria).
 The [Java API comparison](java-api-compatibility.md) cannot detect a lost

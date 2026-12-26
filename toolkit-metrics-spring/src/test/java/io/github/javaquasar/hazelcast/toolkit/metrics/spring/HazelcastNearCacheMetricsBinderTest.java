@@ -1,5 +1,6 @@
 package io.github.javaquasar.hazelcast.toolkit.metrics.spring;
 
+import com.hazelcast.cache.CacheStatistics;
 import com.hazelcast.cache.ICache;
 import com.hazelcast.core.DistributedObject;
 import com.hazelcast.core.DistributedObjectEvent;
@@ -8,36 +9,128 @@ import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
 import com.hazelcast.map.LocalMapStats;
 import com.hazelcast.nearcache.NearCacheStats;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.search.RequiredSearch;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.cache.Cache;
 import javax.cache.CacheManager;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
+import static io.github.javaquasar.hazelcast.toolkit.metrics.test.MeterContract.assertInventory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HazelcastNearCacheMetricsBinderTest {
 
-    private static final String METRIC_NAME = "hazelcast.toolkit.near.cache.enabled";
+    private static final String PREFIX = "hazelcast.toolkit.near.cache.";
+    private static final String METRIC_NAME = PREFIX + "enabled";
     private static final String CACHE_NAME = "test-cache";
+    private static final String MAP_NAME = "test-map";
+    private static final Readings ZERO = new Readings(0, 0, 0, 0, 0, 0, 0);
 
-    @ParameterizedTest
+    private final List<SimpleMeterRegistry> registriesToClose = new ArrayList<>();
+
+    private SimpleMeterRegistry newRegistry() {
+        var registry = new SimpleMeterRegistry();
+        registriesToClose.add(registry);
+        return registry;
+    }
+
+    @AfterEach
+    void closeRegistries() {
+        registriesToClose.forEach(SimpleMeterRegistry::close);
+    }
+
+    @Test
+    void reportsExactInventoryAndLiveReadingsForBothKinds() {
+        var mapInitial = new Readings(11, 13, 17, 19, 23, 29, 3071);
+        var cacheInitial = new Readings(31, 37, 41, 43, 47, 53, 6113);
+        var mapUpdated = new Readings(59, 61, 67, 71, 73, 79, 10391);
+        var cacheUpdated = new Readings(83, 89, 97, 101, 103, 107, 20483);
+        var mapStats = new AtomicReference<>(nearCacheStats(mapInitial));
+        var cacheStats = new AtomicReference<>(nearCacheStats(cacheInitial));
+        var closed = new AtomicBoolean();
+        var unavailable = new AtomicBoolean();
+        var map = distributedMap(MAP_NAME, mapStats::get);
+        var cache = distributedCache(CACHE_NAME, cacheStats::get, () -> {
+            if (unavailable.get()) {
+                throw new IllegalStateException("test cache proxy unavailable");
+            }
+            return closed.get();
+        });
+        var binder = new HazelcastNearCacheMetricsBinder(cacheManager(List::of),
+                hazelcastInstance(new AtomicReference<>(), List.of(map, cache)));
+        var registry = newRegistry();
+        binder.bindTo(registry);
+
+        assertInventory(registry, MAP_NAME, CACHE_NAME, null);
+        assertReadings(registry, MAP_NAME, "imap", 1, mapInitial);
+        assertReadings(registry, CACHE_NAME, "jcache", 1, cacheInitial);
+
+        mapStats.set(nearCacheStats(mapUpdated));
+        cacheStats.set(nearCacheStats(cacheUpdated));
+        assertReadings(registry, MAP_NAME, "imap", 1, mapUpdated);
+        assertReadings(registry, CACHE_NAME, "jcache", 1, cacheUpdated);
+
+        mapStats.set(null);
+        cacheStats.set(null);
+        assertReadings(registry, MAP_NAME, "imap", 0, ZERO);
+        assertReadings(registry, CACHE_NAME, "jcache", 0, ZERO);
+
+        cacheStats.set(nearCacheStats(cacheUpdated));
+        closed.set(true);
+        assertReadings(registry, CACHE_NAME, "jcache", 0, ZERO);
+        closed.set(false);
+        unavailable.set(true);
+        assertReadings(registry, CACHE_NAME, "jcache", 0, ZERO);
+        assertInventory(registry, MAP_NAME, CACHE_NAME, null);
+        unavailable.set(false);
+        assertReadings(registry, CACHE_NAME, "jcache", 1, cacheUpdated);
+        binder.destroy();
+        assertInventory(registry, null, null, null);
+    }
+
+    @Test
+    void swappingHitAndMissReadingsKeepsInventoryButFailsReadingContract() {
+        var expected = new Readings(11, 13, 17, 19, 23, 29, 3071);
+        var swapped = new Readings(expected.misses(), expected.hits(), expected.invalidations(),
+                expected.evictions(), expected.expirations(), expected.entries(), expected.bytes());
+        var map = distributedMap(MAP_NAME, () -> nearCacheStats(swapped));
+        var binder = new HazelcastNearCacheMetricsBinder(cacheManager(List::of),
+                hazelcastInstance(new AtomicReference<>(), List.of(map)));
+        var registry = newRegistry();
+        binder.bindTo(registry);
+
+        assertInventory(registry, MAP_NAME, null, null);
+        var failure = assertThrows(AssertionError.class,
+                () -> assertReadings(registry, MAP_NAME, "imap", 1, expected));
+        assertTrue(failure.getMessage().contains(PREFIX + "hits"), failure::getMessage);
+        binder.destroy();
+    }
+
+    @ParameterizedTest(name = "scrape[{0}/{1}]")
     @CsvSource({"100,1", "100,2", "1000,1", "1000,2"})
     void scrapesWithoutEnumeratingDistributedObjects(int size, int registryCount) {
         List<DistributedObject> maps = IntStream.range(0, size)
@@ -48,7 +141,7 @@ class HazelcastNearCacheMetricsBinderTest {
                     scans.incrementAndGet();
                     return maps;
                 }));
-        var registries = IntStream.range(0, registryCount).mapToObj(i -> new SimpleMeterRegistry()).toList();
+        var registries = IntStream.range(0, registryCount).mapToObj(i -> newRegistry()).toList();
         registries.forEach(binder::bindTo);
         scans.set(0);
         long start = System.nanoTime();
@@ -65,49 +158,66 @@ class HazelcastNearCacheMetricsBinderTest {
         registries.forEach(registry -> assertTrue(registry.getMeters().isEmpty()));
     }
 
-    @Test
-    void lateDestroyRetainsReplacementAndDuplicateCreationKeepsTheSameMeter() {
+    @ParameterizedTest(name = "lateDestroy[{0}]")
+    @ValueSource(strings = {"imap", "jcache"})
+    void lateDestroyRetainsReplacementAndDuplicateCreationKeepsTheSameMeters(String kind) {
         var listener = new AtomicReference<DistributedObjectListener>();
-        var live = new java.util.ArrayList<DistributedObject>();
+        var live = new ArrayList<DistributedObject>();
         var binder = new HazelcastNearCacheMetricsBinder(cacheManager(List::of),
                 hazelcastInstance(listener, live));
-        var registry = new SimpleMeterRegistry();
-        binder.bindTo(registry);
-        var old = distributedMap("orders", 1);
-        var next = distributedMap("orders", 2);
+        var registries = List.of(newRegistry(), newRegistry());
+        registries.forEach(binder::bindTo);
+        var old = distributedTarget(kind, CACHE_NAME, 1);
+        var next = distributedTarget(kind, CACHE_NAME, 2);
         listener.get().distributedObjectCreated(createdEvent(old));
         live.add(next);
         listener.get().distributedObjectCreated(createdEvent(next));
-        var gauge = registry.get(METRIC_NAME).gauge();
+        var registered = registries.stream().map(MeterRegistry::getMeters).toList();
         listener.get().distributedObjectCreated(createdEvent(next));
         listener.get().distributedObjectDestroyed(destroyedEvent(old));
-        assertSame(gauge, registry.get(METRIC_NAME).gauge());
-        assertEquals(2, registry.get("hazelcast.toolkit.near.cache.hits").functionCounter().count());
+        for (int i = 0; i < registries.size(); i++) {
+            var registry = registries.get(i);
+            assertTargetInventory(registry, CACHE_NAME, kind);
+            for (Meter meter : registered.get(i)) {
+                assertSame(meter, registry.find(meter.getId().getName()).tags(meter.getId().getTags()).meter());
+            }
+            assertEquals(2, meter(registry, CACHE_NAME, kind, "hits").functionCounter().count());
+        }
         live.clear();
         listener.get().distributedObjectDestroyed(destroyedEvent(next));
-        assertTrue(registry.getMeters().isEmpty());
+        registries.forEach(registry -> assertInventory(registry, null, null, null));
+        binder.destroy();
     }
 
-    @Test
-    void leavesApplicationMetersAloneEvenWhenRegisteredAfterBinding() {
+    @ParameterizedTest(name = "ownership[{0}/{1}]")
+    @CsvSource({"imap,false", "imap,true", "jcache,false", "jcache,true"})
+    void leavesApplicationMetersAloneOnTargetRemovalAndShutdown(String kind, boolean shutdown) {
         var listener = new AtomicReference<DistributedObjectListener>();
         var binder = new HazelcastNearCacheMetricsBinder(cacheManager(List::of),
                 hazelcastInstance(listener, List.of()));
-        var registry = new SimpleMeterRegistry();
-        binder.bindTo(registry);
-        var map = distributedMap("orders", 1);
-        var external = io.micrometer.core.instrument.Gauge.builder(METRIC_NAME, () -> 9)
-                .tags("cache", "orders", "kind", "imap").register(registry);
-        listener.get().distributedObjectCreated(createdEvent(map));
-        listener.get().distributedObjectDestroyed(destroyedEvent(map));
-        assertSame(external, registry.get(METRIC_NAME).gauge());
-        registry.remove(external);
-        listener.get().distributedObjectCreated(createdEvent(map));
-        registry.remove(registry.get(METRIC_NAME).gauge());
-        var replacement = io.micrometer.core.instrument.Gauge.builder(METRIC_NAME, () -> 3)
-                .tags("cache", "orders", "kind", "imap").register(registry);
+        var first = newRegistry();
+        var second = newRegistry();
+        binder.bindTo(first);
+        binder.bindTo(second);
+        var target = distributedTarget(kind, CACHE_NAME, 1);
+        var external = Gauge.builder(METRIC_NAME, () -> 9)
+                .tags("cache", CACHE_NAME, "kind", kind).register(first);
+        listener.get().distributedObjectCreated(createdEvent(target));
+        assertTargetInventory(first, CACHE_NAME, kind);
+        assertTargetInventory(second, CACHE_NAME, kind);
+        assertSame(external, meter(first, CACHE_NAME, kind, "enabled").gauge());
+        second.remove(meter(second, CACHE_NAME, kind, "enabled").gauge());
+        var replacement = Gauge.builder(METRIC_NAME, () -> 3)
+                .tags("cache", CACHE_NAME, "kind", kind).register(second);
+
+        if (!shutdown) {
+            listener.get().distributedObjectDestroyed(destroyedEvent(target));
+            assertOnlyMeter(first, external);
+            assertOnlyMeter(second, replacement);
+        }
         binder.destroy();
-        assertSame(replacement, registry.get(METRIC_NAME).gauge());
+        assertOnlyMeter(first, external);
+        assertOnlyMeter(second, replacement);
     }
 
     @Test
@@ -115,15 +225,18 @@ class HazelcastNearCacheMetricsBinderTest {
         var listener = new AtomicReference<DistributedObjectListener>();
         var binder = new HazelcastNearCacheMetricsBinder(
                 cacheManager(() -> List.of("app-users", "app-temp", "unrelated")),
-                hazelcastInstance(listener, List.of()), List.of("app-*"), List.of("*temp"));
-        var registry = new SimpleMeterRegistry();
+                hazelcastInstance(listener, List.of(distributedMap("app-temp", 1), distributedMap("other", 1))),
+                List.of("app-*"), List.of("*temp"));
+        var registry = newRegistry();
         binder.bindTo(registry);
+        assertInventory(registry, null, "app-users", null);
         listener.get().distributedObjectCreated(createdEvent(distributedMap("app-orders", 1)));
-        listener.get().distributedObjectCreated(createdEvent(distributedMap("app-temp", 1)));
-        listener.get().distributedObjectCreated(createdEvent(distributedMap("other", 1)));
-        assertEquals(16, registry.getMeters().size());
-        assertNotNull(registry.get(METRIC_NAME).tag("cache", "app-users").gauge());
-        assertNotNull(registry.get(METRIC_NAME).tag("cache", "app-orders").gauge());
+        for (String kind : List.of("imap", "jcache")) {
+            listener.get().distributedObjectCreated(createdEvent(distributedTarget(kind, "app-temp", 1)));
+            listener.get().distributedObjectCreated(createdEvent(distributedTarget(kind, "other", 1)));
+        }
+        assertInventory(registry, "app-orders", "app-users", null);
+        binder.destroy();
     }
 
     @Test
@@ -131,43 +244,63 @@ class HazelcastNearCacheMetricsBinderTest {
         var listener = new AtomicReference<DistributedObjectListener>();
         var binder = new HazelcastNearCacheMetricsBinder(cacheManager(List::of),
                 hazelcastInstance(listener, List.of()));
-        var first = new SimpleMeterRegistry();
-        var second = new SimpleMeterRegistry();
-        binder.bindTo(first);
+        var first = newRegistry();
+        var second = newRegistry();
         binder.bindTo(first);
         binder.bindTo(second);
+        var registries = List.of(first, second);
         for (int i = 0; i < 10; i++) {
             var map = distributedMap(CACHE_NAME, i);
-            var cache = distributedCache(CACHE_NAME);
-            listener.get().distributedObjectCreated(createdEvent(map));
+            var cache = distributedTarget("jcache", CACHE_NAME, 10 - i);
             listener.get().distributedObjectCreated(createdEvent(map));
             listener.get().distributedObjectCreated(createdEvent(cache));
-            for (var registry : List.of(first, second)) {
-                assertEquals(16, registry.getMeters().size());
-                assertEquals(i, registry.get("hazelcast.toolkit.near.cache.hits")
-                        .tag("kind", "imap").functionCounter().count());
+            for (var registry : registries) {
+                var hits = meter(registry, CACHE_NAME, "imap", "hits").functionCounter();
+                var cacheHits = meter(registry, CACHE_NAME, "jcache", "hits").functionCounter();
+                binder.bindTo(registry);
+                assertInventory(registry, CACHE_NAME, CACHE_NAME, null);
+                assertSame(hits, meter(registry, CACHE_NAME, "imap", "hits").functionCounter());
+                assertSame(cacheHits, meter(registry, CACHE_NAME, "jcache", "hits").functionCounter());
+                assertEquals(i, hits.count());
+                assertEquals(10 - i, cacheHits.count());
             }
             listener.get().distributedObjectDestroyed(destroyedEvent(map));
-            assertGaugeRegistered(first);
+            registries.forEach(registry -> assertInventory(registry, null, CACHE_NAME, null));
             listener.get().distributedObjectDestroyed(destroyedEvent(cache));
-            assertTrue(first.getMeters().isEmpty());
-            assertTrue(second.getMeters().isEmpty());
+            registries.forEach(registry -> assertInventory(registry, null, null, null));
         }
+        var callback = listener.get();
+        for (String kind : List.of("imap", "jcache")) {
+            callback.distributedObjectCreated(createdEvent(distributedTarget(kind, CACHE_NAME, 1)));
+        }
+        registries.forEach(registry -> assertInventory(registry, CACHE_NAME, CACHE_NAME, null));
         binder.destroy();
-        listener.get().distributedObjectCreated(createdEvent(distributedMap("late", 0)));
-        assertTrue(first.getMeters().isEmpty());
+        assertNull(listener.get());
+        for (String kind : List.of("imap", "jcache")) {
+            callback.distributedObjectCreated(createdEvent(distributedTarget(kind, "late", 1)));
+        }
+        var lateRegistry = newRegistry();
+        binder.bindTo(lateRegistry);
+        assertNull(listener.get());
+        for (var registry : List.of(first, second, lateRegistry)) {
+            assertInventory(registry, null, null, null);
+        }
     }
 
     private static DistributedObjectEvent destroyedEvent(DistributedObject object) {
+        String wireName = object instanceof ICache<?, ?> cache ? cache.getPrefixedName() : object.getName();
         return new DistributedObjectEvent(DistributedObjectEvent.EventType.DESTROYED,
-                object.getServiceName(), object.getName(), null, UUID.randomUUID());
+                object.getServiceName(), wireName, null, UUID.randomUUID());
     }
 
     private static DistributedObject distributedMap(String name, long hits) {
-        var near = Proxy.newProxyInstance(NearCacheStats.class.getClassLoader(), new Class<?>[]{NearCacheStats.class},
-                (proxy, method, args) -> method.getName().equals("getHits") ? hits : 0L);
+        var near = nearCacheStats(new Readings(hits, 0, 0, 0, 0, 0, 0));
+        return distributedMap(name, () -> near);
+    }
+
+    private static DistributedObject distributedMap(String name, Supplier<NearCacheStats> near) {
         var stats = Proxy.newProxyInstance(LocalMapStats.class.getClassLoader(), new Class<?>[]{LocalMapStats.class},
-                (proxy, method, args) -> method.getName().equals("getNearCacheStats") ? near : null);
+                (proxy, method, args) -> method.getName().equals("getNearCacheStats") ? near.get() : null);
         return (DistributedObject) Proxy.newProxyInstance(IMap.class.getClassLoader(), new Class<?>[]{IMap.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getName" -> name;
@@ -177,27 +310,27 @@ class HazelcastNearCacheMetricsBinderTest {
                 });
     }
 
-    @Test
-    void registersCacheCreatedDuringInitialScan() {
+    @ParameterizedTest(name = "initialScan[{0}]")
+    @ValueSource(strings = {"imap", "jcache"})
+    void registersTargetCreatedDuringInitialScan(String kind) {
         AtomicReference<DistributedObjectListener> listener = new AtomicReference<>();
-        DistributedObject cache = distributedCache(CACHE_NAME);
-        AtomicBoolean eventPublished = new AtomicBoolean();
-        CacheManager cacheManager = cacheManager(() -> {
-            DistributedObjectListener currentListener = listener.get();
-            if (currentListener != null && eventPublished.compareAndSet(false, true)) {
-                currentListener.distributedObjectCreated(createdEvent(cache));
-            }
-            return List.of();
-        });
+        DistributedObject target = distributedTarget(kind, CACHE_NAME, 1);
         HazelcastNearCacheMetricsBinder binder = new HazelcastNearCacheMetricsBinder(
-                cacheManager,
-                hazelcastInstance(listener, List.of())
+                cacheManager(List::of),
+                hazelcastInstance(listener, () -> {
+                    DistributedObjectListener currentListener = listener.get();
+                    assertNotNull(currentListener, "listener must be installed before discovery");
+                    currentListener.distributedObjectCreated(createdEvent(target));
+                    return List.of();
+                })
         );
-        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        SimpleMeterRegistry registry = newRegistry();
 
         binder.bindTo(registry);
 
-        assertGaugeRegistered(registry);
+        assertTargetInventory(registry, CACHE_NAME, kind);
+        assertEquals(1, meter(registry, CACHE_NAME, kind, "hits").functionCounter().count());
+        binder.destroy();
     }
 
     @Test
@@ -207,38 +340,47 @@ class HazelcastNearCacheMetricsBinderTest {
                 cacheManager(() -> List.of(CACHE_NAME)),
                 hazelcastInstance(listener, List.of())
         );
-        SimpleMeterRegistry firstRegistry = new SimpleMeterRegistry();
-        SimpleMeterRegistry secondRegistry = new SimpleMeterRegistry();
+        SimpleMeterRegistry firstRegistry = newRegistry();
+        SimpleMeterRegistry secondRegistry = newRegistry();
 
         binder.bindTo(firstRegistry);
         binder.bindTo(secondRegistry);
 
-        assertGaugeRegistered(firstRegistry);
-        assertGaugeRegistered(secondRegistry);
+        for (var registry : List.of(firstRegistry, secondRegistry)) {
+            assertInventory(registry, null, CACHE_NAME, null);
+            assertReadings(registry, CACHE_NAME, "jcache", 0, ZERO);
+        }
+        binder.destroy();
     }
 
-    @Test
-    void registersRuntimeCacheWithEveryBoundRegistry() {
-        AtomicReference<DistributedObjectListener> listener = new AtomicReference<>();
-        HazelcastNearCacheMetricsBinder binder = new HazelcastNearCacheMetricsBinder(
-                cacheManager(List::of),
-                hazelcastInstance(listener, List.of())
-        );
-        SimpleMeterRegistry firstRegistry = new SimpleMeterRegistry();
-        SimpleMeterRegistry secondRegistry = new SimpleMeterRegistry();
-        binder.bindTo(firstRegistry);
-        binder.bindTo(secondRegistry);
-
-        listener.get().distributedObjectCreated(createdEvent(distributedCache(CACHE_NAME)));
-
-        assertGaugeRegistered(firstRegistry);
-        assertGaugeRegistered(secondRegistry);
+    private static void assertTargetInventory(MeterRegistry registry, String name, String kind) {
+        assertInventory(registry, kind.equals("imap") ? name : null, kind.equals("jcache") ? name : null, null);
     }
 
-    private static void assertGaugeRegistered(MeterRegistry registry) {
-        assertNotNull(registry.find(METRIC_NAME)
-                .tags("cache", CACHE_NAME, "kind", "jcache")
-                .gauge());
+    private static void assertOnlyMeter(MeterRegistry registry, Meter expected) {
+        assertEquals(1, registry.getMeters().size());
+        assertSame(expected, registry.getMeters().get(0));
+    }
+
+    private static void assertReadings(MeterRegistry registry, String name, String kind, int enabled, Readings values) {
+        assertEquals(enabled, meter(registry, name, kind, "enabled").gauge().value(), PREFIX + "enabled");
+        assertEquals(values.entries(), meter(registry, name, kind, "owned.entries").gauge().value(),
+                PREFIX + "owned.entries");
+        assertEquals(values.bytes(), meter(registry, name, kind, "owned.entry.memory.bytes").gauge().value(),
+                PREFIX + "owned.entry.memory.bytes");
+        assertCount(registry, name, kind, "hits", values.hits());
+        assertCount(registry, name, kind, "misses", values.misses());
+        assertCount(registry, name, kind, "invalidations", values.invalidations());
+        assertCount(registry, name, kind, "evictions", values.evictions());
+        assertCount(registry, name, kind, "expirations", values.expirations());
+    }
+
+    private static void assertCount(MeterRegistry registry, String name, String kind, String suffix, long expected) {
+        assertEquals(expected, meter(registry, name, kind, suffix).functionCounter().count(), PREFIX + suffix);
+    }
+
+    private static RequiredSearch meter(MeterRegistry registry, String name, String kind, String suffix) {
+        return registry.get(PREFIX + suffix).tags("cache", name, "kind", kind);
     }
 
     private static DistributedObjectEvent createdEvent(DistributedObject cache) {
@@ -251,18 +393,49 @@ class HazelcastNearCacheMetricsBinderTest {
         );
     }
 
-    @SuppressWarnings("unchecked")
-    private static DistributedObject distributedCache(String cacheName) {
-        return (ICache<Object, Object>) Proxy.newProxyInstance(
+    private static DistributedObject distributedTarget(String kind, String name, long hits) {
+        if (kind.equals("imap")) {
+            return distributedMap(name, hits);
+        }
+        var stats = nearCacheStats(new Readings(hits, 0, 0, 0, 0, 0, 0));
+        return distributedCache(name, () -> stats, () -> false);
+    }
+
+    private static DistributedObject distributedCache(String cacheName, Supplier<NearCacheStats> near,
+                                                      BooleanSupplier closed) {
+        var stats = Proxy.newProxyInstance(CacheStatistics.class.getClassLoader(), new Class<?>[]{CacheStatistics.class},
+                (proxy, method, args) -> method.getName().equals("getNearCacheStatistics") ? near.get() : null);
+        return (DistributedObject) Proxy.newProxyInstance(
                 ICache.class.getClassLoader(),
                 new Class<?>[]{ICache.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getName" -> cacheName;
+                    case "getPrefixedName" -> "wire:" + cacheName;
                     case "getServiceName" -> "hz:impl:cacheService";
+                    case "getLocalCacheStatistics" -> stats;
+                    case "isClosed" -> closed.getAsBoolean();
                     default -> defaultValue(method.getReturnType());
                 }
         );
     }
+
+    private static NearCacheStats nearCacheStats(Readings values) {
+        return (NearCacheStats) Proxy.newProxyInstance(
+                NearCacheStats.class.getClassLoader(), new Class<?>[]{NearCacheStats.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getHits" -> values.hits();
+                    case "getMisses" -> values.misses();
+                    case "getInvalidations" -> values.invalidations();
+                    case "getEvictions" -> values.evictions();
+                    case "getExpirations" -> values.expirations();
+                    case "getOwnedEntryCount" -> values.entries();
+                    case "getOwnedEntryMemoryCost" -> values.bytes();
+                    default -> throw new AssertionError("Unexpected Near Cache statistic: " + method.getName());
+                });
+    }
+
+    private record Readings(long hits, long misses, long invalidations, long evictions, long expirations,
+                            long entries, long bytes) {}
 
     private static HazelcastInstance hazelcastInstance(
             AtomicReference<DistributedObjectListener> listener,
@@ -273,16 +446,24 @@ class HazelcastNearCacheMetricsBinderTest {
     private static HazelcastInstance hazelcastInstance(
             AtomicReference<DistributedObjectListener> listener,
             Supplier<Collection<DistributedObject>> distributedObjects) {
+        UUID listenerId = UUID.randomUUID();
         return (HazelcastInstance) Proxy.newProxyInstance(
                 HazelcastInstance.class.getClassLoader(),
                 new Class<?>[]{HazelcastInstance.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "addDistributedObjectListener" -> {
-                        listener.set((DistributedObjectListener) args[0]);
-                        yield UUID.randomUUID();
+                        assertTrue(listener.compareAndSet(null, (DistributedObjectListener) args[0]),
+                                "listener already installed");
+                        yield listenerId;
                     }
                     case "getDistributedObjects" -> distributedObjects.get();
-                    case "removeDistributedObjectListener" -> true;
+                    case "getMap", "getDistributedObject" ->
+                            throw new AssertionError("metrics must not create distributed objects");
+                    case "removeDistributedObjectListener" -> {
+                        assertEquals(listenerId, args[0]);
+                        assertNotNull(listener.getAndSet(null), "no listener installed");
+                        yield true;
+                    }
                     default -> defaultValue(method.getReturnType());
                 }
         );

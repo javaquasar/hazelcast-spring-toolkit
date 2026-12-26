@@ -122,3 +122,17 @@ retry above (13, 21 and 12 checks per Hazelcast version on Boot 2, 3 and
 4 respectively; 138 total, no skips). The Boot 4 JVM, AOT JVM, negative
 controls and image input checks passed. Native compilation and execution
 on Linux remain CI checks; this is not evidence of a native build.
+
+## CI confirmation for 0.24.0
+
+[PR #29](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/29)
+merged as `f68c0ffa11798c4e86b5f3d934964827f446340c`. All 20 PR checks
+passed on the first attempt for head `a42e07c787e0248ba3534cc756098eff5e0e1203`.
+The [compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51935511681)
+passed both reports, the baseline and all nine consumers, including
+[Boot 4 with Hazelcast 5.6.0](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51935511681/job/160574540058).
+The [native probe](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51935511681/job/160574539868)
+compiled and ran twice. The separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51935536106)
+also passed at the same head. This did not publish a release or change
+the 0.17.0 comparison baseline. See the [Micrometer plan](plan-0.25.0.md)
+for the next compatibility check.

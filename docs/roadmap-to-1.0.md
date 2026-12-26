@@ -27,6 +27,7 @@ to ship one of them without including later work.
 | [0.22.0](plan-0.22.0.md) | Remove the Boot 4 AOT listener replacement (C3 follow-up) | One Spring-owned registrar, indexed delivery and cleanup on a borrowed client, unchanged JVM discovery |
 | [0.23.0](plan-0.23.0.md) | Compare public Java APIs with the published baseline | Ten verified JAR pairs, reproducible binary and source findings, and reviewed exceptions |
 | [0.24.0](plan-0.24.0.md) | Check Spring configuration compatibility | Per-starter metadata comparisons, reviewed defaults and binding tests on Boot 2/3/4 |
+| [0.25.0](plan-0.25.0.md) | Protect Micrometer dashboard queries | Exact Near Cache and Hibernate meter IDs, tags, types, readings and lifecycle tests |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -317,6 +318,15 @@ does not check property names, defaults or precedence. The
 verified JARs and test binding separately on each Boot line. Keep existing
 metadata gaps visible without changing application defaults. Metric
 names, tags and endpoint response schemas remain separate 1.0 work.
+
+## 0.25.0 | Micrometer compatibility
+
+After the [configuration checks](configuration-compatibility.md#ci-confirmation-for-0240),
+verify the [Micrometer contract](micrometer-compatibility.md)
+against isolated registries and real starter contexts. Preserve names,
+tags, types, readings and ownership without adding dimensions or
+changing application defaults. Keep HTTP response contracts and health
+detail visibility for a separate milestone before 1.0.
 
 ## Compatibility decisions before 1.0
 
