@@ -98,3 +98,16 @@ Hibernate 5.6.15.Final, 6.6.33.Final and 7.1.8.Final respectively.
   stage. The manifest SHA-256 stayed
   `09165d1fc8e93f603ce580aa0c7217ef60f0c8257bfb236135cd5df55a554aa1`.
   This is evidence for one local snapshot, not a publication.
+
+## CI confirmation for 0.25.0
+
+[PR #30](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/30)
+merged as `ba488ad3d4e6b396fdd03bb2c58f20edbe0aa2f4`. All 20 PR checks
+passed on the first attempt for head `693c3b0ac8de02d81442b018825be16ce07ed83d`.
+The [compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51975034426)
+passed both reports, all nine consumers and the
+[baseline including the Micrometer XML check](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51975034426/job/160698352405).
+The [native probe](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51975034426/job/160698732054)
+compiled and ran twice. The separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51975055353)
+passed at the same head. No release was published. The
+[HTTP plan](plan-0.26.0.md) covers a separate compatibility surface.

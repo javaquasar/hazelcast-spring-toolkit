@@ -1,6 +1,6 @@
 # 0.25.0 plan: Micrometer compatibility
 
-**Status: implemented locally, pending CI.** Base: main `f68c0ff` after PR #29.
+**Status: merged in PR #30, CI passed, not released.** Base: main `f68c0ff` after PR #29.
 See the [verification procedure and scope](micrometer-compatibility.md).
 This covers metric names and tags in the [1.0 criteria](roadmap-to-1.0.md#100--release-criteria).
 The [Java API](java-api-compatibility.md) and [configuration](configuration-compatibility.md)
