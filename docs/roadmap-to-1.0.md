@@ -24,6 +24,7 @@ to ship one of them without including later work.
 | [0.19.0](plan-0.19.0.md) | Decide Hazelcast Java runtime compatibility (C1) | One staged build, verified Boot 2/3/4 classpaths and a decision per tested combination |
 | [0.20.0](plan-0.20.0.md) | Evaluate two named clients in one Spring context (C2) | Isolation, outage and ownership evidence plus a go/no-go decision |
 | [0.21.0](plan-0.21.0.md) | Evaluate Spring AOT and a native Boot 4 client (C3) | JVM controls, native CI evidence or a reproducible blocker, and a scoped decision |
+| [0.22.0](plan-0.22.0.md) | Remove the Boot 4 AOT listener replacement (C3 follow-up) | One Spring-owned registrar, indexed delivery and cleanup on a borrowed client, unchanged JVM discovery |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -288,9 +289,17 @@ shared registry conflates Near Cache metrics. Keep single-instance support.
 
 The [C3 experiment](plan-0.21.0.md) verified Compact exchange and a
 remote map event on the JVM, AOT JVM and a Linux native Boot 4 client.
-The [local decision](aot-native-decision.md) is to pursue a separate
-design subject to CI. Keep the existing JVM matrix; the experiment
+The [decision and CI evidence](aot-native-decision.md) justify a narrow
+follow-up. Keep the existing JVM matrix; the experiment
 does not reopen C2 or establish native support.
+
+## 0.22.0 | One Spring-owned listener registrar
+
+The [listener lifecycle plan](plan-0.22.0.md) moves indexed candidate
+selection into Boot 4 registrar creation for the opted-in experiment.
+Prove delivery, rollback and teardown without replacing a bean or running
+global discovery. Keep index generation, Compact and native metadata in
+the fixture. A public AOT contract remains a separate decision.
 
 ## Compatibility decisions before 1.0
 
@@ -323,8 +332,9 @@ supported configuration or extend the single-instance compatibility grid.
 
 ### C3. Spring AOT and native images
 
-Start with the [0.21.0 client experiment](plan-0.21.0.md). Decide whether
-to pursue a starter feature separately from the feasibility result.
+The [0.21.0 client experiment](plan-0.21.0.md) passed for one fixture.
+Use [0.22.0](plan-0.22.0.md) to test listener lifecycle integration before
+deciding whether to offer a public starter feature.
 
 Inventory runtime scanning, reflective constructors, proxies and resource
 lookups. Prototype build-time Compact and listener registration plus runtime

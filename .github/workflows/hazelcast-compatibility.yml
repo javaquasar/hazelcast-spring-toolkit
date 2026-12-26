@@ -92,6 +92,8 @@ jobs:
             experiments/boot4-aot/build/test-results/test/*.xml
             experiments/boot4-aot/build/evidence/
             experiments/boot4-aot/build/aot/resources/META-INF/probe/
+            experiments/boot4-aot/build/aot/resources/META-INF/hazelcast-toolkit/
+            experiments/boot4-aot/build/aotWithoutListener/resources/META-INF/hazelcast-toolkit/
             build/consumer-manifest.json
 
   consumer:
