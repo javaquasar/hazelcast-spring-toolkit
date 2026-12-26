@@ -7,7 +7,6 @@ import java.security.MessageDigest
 def baselineFile = file('gradle/api-baseline.json')
 def toolkitGroup = project.group.toString()
 def candidateVersion = project.version.toString()
-def reportDir = layout.buildDirectory.dir('reports/api-compatibility')
 def jdk = project(':toolkit-core').extensions.getByType(JavaToolchainService).launcherFor {
     languageVersion = JavaLanguageVersion.of(17)
 }
@@ -15,7 +14,8 @@ def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).en
 def resolve = { String notation ->
     configurations.detachedConfiguration(dependencies.create(notation)).singleFile
 }
-def compare = { task, boolean fixtures ->
+def compare = { task, boolean fixtures, boolean metadata ->
+    def reportDir = layout.buildDirectory.dir(metadata ? 'reports/configuration-metadata' : 'reports/api-compatibility')
     task.group = 'verification'
     task.doLast {
         def directory = reportDir.get().asFile
@@ -26,14 +26,19 @@ def compare = { task, boolean fixtures ->
             ['report.json', 'summary.md', 'findings.json'].each { new File(directory, it).delete() }
         }
         def baseline = new JsonSlurper().parse(baselineFile)
-        def tool = resolve(baseline.tool.coordinate)
-        if (digest(tool) != baseline.tool.sha256) throw new GradleException('Unexpected japicmp digest')
-        def home = jdk.get().metadata.installationPath.asFile
+        def tool, home
+        if (!metadata) {
+            tool = resolve(baseline.tool.coordinate)
+            if (digest(tool) != baseline.tool.sha256) throw new GradleException('Unexpected japicmp digest')
+            home = jdk.get().metadata.installationPath.asFile
+        }
         def python = providers.gradleProperty('apiPython').getOrElse('python')
         def run = { List args ->
             def result = providers.exec {
-                environment 'JAPICMP_JAR', tool.absolutePath
-                environment 'PATH', new File(home, 'bin').absolutePath + File.pathSeparator + System.getenv('PATH')
+                if (!metadata) {
+                    environment 'JAPICMP_JAR', tool.absolutePath
+                    environment 'PATH', new File(home, 'bin').absolutePath + File.pathSeparator + System.getenv('PATH')
+                }
                 commandLine([python, '-B'] + args)
                 ignoreExitValue = true
             }
@@ -43,6 +48,10 @@ def compare = { task, boolean fixtures ->
         }
         if (fixtures) {
             run(['scripts/api_inputs_test.py'])
+            if (metadata) {
+                run(['-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_metadata*.py'])
+                return
+            }
             run(['scripts/api_findings_test.py'])
             run(['scripts/api_compatibility.py', home, 'fixtures'])
             return
@@ -55,6 +64,10 @@ def compare = { task, boolean fixtures ->
         subprojects.findAll { it.plugins.hasPlugin('maven-publish') }.each { p ->
             def id = p.publishing.publications.mavenJava.artifactId
             if (modules.containsKey(id)) throw new GradleException("Duplicate publication: $id")
+            if (metadata) {
+                modules[id] = [:]
+                return
+            }
             def external = new TreeMap()
             p.configurations.compileClasspath.resolvedConfiguration.resolvedArtifacts.each { artifact ->
                 if (!(artifact.id.componentIdentifier instanceof ProjectComponentIdentifier)) {
@@ -66,15 +79,17 @@ def compare = { task, boolean fixtures ->
             }
             modules[id] = [candidate: external]
         }
-        def lock = new JsonSlurper().parse(file('gradle/api-baseline-classpaths.json'))
+        def lock = metadata ? modules : new JsonSlurper().parse(file('gradle/api-baseline-classpaths.json'))
         if (modules.size() != 10 || modules.keySet() != baseline.artifacts.keySet() || modules.keySet() != lock.keySet()) {
             throw new GradleException('Review API baseline: published module inventory changed')
         }
         def resolved = [:]
         modules.each { id, module ->
-            module.previous = lock[id].collectEntries { gav ->
-                if (!resolved.containsKey(gav)) resolved[gav] = resolve(gav + '@jar').absolutePath
-                [(gav): resolved[gav]]
+            if (!metadata) {
+                module.previous = lock[id].collectEntries { gav ->
+                    if (!resolved.containsKey(gav)) resolved[gav] = resolve(gav + '@jar').absolutePath
+                    [(gav): resolved[gav]]
+                }
             }
             ['jar', 'pom'].each { ext ->
                 def gav = "$toolkitGroup:$id:${baseline.version}@$ext"
@@ -82,10 +97,15 @@ def compare = { task, boolean fixtures ->
             }
         }
         def config = new File(task.temporaryDir, 'inputs.json')
-        config.setText(JsonOutput.toJson([group: toolkitGroup, version: candidateVersion, modules: modules]), 'UTF-8')
-        run(['scripts/api_compatibility.py', home, config, input, directory])
+        def inputs = [group: toolkitGroup, version: candidateVersion, modules: modules,
+                      expectedDigest: providers.gradleProperty('expectedManifestDigest').orNull]
+        config.setText(JsonOutput.toJson(inputs), 'UTF-8')
+        def runner = metadata ? ['scripts/metadata_report.py'] : ['scripts/api_compatibility.py', home]
+        run(runner + [config, input, directory])
     }
 }
 
-tasks.register('apiCompatibilityFixtures') { task -> compare(task, true) }
-tasks.register('apiCompatibilityReport') { task -> compare(task, false) }
+tasks.register('apiCompatibilityFixtures') { task -> compare(task, true, false) }
+tasks.register('apiCompatibilityReport') { task -> compare(task, false, false) }
+tasks.register('metadataFixtures') { task -> compare(task, true, true) }
+tasks.register('metadataReport') { task -> compare(task, false, true) }

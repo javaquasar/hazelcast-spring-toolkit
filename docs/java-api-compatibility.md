@@ -121,3 +121,17 @@ The scanner interface and starter factory signatures remain unchanged.
 `CompactClientConfigSupport` for new callers. The package-private routing
 and listener helpers are not new public contracts. Keep behavioral checks
 for routing, JCache ownership and [experimental AOT](aot-native-decision.md).
+
+### CI confirmation for 0.23.0
+
+[PR #28](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/28)
+merged as `c38c801e2517b609cb11b07c387736017da0c7cf`. All 19 PR checks
+passed on the first attempt for head `7cc5d6bb76c0507643701cd5cbcce6f20c47ffa6`.
+The [compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51876168081)
+included [the API comparison and offline repeat](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51876168081/job/160384955006),
+all nine consumer jobs and [native AOT](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51876168081/job/160384955037).
+Staged jobs used the PR head, while the baseline job used the PR merge ref.
+The [separate all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51876187360)
+passed at the same head. This did not publish a release or change the
+0.17.0 baseline. See the [configuration follow-up](plan-0.24.0.md) for
+contracts a Java signature comparison cannot verify.

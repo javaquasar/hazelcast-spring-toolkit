@@ -8,6 +8,8 @@ on:
       - "build.gradle"
       - "gradle/**"
       - "scripts/api_*.py"
+      - "scripts/metadata_*.py"
+      - "scripts/test_metadata*.py"
       - "scripts/ApiOverloads.java"
       - "gradle.properties"
       - "settings.gradle"
@@ -86,6 +88,44 @@ jobs:
         with:
           name: java-api-compatibility
           path: build/reports/api-compatibility/
+
+  configuration-metadata:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Compare Spring configuration metadata and repeat offline
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+        run: |
+          echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
+          chmod +x ./gradlew
+          ./gradlew metadataFixtures metadataReport "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION"
+          sha256sum build/reports/configuration-metadata/findings.json > build/findings.sha256
+          ./gradlew metadataReport "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" --offline --rerun-tasks
+          sha256sum --check build/findings.sha256
+          echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
+      - name: Summarize findings
+        if: always() && hashFiles('build/reports/configuration-metadata/summary.md') != ''
+        run: cat build/reports/configuration-metadata/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spring-configuration-metadata
+          path: build/reports/configuration-metadata/
 
   boot4-aot:
     needs: stage

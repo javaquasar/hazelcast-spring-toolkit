@@ -1,6 +1,6 @@
 # 0.23.0 plan: compare the public Java API with published binaries
 
-**Status: implemented locally, pending CI.** Base: main `62e4ddb` after PR #27.
+**Status: merged in PR #28, CI passed, not released.** Base: main `62e4ddb` after PR #27.
 See the [comparison and operating procedure](java-api-compatibility.md).
 This milestone addresses the Java comparison part of the
 [1.0 criteria](roadmap-to-1.0.md#100--release-criteria). It does not declare

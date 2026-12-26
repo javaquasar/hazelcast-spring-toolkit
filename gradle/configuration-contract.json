@@ -1,0 +1,69 @@
+{
+  "runtime": {
+    "shared": {
+      "cluster-name": "",
+      "enterprise-license-key": "",
+      "network.seed-members": null,
+      "compact.base-package": "",
+      "compact.base-packages": null,
+      "instance.mode": "CLIENT"
+    },
+    "client": {
+      "client.base-name": "",
+      "client.reconnect-mode": "ON",
+      "client.retry.cluster-connect-timeout-millis": -1,
+      "client.retry.initial-backoff-millis": 1000,
+      "client.retry.max-backoff-millis": 30000,
+      "client.retry.multiplier": 1.05,
+      "client.retry.jitter": 0.0,
+      "near-cache.enabled": false,
+      "near-cache.maps": null
+    },
+    "member": {
+      "member.instance-name": "",
+      "member.cluster-name": "dev",
+      "member.lite-member": false,
+      "member.network.port": 5701,
+      "member.network.port-auto-increment": true,
+      "member.network.public-address": "",
+      "member.network.join.auto-detection-enabled": false,
+      "member.network.join.multicast-enabled": false,
+      "member.network.join.tcp-ip-members": null
+    },
+    "integration": {
+      "metrics.enabled": false,
+      "metrics.near-cache-include": null,
+      "metrics.near-cache-exclude": null,
+      "metrics.diagnostic-endpoint.enabled": false,
+      "health.enabled": false,
+      "health.require-data-member": false,
+      "actuator.toolkit-endpoint.enabled": false,
+      "actuator.near-cache-check.enabled": false,
+      "actuator.near-cache-check.entity-class": null,
+      "actuator.near-cache-check.entity-id": null,
+      "spring-cache.mode": "JCACHE",
+      "hibernate.l2.enabled": false,
+      "hibernate.l2.region-factory": "JCACHE",
+      "hibernate.l2.extended-config": false,
+      "hibernate.l2.use-query-cache": false,
+      "hibernate.l2.use-statistics": false
+    }
+  },
+  "legacyClient": {
+    "cluster-name": "dev",
+    "enterprise-license-key": "",
+    "instance-name": "",
+    "network.cluster-members": [],
+    "network.smart-routing": true
+  },
+  "knownGaps": {
+    "hazelcast-toolkit-spring-boot2": [
+      "cluster-name", "enterprise-license-key", "instance-name",
+      "network.cluster-members", "network.smart-routing"
+    ]
+  },
+  "mapEntryFields": [
+    "time-to-live-seconds", "max-idle-seconds", "invalidate-on-change",
+    "eviction.size", "eviction.policy"
+  ]
+}
