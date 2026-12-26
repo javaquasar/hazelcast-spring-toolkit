@@ -1,0 +1,50 @@
+{
+  "version": "0.17.0",
+  "revision": "b219b94f7eef0e10936c4d662789f221e0342825",
+  "artifacts": {
+    "hazelcast-toolkit-core": {
+      "jar": "9b3ebd474246b79ac2b17d9636459f08cbf016c16fc2a6d1bdff824987da16ba",
+      "pom": "7aaabc9f95c4cf978884b12a9366e5683ae0f1b76fecd35f8e6f4be457282943"
+    },
+    "hazelcast-toolkit-metrics-spring": {
+      "jar": "14e0733aaf003d6b3eec2bb29bbd491dbce4a3d7caf37e632c9460e12e9299d0",
+      "pom": "7833b8074c53ae3e1d122c75995e185cd8c5d7ce6eda6301c55585ccd56f68a2"
+    },
+    "hazelcast-toolkit-runtime": {
+      "jar": "5a820a1b04040ecefdb4cbb66a7e8e43bb97e0d7058f30a457b8643ac541a43d",
+      "pom": "6180d2924949bd58d95f61fe876c0761b465050d9804dde394ef13f1cd4f3720"
+    },
+    "hazelcast-toolkit-scan-api": {
+      "jar": "44825d3af008b6c1cbfbf227c62d37542b1d0b829ad583db9e669bb3242836f6",
+      "pom": "378777700afd1cac5bb41ebf95fd20e2f3422a572f4e9b2d3dd833d93765c306"
+    },
+    "hazelcast-toolkit-scan-reflections": {
+      "jar": "4cae24a2528bb73a4eae571a2b99985308a3b5845e560e37e9b2d8eb69daacef",
+      "pom": "09279f181752b8bdaa223335b463d734e42c6e4fd20c8c8ffb5ed12e6fd530ab"
+    },
+    "hazelcast-toolkit-spring-boot2": {
+      "jar": "7945347d655118ae0ed35893c6b2d6ddfdb7a379e6a0fbbf986990143b78cffe",
+      "pom": "ffcb73ebbb82ef19a3ad08848b6592abb5817074f8f0d95850c94d1003d50467"
+    },
+    "hazelcast-toolkit-spring-boot3": {
+      "jar": "5c5c2afdd4df3e34149f68c9e1b7c1aedad414af81b684d3b6d129edc836272e",
+      "pom": "ef91d6f57d1e2ddfcc937e45727b96b2090ea31a8704303e5b5f6baf2938acf9"
+    },
+    "hazelcast-toolkit-spring-boot4": {
+      "jar": "d84d660541f9544e4c1f43ba01d85ce5aa05829cff74e21fd7eb23f64111df9c",
+      "pom": "50dd257aec75d8b1d4f511ec2a3a5562af74f0d51af9ff7fa452b96c5bf41262"
+    },
+    "hazelcast-toolkit-spring-common": {
+      "jar": "ff97c78767cc5a4f517d40d3c6adaea441876ec8982ab1a71c2375d4c72aef7a",
+      "pom": "135903936876aa9a1523f55db2a094fc415619780fb1571a20adbb5b6aa176d8"
+    },
+    "hazelcast-toolkit-test": {
+      "jar": "1f1a19fb02feb4fd48b06bfac6c4977c256e1c36c9fcb07c7732e2f3bf4fb354",
+      "pom": "e3f4f60b009b1c0e442636e993d9e42bfc6d5290ba533ba54ee7d02eef83af17"
+    }
+  },
+  "tool": {
+    "coordinate": "com.github.siom79.japicmp:japicmp:0.23.1:jar-with-dependencies@jar",
+    "sha256": "f2300a8531b68e25b678247874a1eae13a07d6842a4a1236845481fc90c5c6c7"
+  }
+}

@@ -1,0 +1,91 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.jvm.toolchain.JavaToolchainService
+import java.security.MessageDigest
+
+// Resolve tooling only for the explicit verification tasks. No publication depends on them.
+def baselineFile = file('gradle/api-baseline.json')
+def toolkitGroup = project.group.toString()
+def candidateVersion = project.version.toString()
+def reportDir = layout.buildDirectory.dir('reports/api-compatibility')
+def jdk = project(':toolkit-core').extensions.getByType(JavaToolchainService).launcherFor {
+    languageVersion = JavaLanguageVersion.of(17)
+}
+def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+def resolve = { String notation ->
+    configurations.detachedConfiguration(dependencies.create(notation)).singleFile
+}
+def compare = { task, boolean fixtures ->
+    task.group = 'verification'
+    task.doLast {
+        def directory = reportDir.get().asFile
+        def status = new File(directory, 'status.json')
+        if (!fixtures) {
+            directory.mkdirs()
+            status.text = '{"status":"incomplete"}'
+            ['report.json', 'summary.md', 'findings.json'].each { new File(directory, it).delete() }
+        }
+        def baseline = new JsonSlurper().parse(baselineFile)
+        def tool = resolve(baseline.tool.coordinate)
+        if (digest(tool) != baseline.tool.sha256) throw new GradleException('Unexpected japicmp digest')
+        def home = jdk.get().metadata.installationPath.asFile
+        def python = providers.gradleProperty('apiPython').getOrElse('python')
+        def run = { List args ->
+            def result = providers.exec {
+                environment 'JAPICMP_JAR', tool.absolutePath
+                environment 'PATH', new File(home, 'bin').absolutePath + File.pathSeparator + System.getenv('PATH')
+                commandLine([python, '-B'] + args)
+                ignoreExitValue = true
+            }
+            def exit = result.result.get().exitValue
+            logger.lifecycle(result.standardOutput.asText.get())
+            if (exit) throw new GradleException(result.standardError.asText.get())
+        }
+        if (fixtures) {
+            run(['scripts/api_inputs_test.py'])
+            run(['scripts/api_findings_test.py'])
+            run(['scripts/api_compatibility.py', home, 'fixtures'])
+            return
+        }
+        if (providers.gradleProperty('toolkitStagingRepo').isPresent()) {
+            throw new GradleException('Use apiCandidateRepo instead of toolkitStagingRepo for the API report')
+        }
+        def input = file(providers.gradleProperty('apiCandidateRepo').getOrElse('build/development-repo'))
+        def modules = new TreeMap()
+        subprojects.findAll { it.plugins.hasPlugin('maven-publish') }.each { p ->
+            def id = p.publishing.publications.mavenJava.artifactId
+            if (modules.containsKey(id)) throw new GradleException("Duplicate publication: $id")
+            def external = new TreeMap()
+            p.configurations.compileClasspath.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+                if (!(artifact.id.componentIdentifier instanceof ProjectComponentIdentifier)) {
+                    def gav = artifact.moduleVersion.id
+                    if (gav.group == toolkitGroup || external.put(gav.toString(), artifact.file.absolutePath)) {
+                        throw new GradleException("Invalid dependency: $gav")
+                    }
+                }
+            }
+            modules[id] = [candidate: external]
+        }
+        def lock = new JsonSlurper().parse(file('gradle/api-baseline-classpaths.json'))
+        if (modules.size() != 10 || modules.keySet() != baseline.artifacts.keySet() || modules.keySet() != lock.keySet()) {
+            throw new GradleException('Review API baseline: published module inventory changed')
+        }
+        def resolved = [:]
+        modules.each { id, module ->
+            module.previous = lock[id].collectEntries { gav ->
+                if (!resolved.containsKey(gav)) resolved[gav] = resolve(gav + '@jar').absolutePath
+                [(gav): resolved[gav]]
+            }
+            ['jar', 'pom'].each { ext ->
+                def gav = "$toolkitGroup:$id:${baseline.version}@$ext"
+                module[ext] = resolve(gav).absolutePath
+            }
+        }
+        def config = new File(task.temporaryDir, 'inputs.json')
+        config.setText(JsonOutput.toJson([group: toolkitGroup, version: candidateVersion, modules: modules]), 'UTF-8')
+        run(['scripts/api_compatibility.py', home, config, input, directory])
+    }
+}
+
+tasks.register('apiCompatibilityFixtures') { task -> compare(task, true) }
+tasks.register('apiCompatibilityReport') { task -> compare(task, false) }

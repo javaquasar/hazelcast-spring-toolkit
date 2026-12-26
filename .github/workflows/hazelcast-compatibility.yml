@@ -7,6 +7,8 @@ on:
       - ".github/workflows/hazelcast-compatibility.yml"
       - "build.gradle"
       - "gradle/**"
+      - "scripts/api_*.py"
+      - "scripts/ApiOverloads.java"
       - "gradle.properties"
       - "settings.gradle"
       - "toolkit-*/**"
@@ -48,6 +50,42 @@ jobs:
             build/development-repo
             build/consumer-manifest.json
           if-no-files-found: error
+
+  java-api:
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Compare verified Java APIs and repeat offline
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+        run: |
+          echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
+          chmod +x ./gradlew
+          ./gradlew apiCompatibilityFixtures apiCompatibilityReport "-PreleaseVersion=$VERSION"
+          sha256sum build/reports/api-compatibility/findings.json > build/findings.sha256
+          ./gradlew apiCompatibilityReport "-PreleaseVersion=$VERSION" --offline --rerun-tasks
+          sha256sum --check build/findings.sha256
+          echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
+          cat build/reports/api-compatibility/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: java-api-compatibility
+          path: build/reports/api-compatibility/
 
   boot4-aot:
     needs: stage

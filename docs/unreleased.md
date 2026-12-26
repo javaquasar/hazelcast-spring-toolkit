@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.23.0 milestone (in development)
+
+Added a [Java API comparison](java-api-compatibility.md) against the published
+0.17.0 binaries. This is a review tool, not a change to the published API,
+runtime dependencies or compatibility policy.
+
 ## 0.22.0 milestone (in development)
 
 The [Boot 4 listener experiment](plan-0.22.0.md) uses a generated candidate

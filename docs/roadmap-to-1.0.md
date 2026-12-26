@@ -25,6 +25,7 @@ to ship one of them without including later work.
 | [0.20.0](plan-0.20.0.md) | Evaluate two named clients in one Spring context (C2) | Isolation, outage and ownership evidence plus a go/no-go decision |
 | [0.21.0](plan-0.21.0.md) | Evaluate Spring AOT and a native Boot 4 client (C3) | JVM controls, native CI evidence or a reproducible blocker, and a scoped decision |
 | [0.22.0](plan-0.22.0.md) | Remove the Boot 4 AOT listener replacement (C3 follow-up) | One Spring-owned registrar, indexed delivery and cleanup on a borrowed client, unchanged JVM discovery |
+| [0.23.0](plan-0.23.0.md) | Compare public Java APIs with the published baseline | Ten verified JAR pairs, reproducible binary and source findings, and reviewed exceptions |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -295,11 +296,17 @@ does not reopen C2 or establish native support.
 
 ## 0.22.0 | One Spring-owned listener registrar
 
-The [listener lifecycle plan](plan-0.22.0.md) moves indexed candidate
-selection into Boot 4 registrar creation for the opted-in experiment.
-Prove delivery, rollback and teardown without replacing a bean or running
-global discovery. Keep index generation, Compact and native metadata in
-the fixture. A public AOT contract remains a separate decision.
+The [listener integration](plan-0.22.0.md) verified delivery, rollback and
+teardown with the original registrar. [CI passed](aot-native-decision.md#ci-confirmation-for-0220).
+Keep generation, Compact indexing and native metadata in the fixture.
+
+## 0.23.0 | Java API compatibility report
+
+The [API comparison plan](plan-0.23.0.md) compares each staged library
+with its published 0.17.0 counterpart. Report changes for review and
+reject incomplete comparisons. Do not remove deprecated APIs or impose
+a compatibility freeze in this milestone. See the [reviewed comparison
+and baseline update procedure](java-api-compatibility.md).
 
 ## Compatibility decisions before 1.0
 
@@ -333,8 +340,9 @@ supported configuration or extend the single-instance compatibility grid.
 ### C3. Spring AOT and native images
 
 The [0.21.0 client experiment](plan-0.21.0.md) passed for one fixture.
-Use [0.22.0](plan-0.22.0.md) to test listener lifecycle integration before
-deciding whether to offer a public starter feature.
+[0.22.0](plan-0.22.0.md) verified listener lifecycle integration. Keep
+[C3 experimental](aot-native-decision.md#ci-confirmation-for-0220);
+the following work is conditional on reopening public integration.
 
 Inventory runtime scanning, reflective constructors, proxies and resource
 lookups. Prototype build-time Compact and listener registration plus runtime

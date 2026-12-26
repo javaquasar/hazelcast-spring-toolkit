@@ -1,6 +1,6 @@
 # 0.22.0 plan: one Spring-owned registrar for indexed map listeners
 
-**Status: implemented locally, pending CI.** Base: main `b29ef3c` after PR #26.
+**Status: merged in PR #27, CI passed, not released.** Base: main `b29ef3c` after PR #26.
 See the [implementation evidence](aot-native-decision.md#0220-listener-integration).
 This is a [C3 follow-up](roadmap-to-1.0.md#c3-spring-aot-and-native-images),
 not a decision to support arbitrary AOT applications or native images.
