@@ -20,6 +20,7 @@ on:
       - "toolkit-*/**"
       - "example-*/**"
       - "experiments/boot4-aot/**"
+      - "experiments/upgrade/**"
 
 permissions:
   contents: read
@@ -55,6 +56,47 @@ jobs:
           path: |
             build/development-repo
             build/consumer-manifest.json
+          if-no-files-found: error
+
+  upgrade:
+    name: Upgrade from 0.17.0 / Boot ${{ matrix.boot }}
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        boot: [2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Run one frozen consumer on both toolkit versions
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          BOOT: ${{ matrix.boot }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          chmod +x ./gradlew
+          ./gradlew -p experiments/upgrade checkUpgrade "-Pboot=$BOOT" \
+            "-PtoolkitStagingRepo=$PWD/build/development-repo" \
+            "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: upgrade-boot-${{ matrix.boot }}
+          path: experiments/upgrade/build/boot${{ matrix.boot }}/report.json
           if-no-files-found: error
 
   java-api:

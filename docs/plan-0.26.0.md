@@ -1,6 +1,6 @@
 # 0.26.0 plan: passive Actuator HTTP contracts
 
-**Status: implemented locally, pending CI.** Base: main `ba488ad` after
+**Status: merged in PR #31, CI passed, not released.** Base: main `ba488ad` after
 [PR #30](micrometer-compatibility.md#ci-confirmation-for-0250).
 See the [local review](actuator-operations.md#0260-local-review).
 This covers endpoint fields in the [1.0 criteria](roadmap-to-1.0.md#100--release-criteria).

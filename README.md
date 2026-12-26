@@ -84,6 +84,9 @@ The 0.19.0 development line keeps Hazelcast 5.7.0 as the default. See
 [older runtime configuration](docs/compatibility-matrix.md#selecting-an-older-runtime)
 before pinning 5.5.0 or 5.6.0, especially when using Hazelcast Spring.
 
+For an existing 0.17.0 application, see the [upgrade guide](docs/upgrade-guide.md)
+for a toolkit-only rehearsal and optional Compact scanner migration.
+
 ### Companion Dependencies in Real Consumer Apps
 
 For a standard Spring Boot application, the starter is the main entry point:

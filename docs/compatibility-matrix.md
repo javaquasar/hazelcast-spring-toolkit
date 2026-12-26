@@ -183,6 +183,9 @@ Before merging a development milestone or publishing a release, run:
 
 The [one-build matrix](plan-0.19.0.md#execution-and-release-boundary)
 in `Hazelcast Compatibility` is separate from project dependency tests.
+The [0.17.0 upgrade rehearsal](upgrade-guide.md) is also separate: it runs
+unchanged consumer binaries against the baseline and a staged candidate.
+
 For the 5.7 baseline alone, run:
 
 ```bash

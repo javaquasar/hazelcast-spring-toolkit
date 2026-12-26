@@ -29,6 +29,7 @@ to ship one of them without including later work.
 | [0.24.0](plan-0.24.0.md) | Check Spring configuration compatibility | Per-starter metadata comparisons, reviewed defaults and binding tests on Boot 2/3/4 |
 | [0.25.0](plan-0.25.0.md) | Protect Micrometer dashboard queries | Exact Near Cache and Hibernate meter IDs, tags, types, readings and lifecycle tests |
 | [0.26.0](plan-0.26.0.md) | Verify passive Actuator HTTP contracts | Summary schema, health visibility and readiness vs liveness over HTTP on Boot 2/3/4 |
+| [0.27.0](plan-0.27.0.md) | Rehearse an upgrade from published 0.17.0 | Three unchanged consumer binaries and configurations, paired runtime checks and a tested upgrade guide |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -337,6 +338,15 @@ a successful diagnostic read reporting `DOWN` from failed readiness.
 Verify which fields operators can see and that hidden details stay hidden.
 Keep liveness independent of cluster availability in the documented
 probe configuration. Do not change exposure or invoke active diagnostics.
+
+## 0.27.0 | Consumer upgrade rehearsal
+
+After the [HTTP checks](actuator-operations.md#ci-confirmation-for-0260),
+run [the same compiled applications](plan-0.27.0.md) against the verified
+0.17.0 artifacts and the staged candidate. Hold Java, Boot, Hazelcast
+and application settings constant. Explain which steps existing users
+need, which scanner migrations are optional and what to do if a check
+fails. Keep the nine rebuilt consumers as a separate compatibility test.
 
 ## Compatibility decisions before 1.0
 
