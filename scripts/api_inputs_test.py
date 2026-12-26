@@ -2,8 +2,11 @@
 
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
+from zipfile import ZipFile
 
+from api_compatibility import class_hashes
 from api_inputs import pom_graph, published, sha, staged, write
 
 
@@ -40,6 +43,22 @@ class InventoryTest(unittest.TestCase):
 
     def load(self):
         return staged(self.repo, "0.23.0-SNAPSHOT", self.ids)[0]
+
+    def test_class_inventory_ignores_resources_not_changed_or_duplicate_classes(self):
+        jars = self.jars
+        for index, jar in enumerate(jars):
+            with ZipFile(jar, "w") as archive:
+                archive.writestr("resource", str(index))
+                archive.writestr("Binder.class", b"before")
+        self.assertEqual(class_hashes(jars[0]), class_hashes(jars[1]))
+        with ZipFile(jars[1], "w") as archive:
+            archive.writestr("Binder.class", b"after")
+        self.assertNotEqual(class_hashes(jars[0]), class_hashes(jars[1]))
+        with warnings.catch_warnings(), ZipFile(jars[1], "a") as archive:
+            warnings.simplefilter("ignore", UserWarning)
+            archive.writestr("Binder.class", b"duplicate")
+        with self.assertRaisesRegex(ValueError, "Duplicate class"):
+            class_hashes(jars[1])
 
     def test_missing_jar_even_with_matching_manifest(self):
         self.jars[0].unlink()

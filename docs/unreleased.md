@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.25.0 milestone (in development)
+
+Added [Micrometer contract checks](micrometer-compatibility.md) for Near
+Cache and Hibernate metrics across Boot 2, 3 and 4. Tests cover exact
+meter IDs, live readings and Near Cache ownership. No runtime meters,
+configuration defaults or application dependencies changed.
+
 ## 0.24.0 milestone (in development)
 
 Added [Spring configuration checks](configuration-compatibility.md) for

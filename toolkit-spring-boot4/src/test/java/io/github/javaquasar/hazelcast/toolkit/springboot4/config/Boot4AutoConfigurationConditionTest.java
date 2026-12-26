@@ -134,11 +134,19 @@ class Boot4AutoConfigurationConditionTest {
     void diagnosticControllerIsControlledSeparatelyFromMicrometerMetrics() {
         toolkitContext
                 .withPropertyValues("hazelcast.toolkit.metrics.enabled=true")
-                .run(context -> assertThat(context).doesNotHaveBean(HzToolkitMetricsController.class));
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(HzToolkitMetricsController.class);
+                    assertThat(context).hasSingleBean(HazelcastNearCacheMetricsBinder.class);
+                    assertThat(context).doesNotHaveBean(HibernateL2MetricsBinder.class);
+                });
 
         toolkitContext
                 .withPropertyValues("hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
-                .run(context -> assertThat(context).hasSingleBean(HzToolkitMetricsController.class));
+                .run(context -> {
+                    assertThat(context).hasSingleBean(HzToolkitMetricsController.class);
+                    assertThat(context).doesNotHaveBean(HazelcastNearCacheMetricsBinder.class);
+                    assertThat(context).doesNotHaveBean(HibernateL2MetricsBinder.class);
+                });
     }
 
     @Test
@@ -185,8 +193,10 @@ class Boot4AutoConfigurationConditionTest {
 
         toolkitContext
                 .withPropertyValues("hazelcast.toolkit.hibernate.l2.enabled=true")
-                .run(context -> assertThat(context)
-                        .hasBean("hazelcastHibernateL2PropertiesCustomizer"));
+                .run(context -> {
+                    assertThat(context).hasBean("hazelcastHibernateL2PropertiesCustomizer");
+                    assertThat(context).doesNotHaveBean(HibernateL2MetricsBinder.class);
+                });
     }
 
     @Test

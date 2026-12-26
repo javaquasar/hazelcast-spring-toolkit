@@ -11,6 +11,7 @@ dependencies {
 
     implementation "org.slf4j:slf4j-api:${slf4jVersion}"
 
+    testImplementation testFixtures(project(':toolkit-spring-common'))
     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
     testImplementation 'javax.cache:cache-api:1.1.1'
     testImplementation "com.hazelcast:hazelcast:${hazelcastVersion}"

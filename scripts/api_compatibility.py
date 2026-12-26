@@ -1,14 +1,29 @@
 """Verify the two input graphs before comparing binary JARs. Invoked by Gradle."""
 
+import hashlib
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
-from api_inputs import GROUP, read, sha, verified_inputs, write
+from zipfile import ZipFile
 
 from api_findings import normalize
+from api_inputs import GROUP, read, sha, verified_inputs, write
+
+
+def class_hashes(jar):
+    classes = {}
+    with ZipFile(jar) as archive:
+        for entry in archive.infolist():
+            if not entry.filename.endswith(".class"):
+                continue
+            if entry.filename in classes:
+                raise ValueError(f"Duplicate class in {jar.name}: {entry.filename}")
+            classes[entry.filename] = hashlib.sha256(archive.read(entry)).hexdigest()
+    if not classes:
+        raise ValueError(f"No classes in {jar.name}")
+    return classes
 
 
 def compare(jdk, tool, old, new, old_cp, new_cp):
@@ -69,7 +84,11 @@ def markdown(report):
         for item in items:
             details.append(f"- {name}: {item['severity']} / {item['category']} / {item['status']} "
                            f"`{item['symbol']} {item['descriptor']}`")
-    return "\n".join(rows + [""] + details) + "\n"
+    metrics = report["metricsClasses"]
+    note = ("Identical class entries and hashes; this is not a runtime test."
+            if metrics["previous"] == metrics["candidate"] else
+            "Class differences: verify meter behavior on separate published and candidate classpaths before sign-off.")
+    return "\n".join(rows + [""] + details + ["", "## Metrics module", "", note]) + "\n"
 
 def report(config, repo, output, jdk, tool):
     pins, old, new, digest, before, after = verified_inputs(config, repo)
@@ -80,6 +99,9 @@ def report(config, repo, output, jdk, tool):
     data = {"schema": 1, "group": GROUP, "previous": pins["version"], "revision": pins["revision"],
             "candidate": config["version"], "manifest": digest, "tool": pins["tool"],
             "jdk": java, "inputs": {}, "modules": {}}
+    metrics = "hazelcast-toolkit-metrics-spring"
+    data["metricsClasses"] = {"previous": class_hashes(old[metrics]["jar"]),
+                              "candidate": class_hashes(new[metrics]["jar"])}
     for name in sorted(old):
         module = config["modules"][name]
         previous, left = classpath(name, before, old, module["previous"])

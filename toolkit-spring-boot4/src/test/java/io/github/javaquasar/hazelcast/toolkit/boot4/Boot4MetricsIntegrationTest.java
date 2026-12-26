@@ -3,13 +3,17 @@ package io.github.javaquasar.hazelcast.toolkit.boot4;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.boot4.l2.Boot4L2CacheTestConfiguration;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCustomizer;
+import io.github.javaquasar.hazelcast.toolkit.metrics.test.MeterContract;
+import io.github.javaquasar.hazelcast.toolkit.spring.test.HibernateMetricsTestSupport;
+import io.github.javaquasar.hazelcast.toolkit.spring.test.NearCacheMetricsTestSupport;
 import io.github.javaquasar.hazelcast.toolkit.boot4.app.Boot4TestApplication;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntity;
 import io.github.javaquasar.hazelcast.toolkit.spring.test.l2.SharedTestCachedEntityRepository;
-import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,12 +23,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import jakarta.persistence.EntityManagerFactory;
 import javax.cache.CacheManager;
-import javax.cache.configuration.MutableConfiguration;
+import java.time.Duration;
 import java.util.List;
 
+import static io.github.javaquasar.hazelcast.toolkit.spring.test.NearCacheMetricsTestSupport.RUNTIME_CACHE;
+import static io.github.javaquasar.hazelcast.toolkit.spring.test.NearCacheMetricsTestSupport.RUNTIME_MAP;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(
         classes = Boot4TestApplication.class,
@@ -71,6 +78,9 @@ class Boot4MetricsIntegrationTest {
     @Autowired
     private CacheManager cacheManager;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     @BeforeEach
     void bindMeters() {
         meterBinders.forEach(binder -> binder.bindTo(meterRegistry));
@@ -90,47 +100,39 @@ class Boot4MetricsIntegrationTest {
         assertNotNull(entityId);
 
         transactionTemplate.execute(status -> repository.findById(entityId).orElseThrow());
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        long hitsBeforeRead = statistics.getSecondLevelCacheHitCount();
         transactionTemplate.execute(status -> repository.findById(entityId).orElseThrow());
 
-        assertTrue(!meterRegistry.find("hazelcast.toolkit.hibernate.l2.hit.count").meters().isEmpty());
-        assertTrue(!meterRegistry.find("hazelcast.toolkit.hibernate.l2.miss.count").meters().isEmpty());
+        HibernateMetricsTestSupport.assertLiveReadings(meterRegistry, statistics, hitsBeforeRead);
 
-        Gauge regionGauge = waitForGauge("hazelcast.toolkit.near.cache.enabled", SharedTestCachedEntity.CACHE_REGION, "jcache");
-        assertNotNull(regionGauge);
-        assertTrue(regionGauge.value() >= 0.0d);
+        await("Hibernate region Near Cache meters").atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                MeterContract.assertNearCache(meterRegistry, SharedTestCachedEntity.CACHE_REGION, "jcache"));
 
-        String runtimeMapName = "boot4-runtime-map";
-        hazelcastInstance.getMap(runtimeMapName).put("key", "value");
-        Gauge runtimeMapGauge = waitForGauge("hazelcast.toolkit.near.cache.enabled", runtimeMapName, "imap");
-        assertNotNull(runtimeMapGauge);
-
-        String runtimeCacheName = "boot4-runtime-cache";
-        cacheManager.createCache(runtimeCacheName, new MutableConfiguration<>());
-        Gauge runtimeCacheGauge = waitForGauge("hazelcast.toolkit.near.cache.enabled", runtimeCacheName, "jcache");
-        assertNotNull(runtimeCacheGauge);
-    }
-
-    private Gauge waitForGauge(String metricName, String cacheName, String kind) {
-        long deadline = System.currentTimeMillis() + 5_000L;
-        while (System.currentTimeMillis() < deadline) {
-            Gauge gauge = meterRegistry.find(metricName)
-                    .tags("cache", cacheName, "kind", kind)
-                    .gauge();
-            if (gauge != null) {
-                return gauge;
-            }
+        var runtimeMap = hazelcastInstance.<String, String>getMap(RUNTIME_MAP);
+        try {
+            var runtimeCache = cacheManager.createCache(RUNTIME_CACHE,
+                    NearCacheMetricsTestSupport.runtimeCacheConfiguration());
             try {
-                Thread.sleep(100L);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while waiting for meter registration", ex);
+                runtimeMap.put("key", "value");
+                runtimeCache.put("key", "value");
+                await("runtime Near Cache meters and hits").atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                        NearCacheMetricsTestSupport.assertRuntimeReadings(meterRegistry, runtimeMap, runtimeCache));
+            } finally {
+                cacheManager.destroyCache(RUNTIME_CACHE);
             }
+        } finally {
+            runtimeMap.destroy();
         }
-        return null;
     }
 
     @TestConfiguration
     static class MetricsTestConfiguration {
+        @Bean
+        HazelcastClientConfigCustomizer metricsNearCacheCustomizer() {
+            return NearCacheMetricsTestSupport::configureRuntimeNearCaches;
+        }
+
         @Bean
         SimpleMeterRegistry simpleMeterRegistry() {
             return new SimpleMeterRegistry();
