@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.22.0 milestone (in development)
+
+The [Boot 4 listener experiment](plan-0.22.0.md) uses a generated candidate
+index with the starter's Spring-managed registrar. Ordinary JVM discovery,
+public configuration and supported runtime combinations remain unchanged.
+This does not establish general native image support.
+
 ## 0.21.0 milestone (in development)
 
 Added an isolated [Boot 4 AOT and native client experiment](aot-native-decision.md)

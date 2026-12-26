@@ -189,7 +189,7 @@ public class HazelcastToolkitAutoConfiguration {
     @ConditionalOnBean(HazelcastInstance.class)
     public HzListenersAutoRegistrar hzListenersAutoRegistrar(HazelcastInstance hazelcastInstance,
                                                              ListableBeanFactory beanFactory) {
-        return new HzListenersAutoRegistrar(hazelcastInstance, beanFactory);
+        return new HzListenersAutoRegistrar(hazelcastInstance, IndexedMapListeners.select(beanFactory, hazelcastInstance));
     }
 
     @Configuration(proxyBeanMethods = false)

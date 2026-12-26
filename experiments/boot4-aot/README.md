@@ -1,7 +1,8 @@
 # Boot 4 AOT probe
 
 An isolated consumer of the staged toolkit, not a starter module or a
-supported native configuration. See the [C3 plan](../../docs/plan-0.21.0.md).
+supported native configuration. See the [C3 plan](../../docs/plan-0.21.0.md)
+and [listener integration](../../docs/plan-0.22.0.md).
 Run from the repository root with Java 17 and the root Gradle wrapper.
 Keep a single staged snapshot for the experiment and consumer grid.
 
@@ -33,10 +34,24 @@ Do not place unrelated files in the input trees.
 - `jvmSmoke` uses normal discovery. `processAot` invokes the Boot 4
   processor directly in a separate JVM. Only generation sets
   `probe.indexed=true`; Spring fixes the bean graph at build time.
-  `aotSmoke` requires the indexed scanner and registrar at runtime.
+  `aotSmoke` requires the indexed scanner and **one original starter
+  registrar**. Its generated initializer schedules a definition update
+  before singleton creation. The attribute pins the SHA-256 digest of
+  `META-INF/hazelcast-toolkit/listeners-v1.tsv`. A resource alone does
+  not select this mode. This is a private test protocol, not an SPI.
+- The fixture allows directly annotated singleton map listeners and one
+  client. It rejects ambiguous factories and topics at generation. The
+  starter validates the selected names, interfaces and annotation values
+  as one set before registration. Ordinary discovery and destruction are
+  still owned by the common registrar. The probe checks for global lookups
+  by that registrar, not unrelated discovery by Spring itself.
 - `negativeControls` requires specific failures for changed roots, absent
   Compact registration, missing listener and stalled startup. Expected
   child failures are printed; an unexpected failure fails the Gradle task.
+  `omitListener` uses `processAotWithoutListener` in a separate output
+  directory. The expected bean stays present. A Compact reply and an event
+  on a different map must arrive before missing delivery counts as success.
+  The alternate descriptor is never copied into the native image.
 - `nativeSmoke` first runs a tiny compiler control and then a plain
   Hazelcast client without Spring. The final Spring executable must work
   twice without rebuilding. Look for two distinct `MEMBER_OK native`

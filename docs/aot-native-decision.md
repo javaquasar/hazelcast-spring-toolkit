@@ -1,6 +1,6 @@
 # C3 decision: Boot 4 AOT and a native Hazelcast client
 
-**Local result: go to design for the tested client only, subject to CI.**
+**Decision after CI: proceed to design for the tested client only.**
 An experimental Boot 4 client exchanged explicitly serialized Compact
 data with two fresh JVM members and received their map events. Both runs
 used the same Linux executable. This does **not** make the stock starter
@@ -102,6 +102,68 @@ maintenance by Hazelcast version and verify user overrides and migration.
 Remove the isolated build and its CI job together if the approach is
 abandoned; no production rollback is required.
 
-The [compatibility workflow](../.github/workflows/hazelcast-compatibility.yml)
-and manual integration `all-tests` on the future PR head are still required.
-Local results are not GitHub or publication evidence.
+## CI confirmation for 0.21.0
+
+For [PR #26](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/26)
+(head `c5d0e518913dc7623767fe8a41d1991232c118da`), the
+[compatibility workflow](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51793564700)
+passed, including [boot4-aot](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51793564700/job/160121263011)
+with two native launches. Staging, consumers and AOT checked out the PR
+head; the baseline job used the default PR merge ref.
+The separate [integration all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51793577106)
+also passed. The PR merged as `b29ef3c65e5046439a9057b8b713bda6bb4ca678`.
+This confirms the experiment, not publication or stock starter support.
+The [0.22.0 plan](plan-0.22.0.md) addresses only the listener lifecycle.
+
+## 0.22.0 listener integration
+
+The [isolated consumer](../experiments/boot4-aot/README.md) still owns
+generation and native hints. Its Spring 7.0.1 initializer runs **before**
+the generated definitions are installed. It therefore schedules a factory
+post-processor to check the registrar's owner and type and pin the digest
+on its definition after registration but before singleton creation.
+The [Boot 4 reader](../toolkit-spring-boot4/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot4/config/IndexedMapListeners.java)
+uses that context's class loader. A stray file does not activate the path;
+an invalid selected index never triggers ordinary discovery. No application
+property, global registry or Spring 7 dependency in common is needed.
+
+The original Spring bean now owns registration and destruction. The probe
+no longer replaces it, forwards destruction or generates a bean-factory
+proxy hint. The first regression on the previous starter failed with
+`Global annotation discovery`. The indexed test now forbids both global
+discovery paths. The ordinary JVM control still exercises both. A separate
+member confirmed delivery before context close and continued delivery to
+an independent listener on the borrowed client after close. Fault injection
+verified rollback after one registration and retry of a failed removal.
+
+This is deliberately limited to the closed probe. The generated index
+describes the definitions at generation time, not arbitrary future runtime
+registrations. The processor's exemptions for known Boot infrastructure
+and its exact Hazelcast reachability hints must be reviewed on upgrades.
+General native support, native topics and multi-client configurations
+remain out of scope.
+
+### Local evidence for 0.22.0-SNAPSHOT
+
+On the working tree based on `b29ef3c`, Java 17 and Gradle 8.14 staged ten
+unsigned toolkit JARs. Manifest SHA-256 before and after the consumer grid:
+`c6d75912b6c62f7e378980685dfe43608aa1b0e3085d98379468447d88d2b684`.
+
+| Check | Result |
+|---|---|
+| Root tests with Docker, Hazelcast 5.7.0 | 429 passed, no skips |
+| Boot 2 / 3 / 4 staged consumers on each of 5.7.0, 5.6.0 and 5.5.0 | 13 / 21 / 12 per runtime, 138 passed, no skips |
+| Isolated generated-context and Compact tests | 10 passed, no skips |
+| JVM and AOT JVM exchange | Both passed; original registrar, one callback |
+| Negative controls | Root drift, missing codec, missing event and stalled child rejected as expected |
+| Integrity and cleanup | Staged JAR tampering, altered inputs and symlink rejected; cancellation passed |
+| Linux native controls | Compiler smoke and plain Hazelcast exchange passed |
+| Linux native Spring client | Two successful exchanges with fresh members and distinct nonces and client UUIDs |
+
+On Windows the pinned GraalVM CE 25.0.2 compiler and Temurin 17 member
+ran separately in network-isolated Linux x86-64 containers. Spring native
+compilation took 194 s with reported peak RSS 3.26 GB. Executable SHA-256:
+`1c17124c702ec5165d334a711ef2b05296fbe66a85512e50624ba6ccf17a57eb`.
+Readiness took 811 ms on port 36829 and 1705 ms on port 46289. These
+are observations, not a performance comparison. PR compatibility and
+manual integration CI remain separate gates; no publication is implied.

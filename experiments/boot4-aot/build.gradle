@@ -131,24 +131,30 @@ processResources {
     from layout.buildDirectory.dir('spi')
 }
 
-def generated = layout.buildDirectory.dir('aot').get().asFile
-def process = tasks.register('processAot', JavaExec) {
-    dependsOn classes
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'org.springframework.boot.SpringApplicationAotProcessor'
-    systemProperty 'probe.processing', 'true'
-    systemProperty 'probe.indexed', 'true'
-    args 'probe.ClientApp', "$generated/java", "$generated/resources", "$generated/classes", 'probe', 'boot4'
-    outputs.dir generated
-    inputs.files sourceSets.main.runtimeClasspath
+// Generate the omission control independently: the initializer binds the exact descriptor bytes.
+def generateAot = { String suffix ->
+    def generated = layout.buildDirectory.dir("aot$suffix").get().asFile
+    def process = tasks.register("processAot$suffix", JavaExec) {
+        dependsOn classes
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'org.springframework.boot.SpringApplicationAotProcessor'
+        systemProperty 'probe.processing', 'true'
+        systemProperty 'probe.indexed', 'true'
+        if (suffix) systemProperty 'probe.omitListener', 'true'
+        args 'probe.ClientApp', "$generated/java", "$generated/resources", "$generated/classes", 'probe', 'boot4'
+        outputs.dir generated
+        inputs.files sourceSets.main.runtimeClasspath
+    }
+    def compile = tasks.register("compileAot$suffix", JavaCompile) {
+        dependsOn process
+        source fileTree("$generated/java")
+        classpath = sourceSets.main.runtimeClasspath + files("$generated/classes")
+        destinationDirectory = layout.buildDirectory.dir("generated-classes$suffix")
+    }
+    files(compile.flatMap { it.destinationDirectory }, "$generated/classes", "$generated/resources")
 }
-def compileGenerated = tasks.register('compileAot', JavaCompile) {
-    dependsOn process
-    source fileTree("$generated/java")
-    classpath = sourceSets.main.runtimeClasspath + files("$generated/classes")
-    destinationDirectory = layout.buildDirectory.dir('generated-classes')
-}
-def aotFiles = files(compileGenerated.flatMap { it.destinationDirectory }, "$generated/classes", "$generated/resources")
+def aotFiles = generateAot('')
+def omittedFiles = generateAot('WithoutListener')
 tasks.register('controlInputs', Sync) {
     dependsOn classes
     into layout.buildDirectory.dir('control')
@@ -163,7 +169,7 @@ tasks.register('controlInputs', Sync) {
 }
 
 tasks.register('imageInputs', Sync) {
-    dependsOn classes, compileGenerated
+    dependsOn classes, 'compileAot'
     into layout.buildDirectory.dir('image')
     from sourceSets.main.output, aotFiles
     from(configurations.runtimeClasspath) { into 'lib' }
@@ -202,7 +208,7 @@ tasks.register('negativeControls') { dependsOn negative }
     tasks.register(scenario in negative ? scenario : mode + 'Smoke', JavaExec) {
         dependsOn classes
         classpath = sourceSets.main.runtimeClasspath
-        if (mode == 'aot') classpath += aotFiles
+        if (mode == 'aot') classpath += (scenario == 'omitListener' ? omittedFiles : aotFiles)
         mainClass = 'probe.Harness'
         args mode
         if (scenario in negative) args scenario

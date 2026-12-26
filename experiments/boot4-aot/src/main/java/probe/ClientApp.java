@@ -3,21 +3,31 @@ package probe;
 import com.hazelcast.config.ClassFilter;
 import com.hazelcast.config.JavaSerializationFilterConfig;
 import com.hazelcast.config.SerializationConfig;
+import com.hazelcast.core.EntryEvent;
 import com.hazelcast.core.HazelcastInstance;
+import com.hazelcast.map.listener.EntryAddedListener;
+import io.github.javaquasar.hazelcast.toolkit.annotation.HzIMapListener;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCustomizer;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.spring.listener.HzListenersAutoRegistrar;
-import org.springframework.beans.factory.ListableBeanFactory;
-import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.aot.AotDetector;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.boot.ApplicationContextFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.Environment;
 import probe.model.Letter;
 import probe.model.LetterCodec;
+
+import java.lang.annotation.Annotation;
+import java.util.Map;
+import java.util.concurrent.LinkedBlockingQueue;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 
@@ -28,12 +38,6 @@ public class ClientApp {
     @ConditionalOnProperty(name = "probe.indexed", havingValue = "true")
     ClassScanner indexedScanner(Environment environment) {
         return CompactIndex.scanner(environment);
-    }
-
-    @Bean
-    @ConditionalOnProperty(name = "probe.indexed", havingValue = "true")
-    static BeanPostProcessor indexedListeners(ListableBeanFactory beans) {
-        return ListenerIndex.adapter(beans);
     }
 
     @Bean
@@ -55,6 +59,20 @@ public class ClientApp {
 
     @Bean
     Events events() { return new Events(); }
+
+    @Bean
+    @ConditionalOnProperty(name = {"probe.processing", "probe.omitListener"}, havingValue = "true")
+    OtherEvents otherEvents() { return new OtherEvents(); }
+
+    @HzIMapListener(map = "other-events", includeValue = true)
+    public static final class OtherEvents implements EntryAddedListener<String, String> {
+        final LinkedBlockingQueue<String> seen = new LinkedBlockingQueue<>();
+
+        @Override
+        public void entryAdded(EntryEvent<String, String> event) {
+            seen.add(event.getKey() + ":" + event.getValue());
+        }
+    }
 
     static void denyFallback(SerializationConfig config) {
         config.getCompactSerializationConfig().setZeroConfigFilter(new JavaSerializationFilterConfig()
@@ -86,20 +104,29 @@ public class ClientApp {
         if (args.length > 3 && args[3].equals("native")) {
             check(nativeProcess, "Expected native executable");
         }
-        try (var app = SpringApplication.run(ClientApp.class,
+        var beans = new DiscoveryGuard();
+        var application = new SpringApplication(ClientApp.class);
+        application.setApplicationContextFactory(ApplicationContextFactory.of(() -> AotDetector.useGeneratedArtifacts()
+                ? new GenericApplicationContext(beans) : new AnnotationConfigApplicationContext(beans)));
+        try (var app = application.run(
                 "--hazelcast.toolkit.cluster-name=" + args[0],
                 "--hazelcast.toolkit.network.seed-members[0]=" + args[1])) {
             var client = app.getBean(HazelcastInstance.class);
+            var registrar = app.getBean(ListenerIndex.REGISTRAR, HzListenersAutoRegistrar.class);
+            var selection = beans.getBeanDefinition(ListenerIndex.REGISTRAR).getAttribute(ListenerIndex.ATTRIBUTE);
             if (nativeProcess || Boolean.getBoolean("spring.aot.enabled")) {
                 check(AotDetector.useGeneratedArtifacts(), "AOT disabled");
-                check(app.getBean(HzListenersAutoRegistrar.class) instanceof ListenerIndex.IndexedRegistrar,
-                        "GLOBAL_LISTENER_DISCOVERY");
-                check(app.containsBean("indexedScanner") && app.containsBean("indexedListeners"),
-                        "Generated initialization required");
+                check(selection instanceof String digest && digest.matches("[0-9a-f]{64}")
+                        && app.containsBean("indexedScanner"), "Generated initialization required");
+            } else {
+                check(selection == null && beans.annotationDiscovery && beans.singletonDiscovery,
+                        "Ordinary listener discovery required");
             }
             var events = app.getBean(Events.class);
             var codec = app.getBean(LetterCodec.class);
-            check(app.getBeansOfType(HzListenersAutoRegistrar.class).size() == 1, "Expected one registrar");
+            check(registrar.getClass() == HzListenersAutoRegistrar.class
+                    && app.getBeansOfType(HzListenersAutoRegistrar.class).size() == 1, "Expected one original registrar");
+            check(registrar.registrationCounts().get("map") == 1, "Expected one map registration");
             var letters = client.<String, Letter>getMap("letters");
             try {
                 letters.setAsync("request", new Letter(token)).toCompletableFuture().get(10, SECONDS);
@@ -120,9 +147,45 @@ public class ClientApp {
             check(new Letter("answer:" + token).equals(letters.getAsync("reply").toCompletableFuture()
                     .get(10, SECONDS)), "Wrong reply");
             check(codec.reads.get() > 0 && codec.writes.get() > 0, "Managed codec bypassed");
-            check((token + ":event").equals(events.seen.poll(10, SECONDS)), "Missing listener event");
+            if (app.containsBean("otherEvents")) {
+                var other = app.getBean(OtherEvents.class);
+                check((token + ":control").equals(other.seen.poll(5, SECONDS)), "Missing other-map control event");
+            }
+            checkEvent(token, events.seen.poll(10, SECONDS));
             check(events.seen.poll(1, SECONDS) == null, "Duplicate event");
             System.out.println("CLIENT_OK " + token + " " + client.getLocalEndpoint().getUuid());
+        }
+    }
+
+    static void checkEvent(String token, String event) {
+        check(event != null, "Missing listener event");
+        check((token + ":event").equals(event), "Wrong listener event");
+    }
+
+    private static final class DiscoveryGuard extends DefaultListableBeanFactory {
+        private boolean annotationDiscovery;
+        private boolean singletonDiscovery;
+
+        @Override
+        public Map<String, Object> getBeansWithAnnotation(Class<? extends Annotation> annotation) {
+            if (fromRegistrar()) annotationDiscovery = true;
+            return super.getBeansWithAnnotation(annotation);
+        }
+
+        @Override
+        public String[] getSingletonNames() {
+            if (fromRegistrar()) singletonDiscovery = true;
+            return super.getSingletonNames();
+        }
+
+        private static boolean fromRegistrar() {
+            for (var frame : Thread.currentThread().getStackTrace()) {
+                if (frame.getClassName().equals(HzListenersAutoRegistrar.class.getName())) {
+                    check(!AotDetector.useGeneratedArtifacts(), "GLOBAL_LISTENER_DISCOVERY");
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

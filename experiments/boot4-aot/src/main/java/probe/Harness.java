@@ -56,7 +56,7 @@ public final class Harness {
             } else {
                 commands.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
                 commands.add("-Dspring.aot.enabled=" + mode.equals("aot"));
-                if (args.length > 1) {
+                if (args.length > 1 && !args[1].equals("omitListener")) {
                     commands.add(args[1].equals("drift") ? "-Dhazelcast.toolkit.compact.base-package=other"
                             : "-Dprobe." + args[1] + "=true");
                 }
@@ -105,12 +105,15 @@ public final class Harness {
                     letters.set("reply", new Letter("answer:" + token));
                     check(codec.reads.get() > 0 && codec.writes.get() > 0, "Member codec bypassed");
                     member.getMap("events").put(token, "event");
+                    if (args.length > 1 && args[1].equals("omitListener")) {
+                        member.getMap("other-events").put(token, "control");
+                    }
                 }
                 var writer = child.outputWriter();
                 writer.write("reply:" + token + "\n");
                 writer.flush();
                 if (expected != null) {
-                    check("REJECTED".equals(signals.poll(20, SECONDS)), "Missing expected failure: " + expected);
+                    check("REJECTED".equals(signals.poll(25, SECONDS)), "Missing expected failure: " + expected);
                     check(child.waitFor(10, SECONDS) && child.exitValue() != 0, "Unexpected child success");
                     System.out.println("EXPECTED_FAILURE " + expected);
                     return;
