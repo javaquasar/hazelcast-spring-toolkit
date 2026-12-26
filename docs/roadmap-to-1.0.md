@@ -26,6 +26,7 @@ to ship one of them without including later work.
 | [0.21.0](plan-0.21.0.md) | Evaluate Spring AOT and a native Boot 4 client (C3) | JVM controls, native CI evidence or a reproducible blocker, and a scoped decision |
 | [0.22.0](plan-0.22.0.md) | Remove the Boot 4 AOT listener replacement (C3 follow-up) | One Spring-owned registrar, indexed delivery and cleanup on a borrowed client, unchanged JVM discovery |
 | [0.23.0](plan-0.23.0.md) | Compare public Java APIs with the published baseline | Ten verified JAR pairs, reproducible binary and source findings, and reviewed exceptions |
+| [0.24.0](plan-0.24.0.md) | Check Spring configuration compatibility | Per-starter metadata comparisons, reviewed defaults and binding tests on Boot 2/3/4 |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -307,6 +308,15 @@ with its published 0.17.0 counterpart. Report changes for review and
 reject incomplete comparisons. Do not remove deprecated APIs or impose
 a compatibility freeze in this milestone. See the [reviewed comparison
 and baseline update procedure](java-api-compatibility.md).
+
+## 0.24.0 | Spring configuration compatibility
+
+The [Java comparison](java-api-compatibility.md#ci-confirmation-for-0230)
+does not check property names, defaults or precedence. The
+[configuration checks](configuration-compatibility.md) compare metadata in
+verified JARs and test binding separately on each Boot line. Keep existing
+metadata gaps visible without changing application defaults. Metric
+names, tags and endpoint response schemas remain separate 1.0 work.
 
 ## Compatibility decisions before 1.0
 

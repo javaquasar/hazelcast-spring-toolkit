@@ -1,39 +1,92 @@
 package io.github.javaquasar.hazelcast.toolkit.hazelcast.config;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.hazelcast.client.config.ClientConnectionStrategyConfig.ReconnectMode;
 import org.junit.jupiter.api.Test;
 
+import java.beans.Introspector;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SpringConfigurationMetadataTest {
 
     @Test
-    void metadataContainsAllPublicToolkitProperties() throws IOException {
-        String metadata = readMetadata();
+    void inventoryMatchesLegacyDefaultsAndDynamicMapFields() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        try (InputStream stream = getClass().getResourceAsStream("/configuration-contract.json")) {
+            assertNotNull(stream);
+            JsonNode contract = mapper.readTree(stream);
+            var client = new HazelcastClientProperties();
+            var defaults = Map.of("cluster-name", client.getClusterName(),
+                    "enterprise-license-key", client.getEnterpriseLicenseKey(),
+                    "instance-name", client.getInstanceName(),
+                    "network.cluster-members", client.getNetwork().getClusterMembers(),
+                    "network.smart-routing", client.getNetwork().isSmartRouting());
+            assertTrue(contract.required("legacyClient").equals(mapper.valueToTree(defaults)),
+                    "Review legacy client defaults");
 
-        for (String property : expectedProperties()) {
-            assertTrue(
-                    metadata.contains("\"name\": \"" + property + "\""),
-                    () -> "Missing Spring configuration metadata for property: " + property
-            );
+            var fields = new HashSet<String>();
+            for (var type : List.of(NearCacheProperties.MapSettings.class, NearCacheProperties.Eviction.class)) {
+                String prefix = type == NearCacheProperties.Eviction.class ? "eviction." : "";
+                for (var property : Introspector.getBeanInfo(type, Object.class).getPropertyDescriptors()) {
+                    if (property.getWriteMethod() != null) {
+                        fields.add(prefix + property.getName().replaceAll("([A-Z])", "-$1")
+                                .toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+            }
+            var expected = mapper.treeToValue(contract.required("mapEntryFields"), String[].class);
+            assertEquals(Set.of(expected), fields);
         }
     }
 
     @Test
-    void metadataContainsEnumHintsForModeProperties() throws IOException {
-        String metadata = readMetadata();
+    void laterHintCannotSupplyMissingInstanceMode() throws IOException {
+        var hints = entries("hints");
+        String property = "hazelcast.toolkit.instance.mode";
+        var values = (ArrayNode) hints.get(property).required("values");
+        for (int i = 0; i < values.size(); i++) {
+            if ("NONE".equals(values.get(i).required("value").textValue())) {
+                values.remove(i);
+                break;
+            }
+        }
+        assertHintValues(hints, "hazelcast.toolkit.spring-cache.mode", HzToolkitProperties.SpringCache.Mode.values());
+        var failure = assertThrows(AssertionError.class, () ->
+                assertHintValues(hints, property, HzToolkitProperties.Instance.Mode.values()));
+        assertTrue(failure.getMessage().contains(property));
+        assertTrue(failure.getMessage().contains("NONE"));
+    }
 
-        assertHintValues(metadata, "hazelcast.toolkit.instance.mode", "CLIENT", "MEMBER", "NONE");
-        assertHintValues(metadata, "hazelcast.toolkit.client.reconnect-mode", "ON", "OFF", "ASYNC");
-        assertHintValues(metadata, "hazelcast.toolkit.spring-cache.mode", "JCACHE", "NATIVE", "NONE");
-        assertHintValues(metadata, "hazelcast.toolkit.hibernate.l2.region-factory",
-                "JCACHE", "HAZELCAST_LOCAL", "HAZELCAST");
+    @Test
+    void metadataContainsAllPublicToolkitProperties() throws IOException {
+        assertEquals(Set.copyOf(expectedProperties()), entries("properties").keySet());
+    }
+
+    @Test
+    void metadataContainsEnumHintsForModeProperties() throws IOException {
+        var hints = entries("hints");
+        assertHintValues(hints, "hazelcast.toolkit.instance.mode", HzToolkitProperties.Instance.Mode.values());
+        assertHintValues(hints, "hazelcast.toolkit.client.reconnect-mode", ReconnectMode.values());
+        assertHintValues(hints, "hazelcast.toolkit.spring-cache.mode", HzToolkitProperties.SpringCache.Mode.values());
+        assertHintValues(hints, "hazelcast.toolkit.hibernate.l2.region-factory",
+                HzToolkitProperties.Hibernate.L2.RegionFactoryType.values());
     }
 
     private static List<String> expectedProperties() {
@@ -67,6 +120,7 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.metrics.near-cache-exclude",
                 "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled",
                 "hazelcast.toolkit.health.enabled",
+                "hazelcast.toolkit.health.require-data-member",
                 "hazelcast.toolkit.actuator.near-cache-check.enabled",
                 "hazelcast.toolkit.actuator.toolkit-endpoint.enabled",
                 "hazelcast.toolkit.actuator.near-cache-check.entity-class",
@@ -80,24 +134,29 @@ class SpringConfigurationMetadataTest {
         );
     }
 
-    private static void assertHintValues(String metadata, String property, String... values) {
-        int hintStart = metadata.indexOf("\"name\": \"" + property + "\"", metadata.indexOf("\"hints\""));
-        assertTrue(hintStart >= 0, () -> "Missing hint block for property: " + property);
-
-        for (String value : values) {
-            Pattern pattern = Pattern.compile("\"value\"\\s*:\\s*\"" + Pattern.quote(value) + "\"");
-            assertTrue(
-                    pattern.matcher(metadata.substring(hintStart)).find(),
-                    () -> "Missing hint value '" + value + "' for property: " + property
-            );
+    private static void assertHintValues(Map<String, JsonNode> hints, String property, Enum<?>[] constants) {
+        assertNotNull(hints.get(property), property);
+        Set<String> actual = new HashSet<>();
+        for (JsonNode item : hints.get(property).required("values")) {
+            assertTrue(actual.add(item.required("value").textValue()), "Duplicate hint for " + property);
         }
+        assertEquals(Arrays.stream(constants).map(Enum::name).collect(Collectors.toSet()), actual, property);
     }
 
-    private static String readMetadata() throws IOException {
+    private static Map<String, JsonNode> entries(String section) throws IOException {
         try (InputStream stream = SpringConfigurationMetadataTest.class.getClassLoader()
                 .getResourceAsStream("META-INF/spring-configuration-metadata.json")) {
             assertNotNull(stream, "spring-configuration-metadata.json must be packaged as a runtime resource");
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            var items = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                    .readTree(stream).required(section);
+            assertTrue(items.isArray(), section);
+            Map<String, JsonNode> result = new HashMap<>();
+            for (JsonNode item : items) {
+                String name = item.required("name").textValue();
+                assertNotNull(name, section);
+                assertNull(result.put(name, item), "Duplicate " + section + " entry: " + name);
+            }
+            return result;
         }
     }
 }

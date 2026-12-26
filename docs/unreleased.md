@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.24.0 milestone (in development)
+
+Added [Spring configuration checks](configuration-compatibility.md) for
+published and staged metadata, plus YAML binding and precedence tests on
+Boot 2, 3 and 4. No application defaults or runtime dependencies changed.
+
 ## 0.23.0 milestone (in development)
 
 Added a [Java API comparison](java-api-compatibility.md) against the published

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from api_compatibility import pom_graph, sha, staged, write
+from api_inputs import pom_graph, published, sha, staged, write
 
 
 class InventoryTest(unittest.TestCase):
@@ -47,6 +47,40 @@ class InventoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             self.load()
 
+    def test_published_binary_substitution(self):
+        pairs = self.load()
+        pins = {"artifacts": {name: {ext: sha(files[ext]) for ext in ("jar", "pom")}
+                              for name, files in pairs.items()}}
+        published(pairs, pins)
+        self.jars[0].write_bytes(b"substitution")
+        with self.assertRaisesRegex(ValueError, "Unverified baseline"):
+            published(pairs, pins)
+
+    def test_wrong_upstream_digest(self):
+        with self.assertRaisesRegex(ValueError, "upstream manifest digest"):
+            staged(self.repo, "0.23.0-SNAPSHOT", self.ids, "0" * 64)
+
+    def test_variant_tampering_with_matching_manifest(self):
+        variant = next(iter(self.load().values()))["module"]
+        variant.write_text(variant.read_text().replace("apiElements", "other"))
+        self.inventory()
+        with self.assertRaisesRegex(ValueError, "Unexpected Gradle component"):
+            self.load()
+
+    def test_consumer_excludes_unpublished_edges(self):
+        pairs = self.load()
+        pom = pairs["hazelcast-toolkit-runtime"]["pom"]
+        for attrs, expected in (("", True), ("<scope>runtime</scope>", True),
+                                ("<scope>provided</scope>", False), ("<optional>true</optional>", False)):
+            original = pom.read_text()
+            dependency = ("<dependencies><dependency><groupId>io.github.javaquasar</groupId>"
+                          "<artifactId>hazelcast-toolkit-core</artifactId><version>0.23.0-SNAPSHOT</version>"
+                          + attrs + "</dependency></dependencies>")
+            pom.write_text(original.replace("</project>", dependency + "</project>"))
+            graph = pom_graph(pairs, "0.23.0-SNAPSHOT", consumer=True)
+            self.assertEqual(expected, "hazelcast-toolkit-core" in graph["hazelcast-toolkit-runtime"])
+            pom.write_text(original)
+
     def test_duplicate_jar(self):
         jar = self.jars[0]
         jar.with_name(jar.name.replace("-1.jar", "-2.jar")).write_bytes(jar.read_bytes())
@@ -77,6 +111,17 @@ class InventoryTest(unittest.TestCase):
         self.inventory()
         with self.assertRaisesRegex(ValueError, "coordinates"):
             pom_graph(self.load(), "0.23.0-SNAPSHOT")
+
+    def test_toolkit_exclusions_are_attached_to_the_edge(self):
+        pairs = self.load()
+        pom = pairs["hazelcast-toolkit-runtime"]["pom"]
+        edge = """<dependencies><dependency><groupId>io.github.javaquasar</groupId>
+            <artifactId>hazelcast-toolkit-core</artifactId><version>0.23.0-SNAPSHOT</version>
+            <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+            </dependency></dependencies>"""
+        pom.write_text(pom.read_text().replace("</project>", edge + "</project>"))
+        graph = pom_graph(pairs, "0.23.0-SNAPSHOT", consumer=True)
+        self.assertEqual(self.ids, graph["hazelcast-toolkit-runtime"]["hazelcast-toolkit-core"])
 
 
 if __name__ == "__main__":
