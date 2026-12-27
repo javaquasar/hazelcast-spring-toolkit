@@ -4,6 +4,16 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.31.0 milestone (in development)
+
+Boot 2, 3 and 4 can configure [Hibernate L2 without Micrometer core](upgrade-guide.md#hibernate-l2-without-micrometer)
+through starter discovery. The L2 customizer still respects application
+settings. Collecting metrics still requires Micrometer.
+
+The Boot 2 starter now supplies IDE metadata for five existing
+`hazelcast.client.*` settings. No property names, runtime defaults or
+binding precedence changed. See [configuration compatibility](configuration-compatibility.md).
+
 ## 0.30.0 milestone (in development)
 
 Fixed client startup on Boot 2 and 3 when Micrometer core is absent.

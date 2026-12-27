@@ -1,7 +1,8 @@
 # 0.30.0 plan: client startup without Micrometer core
 
-**Status: implemented locally, pending CI.** See the
-[local review](upgrade-guide.md#0300-local-review).
+**Status: merged in PR #35, not released.** See the
+[local review](upgrade-guide.md#0300-local-review) and
+[CI results](upgrade-guide.md#ci-confirmation-for-0300).
 Base: [PR #34](upgrade-guide.md#ci-confirmation-for-0290),
 `105b8e004f7dba1dfed597cb93027b08a3219fdd`.
 This [milestone](roadmap-to-1.0.md#0300--optional-micrometer-core)

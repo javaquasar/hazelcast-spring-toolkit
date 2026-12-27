@@ -1,0 +1,29 @@
+{
+  "properties": [
+    {
+      "name": "hazelcast.client.cluster-name",
+      "type": "java.lang.String",
+      "description": "Name of the Hazelcast cluster the client connects to."
+    },
+    {
+      "name": "hazelcast.client.enterprise-license-key",
+      "type": "java.lang.String",
+      "description": "Hazelcast Enterprise license key for the client."
+    },
+    {
+      "name": "hazelcast.client.instance-name",
+      "type": "java.lang.String",
+      "description": "Explicit name of the Hazelcast client instance."
+    },
+    {
+      "name": "hazelcast.client.network.cluster-members",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Member addresses the client uses to discover the cluster."
+    },
+    {
+      "name": "hazelcast.client.network.smart-routing",
+      "type": "java.lang.Boolean",
+      "description": "Whether the client connects to all cluster members rather than routing through one member."
+    }
+  ]
+}

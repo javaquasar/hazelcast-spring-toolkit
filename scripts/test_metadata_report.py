@@ -5,26 +5,70 @@ import unittest
 from metadata_report import FINAL, RUNTIME, STARTERS, closures, reviewed
 
 
+ADDITIONAL = "META-INF/additional-spring-configuration-metadata.json"
+BOOT2 = STARTERS[0]
+BASELINE = "0.17.0"
+CANDIDATE = "0.31.0-SNAPSHOT"
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         self.graph = {RUNTIME: {}, "bridge": {RUNTIME: set()}, **{s: {"bridge": set()} for s in STARTERS}}
         self.contract = {"runtime": {"shared": {"flag": False, "empty": None}},
                          "legacyClient": {"network.smart-routing": True},
-                         "knownGaps": {STARTERS[0]: ["network.smart-routing"]}}
+                         "legacyClientTypes": {"network.smart-routing": "java.lang.Boolean"},
+                         "previousGaps": {BASELINE: {BOOT2: ["network.smart-routing"]}}}
         self.key = "hazelcast.client.network.smart-routing"
+        self.definition = {"type": "java.lang.Boolean"}
         self.runtime = {"hazelcast.toolkit.flag": {"defaultValue": False}, "hazelcast.toolkit.empty": {}}
-        self.inventory = {RUNTIME: {FINAL: {"properties": self.runtime}}, "bridge": {}, STARTERS[0]: {}}
-        for starter in STARTERS[1:]:
-            self.inventory[starter] = {FINAL: {"properties": {self.key: {}}}}
+        self.inventory = {RUNTIME: {FINAL: {"properties": self.runtime}}, "bridge": {}}
+        for starter in STARTERS:
+            self.inventory[starter] = {FINAL: self.resource()}
 
-    def check(self, side="candidate"):
-        return reviewed(self.inventory, closures(self.graph), self.contract, side)
+    def resource(self):
+        return {"properties": {self.key: self.definition.copy()}}
 
-    def test_transitive_runtime_and_known_gap(self):
-        self.assertIn(RUNTIME, closures(self.graph)[STARTERS[0]])
-        for side in ("previous", "candidate"):
-            gap, = self.check(side)
-            self.assertEqual((self.key, side, False), (gap["key"], gap["side"], gap["blocking"]))
+    def check(self, side="candidate", version=None):
+        if version is None:
+            version = BASELINE if side == "previous" else CANDIDATE
+        return reviewed(self.inventory, closures(self.graph), self.contract, side, version)
+
+    def blocking(self, *args):
+        return {item["category"] for item in self.check(*args) if item["blocking"]}
+
+    def test_only_pinned_previous_boot2_gap_is_advisory(self):
+        self.assertIn(RUNTIME, closures(self.graph)[BOOT2])
+        del self.inventory[BOOT2][FINAL]
+        gap, = self.check("previous")
+        self.assertEqual((BOOT2, self.key, "known-boot2-gap", False),
+                         (gap["origin"], gap["key"], gap["category"], gap["blocking"]))
+        self.assertEqual({"missing-client-key"}, self.blocking("previous", "0.18.0"))
+        for version in (CANDIDATE, BASELINE):
+            self.assertEqual({"missing-resource", "missing-client-key"}, self.blocking("candidate", version))
+
+    def test_candidate_owns_final_definitions(self):
+        self.assertEqual([], self.check())
+        self.inventory[BOOT2][ADDITIONAL] = self.inventory[BOOT2].pop(FINAL)
+        self.assertEqual({"missing-resource", "missing-client-key"}, self.blocking())
+        self.inventory[BOOT2][FINAL] = {"properties": {}}
+        self.inventory["bridge"][FINAL] = self.resource()
+        self.assertIn("missing-client-key", self.blocking())
+
+    def test_candidate_types_are_exact_and_required(self):
+        item = self.inventory[BOOT2][FINAL]["properties"][self.key]
+        for fields in ({}, {"type": "boolean"}, {"type": "java.lang.String"}):
+            with self.subTest(fields=fields):
+                item.clear()
+                item.update(fields)
+                self.assertEqual({"unexpected-legacy-type"}, self.blocking())
+
+    def test_candidate_rejects_duplicate_and_conflicting_definitions(self):
+        for module, resource in ((BOOT2, ADDITIONAL), ("bridge", FINAL), ("bridge", ADDITIONAL)):
+            for fields in (self.definition, {"type": "java.lang.String", "defaultValue": False}):
+                with self.subTest(module=module, resource=resource, fields=fields):
+                    self.inventory[module][resource] = {"properties": {self.key: fields}}
+                    self.assertIn("duplicate-client-key", self.blocking())
+                    del self.inventory[module][resource]
 
     def test_missing_and_cyclic_dependencies(self):
         for deps in ([], ["missing"], [STARTERS[1]]):
@@ -42,7 +86,7 @@ class ReportTest(unittest.TestCase):
 
     def test_new_and_existing_legacy_defaults_must_match(self):
         for starter in STARTERS[:2]:
-            self.inventory[starter] = {FINAL: {"properties": {self.key: {"defaultValue": False}}}}
+            self.inventory[starter][FINAL]["properties"][self.key]["defaultValue"] = False
         for side in ("previous", "candidate"):
             self.assertEqual(2, sum(i["blocking"] for i in self.check(side)))
         self.inventory[STARTERS[0]][FINAL]["properties"][self.key]["defaultValue"] = True
@@ -60,7 +104,7 @@ class ReportTest(unittest.TestCase):
 
     def test_additional_resource_cannot_replace_final(self):
         starter = self.inventory[STARTERS[1]]
-        starter["META-INF/additional-spring-configuration-metadata.json"] = starter.pop(FINAL)
+        starter[ADDITIONAL] = starter.pop(FINAL)
         self.assertEqual({"missing-resource", "missing-client-key"},
                          {i["category"] for i in self.check() if i["blocking"]})
 

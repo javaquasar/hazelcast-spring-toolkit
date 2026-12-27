@@ -36,6 +36,36 @@
                 <starter>hazelcast-toolkit-spring-boot4</starter>
             </properties>
         </profile>
+        <profile>
+            <id>l2-boot2</id>
+            <dependencies>
+                <dependency>
+                    <groupId>javax.persistence</groupId>
+                    <artifactId>javax.persistence-api</artifactId>
+                    <version>2.2</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>l2-boot3</id>
+            <dependencies>
+                <dependency>
+                    <groupId>jakarta.persistence</groupId>
+                    <artifactId>jakarta.persistence-api</artifactId>
+                    <version>3.1.0</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>l2-boot4</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-hibernate</artifactId>
+                    <version>${boot.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
     </profiles>
     <repositories>
         <repository>
