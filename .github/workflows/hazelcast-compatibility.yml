@@ -21,6 +21,7 @@ on:
       - "example-*/**"
       - "experiments/boot4-aot/**"
       - "experiments/upgrade/**"
+      - "experiments/maven-consumer/**"
 
 permissions:
   contents: read
@@ -56,6 +57,52 @@ jobs:
           path: |
             build/development-repo
             build/consumer-manifest.json
+          if-no-files-found: error
+
+  maven:
+    name: Maven starter consumers
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Install pinned Maven
+        working-directory: ${{ runner.temp }}
+        env:
+          SHA512: bcfe4fe305c962ace56ac7b5fc7a08b87d5abd8b7e89027ab251069faebee516b0ded8961445d6d91ec1985dfe30f8153268843c89aa392733d1a3ec956c9978
+        run: |
+          curl -fsSL https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.tar.gz -o maven.tar.gz
+          echo "$SHA512  maven.tar.gz" | sha512sum -c -
+          tar -xzf maven.tar.gz
+          echo "$PWD/apache-maven-3.9.11/bin" >> "$GITHUB_PATH"
+      - name: Verify the three starter profiles
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python -B -m unittest discover -s experiments/maven-consumer -p 'test_*.py'
+          python -B experiments/maven-consumer/verify.py \
+            --repo build/development-repo --manifest build/consumer-manifest.json \
+            --digest "$DIGEST" --version "$VERSION" --revision "$EXPECTED_SHA"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: maven-consumers
+          path: build/maven-consumer/boot*.json
           if-no-files-found: error
 
   upgrade:
