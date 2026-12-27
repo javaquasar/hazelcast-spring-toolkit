@@ -15,6 +15,23 @@ Java 17 or newer.
 | `hazelcast-toolkit-spring-boot3` | `3.x` | `6.2.x` | `jakarta.persistence` | `6.6.x` | Main modern starter line and example target. |
 | `hazelcast-toolkit-spring-boot4` | `4.0.x` | `7.0.x` | `jakarta.persistence` | `7.1.x` | Tested with the Boot 4 dependency platform and a standalone consumer. |
 
+## Application Logging
+
+The 0.28.0 development candidate targets these default Gradle stacks.
+The application selects and configures the backend. No toolkit artifact
+adds a logging provider. These are exact checks, not supported version ranges.
+
+| Spring Boot | SLF4J API | Logback Classic and Core | Mechanism |
+|---|---|---|---|
+| 2.7.18 | 1.7.36 | 1.2.12 | Static binder |
+| 3.5.7 | 2.0.17 | 1.5.20 | Service provider |
+| 4.0.0 | 2.0.17 | 1.5.21 | Service provider |
+
+The [Boot 2 compatibility change](upgrade-guide.md#boot-2-logging)
+affects callers relying on the starter to supply SLF4J 2. Direct toolkit
+dependencies can change resolution. No alternative backend, bridge
+combination or native logging configuration is certified by these tests.
+
 ## Hazelcast Version Policy
 
 The toolkit still compiles against and selects Hazelcast `5.7.0` by default.

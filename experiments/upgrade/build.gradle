@@ -15,6 +15,7 @@ def expected = providers.gradleProperty('expectedManifestDigest').get()
 def python = providers.gradleProperty('apiPython').getOrElse('python')
 def bootVersions = ['2': '2.7.18', '3': '3.5.7', '4': '4.0.0']
 def selected = providers.gradleProperty('boot').orNull
+def pomOnly = providers.gradleProperty('loggingPomOnly').getOrElse('false').toBoolean()
 if (selected != null && !bootVersions.containsKey(selected)) {
     throw new GradleException('Expected -Pboot=2, 3 or 4')
 }
@@ -22,6 +23,12 @@ if (selected != null && !bootVersions.containsKey(selected)) {
 repositories {
     maven {
         url = stage.toURI()
+        if (pomOnly) {
+            metadataSources {
+                mavenPom()
+                ignoreGradleMetadataRedirection()
+            }
+        }
         content {
             pins.artifacts.keySet().each { includeVersion(groupId, it, snapshot) }
         }
@@ -33,17 +40,21 @@ repositories {
     }
 }
 
-// Use identical external requests, with independent resolution for each toolkit.
-def graph = { String line, String version, String label ->
-    def cfg = configurations.create("boot${line}${label}") {
+def classpathFor = { String name, String usage ->
+    configurations.create(name) {
         canBeConsumed = false
         attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, usage))
             attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
             attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
             attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
         }
     }
+}
+
+// Use identical external requests, with independent resolution for each toolkit.
+def graph = { String line, String version, String label ->
+    def cfg = classpathFor("boot${line}${label}", Usage.JAVA_RUNTIME)
     dependencies {
         add(cfg.name, platform("org.springframework.boot:spring-boot-dependencies:${bootVersions[line]}"))
         ["spring-boot$line", "scan-reflections", "test"].each {
@@ -95,6 +106,83 @@ def prepare = tasks.register('verifyUpgradeControls', Exec) {
     commandLine python, '-B', 'test_upgrade.py'
 }
 def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+def inputsFor = {
+    def baseline = published.collectEntries { name, pair ->
+        [(name): pair.collectEntries { ext, cfg -> [(ext): cfg.singleFile.absolutePath] }]
+    }
+    [group: groupId, version: snapshot, expectedDigest: expected, modules: baseline,
+     repo: stage.absolutePath, jdk: jdk.get().metadata.installationPath.asFile.absolutePath]
+}
+
+// Separate from the frozen comparison: measure the starter's natural
+// dependency change without the historical direct scanner dependency.
+def loggingGraphs = [:]
+def loggingGraph = { String name, String version, String module, String extra = null, boolean aligned = false ->
+    def cfg = classpathFor("logging" + name.capitalize(), name.endsWith('Compile') ? Usage.JAVA_API : Usage.JAVA_RUNTIME)
+    dependencies.add(cfg.name, "$groupId:hazelcast-toolkit-$module:$version")
+    if (module == 'spring-boot2') {
+        dependencies.add(cfg.name, dependencies.platform("org.springframework.boot:spring-boot-dependencies:${bootVersions['2']}"))
+        dependencies.add(cfg.name, 'org.springframework.boot:spring-boot-starter')
+        dependencies.add(cfg.name, 'com.hazelcast:hazelcast:5.7.0')
+    }
+    if (extra) {
+        def direct = dependencies.create("$groupId:hazelcast-toolkit-$extra:$version")
+        if (aligned) direct.exclude group: 'org.slf4j', module: 'slf4j-api'
+        dependencies.add(cfg.name, direct)
+    }
+    loggingGraphs[name] = cfg
+}
+['core', 'scan-api', 'boot2'].each { name ->
+    def module = name == 'boot2' ? 'spring-boot2' : name
+    loggingGraph(name + 'Baseline', pins.version, module)
+    loggingGraph(name + 'Candidate', snapshot, module)
+    loggingGraph(name + 'BaselineCompile', pins.version, module)
+    loggingGraph(name + 'CandidateCompile', snapshot, module)
+}
+['core', 'scan-reflections'].each { name ->
+    loggingGraph(name + 'Mixed', snapshot, 'spring-boot2', name)
+    loggingGraph(name + 'Aligned', snapshot, 'spring-boot2', name, true)
+}
+tasks.register('checkLoggingCompatibility', Exec) {
+    group = 'verification'
+    def file = layout.buildDirectory.file("logging/${pomOnly ? 'pom' : 'module'}/inputs.json")
+    def revision = providers.exec { commandLine 'git', 'rev-parse', 'HEAD' }.standardOutput.asText
+    def invocation = UUID.randomUUID().toString()
+    doFirst {
+        def dest = file.get().asFile
+        dest.parentFile.mkdirs()
+        new File(dest.parentFile, 'report.json').text = '{"phase":"resolving"}'
+        def graphs = loggingGraphs.collectEntries { name, cfg -> [(name): inventory(cfg)] }
+        def config = inputsFor() + [boot: '2', pomOnly: pomOnly, graphs: graphs, run: invocation]
+        dest.setText(JsonOutput.toJson(config), 'UTF-8')
+        commandLine python, '-B', 'logging_upgrade.py', dest.absolutePath
+    }
+    doLast {
+        def report = new JsonSlurper().parse(new File(file.get().asFile.parentFile, 'report.json'))
+        def outcomes = [boot2Baseline: 0, boot2Candidate: 1, coreMixed: 0, coreAligned: 1,
+                        'scan-reflectionsMixed': 0, 'scan-reflectionsAligned': 1]
+        if (report.phase != 'passed' || report.run != invocation || report.revision != revision.get().trim() ||
+                report.stage != expected || report.candidate != snapshot || report.published != pins.version ||
+                report.metadata != (pomOnly ? 'pom' : 'module') || !report.probe ||
+                report.results.keySet() != outcomes.keySet() || !outcomes.every { name, count ->
+                    def result = report.results[name]
+                    result.events == count && result.origins.size() == 5 &&
+                            result.factory == (count ? 'ch.qos.logback.classic.LoggerContext' : 'org.slf4j.helpers.NOPLoggerFactory')
+                }) throw new GradleException('Incomplete or stale logging comparison')
+        if (!pomOnly) {
+            def linkage = report.linkage
+            def migrated = linkage.boot2.commonApi
+            if (![linkage.core, linkage['scan-api'], migrated].every {
+                it.outcome == 'compatible' && it.baseline.runtime == 'linked' &&
+                        it.candidate.baselineRuntime == 'linked' && it.candidate.recompiledRuntime == 'linked'
+            } || linkage.boot2.outcome != 'incompatible' || linkage.boot2.baseline.runtime != 'linked' ||
+                    linkage.boot2.candidate.compile != 'atInfo-missing' ||
+                    linkage.boot2.candidate.baselineRuntime != 'atInfo-missing') {
+                throw new GradleException('Incomplete linkage evidence')
+            }
+        }
+    }
+}
 def gate = tasks.register('checkUpgrade') { group = 'verification' }
 bootVersions.each { line, bootVersion ->
     if (selected && line != selected) return
@@ -107,13 +195,8 @@ bootVersions.each { line, bootVersion ->
             def dest = inputsFile.get().asFile
             dest.parentFile.mkdirs()
             new File(dest.parentFile, 'report.json').setText('{"phase":"resolving"}', 'UTF-8')
-            def baseline = published.collectEntries { name, pair ->
-                [(name): pair.collectEntries { ext, cfg -> [(ext): cfg.singleFile.absolutePath] }]
-            }
-            def config = [group: groupId, version: snapshot, expectedDigest: expected,
-                          modules: baseline, boot: line, spring: bootVersion, repo: stage.absolutePath,
-                          jdk: jdk.get().metadata.installationPath.asFile.absolutePath,
-                          baseline: inventory(old), candidate: inventory(candidate)]
+            def config = inputsFor() + [boot: line, spring: bootVersion,
+                                        baseline: inventory(old), candidate: inventory(candidate)]
             dest.setText(JsonOutput.toJson(config), 'UTF-8')
             commandLine python, '-B', 'upgrade.py', dest.absolutePath
         }

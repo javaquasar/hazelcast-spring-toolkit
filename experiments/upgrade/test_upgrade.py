@@ -6,9 +6,38 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from upgrade import check_resources, compare_graphs, launch, materialize, origins_match, require_result, sha
+from logging_checks import check_output
+from logging_upgrade import API, check_export
 
 
 class UpgradeControls(unittest.TestCase):
+    def test_runtime_only_is_not_an_api_export(self):
+        runtime = {API: ["2.0.16", "abc"]}
+        check_export(runtime, runtime)
+        for compile_graph in ({}, {API: ["1.7.36", "def"]}, {API: ["2.0.16", "def"]}):
+            with self.assertRaisesRegex(ValueError, "API export"):
+                check_export(compile_graph, runtime)
+
+    def test_logging_requires_one_fresh_event_and_console_marker(self):
+        prefix = "LOGGING_OK current normal ch.qos.logback.classic.LoggerContext "
+        good = "APP_MARKER_current\n" + prefix + "1\n"
+        self.assertEqual(check_output(good, "current", "normal")["events"], 1)
+        for invalid in ("", good + good, good.replace("current", "stale"), prefix + "1",
+                        good.replace("1", "0"), good.replace("normal", "empty"),
+                        good + "APP_MARKER_current", good + "LOGGING_OK extra"):
+            with self.assertRaises(ValueError):
+                check_output(invalid, "current", "normal")
+
+    def test_nop_and_empty_are_not_logging_success(self):
+        nop = "LOGGING_OK n nop org.slf4j.helpers.NOPLoggerFactory 0"
+        empty = "APP_MARKER_n\nLOGGING_OK n empty ch.qos.logback.classic.LoggerContext 0"
+        for mode, output in (("nop", nop), ("empty", empty)):
+            self.assertEqual(check_output(output, "n", mode)["events"], 0)
+            with self.assertRaises(ValueError):
+                check_output(output, "n", "normal")
+        with self.assertRaises(ValueError):
+            check_output(nop + "\nAPP_MARKER_n", "n", "nop")
+
     def test_only_frozen_git_blobs_are_packaged(self):
         source = "example-spring-boot2/src/main/resources/application.yml"
         data = b"key: value\n"

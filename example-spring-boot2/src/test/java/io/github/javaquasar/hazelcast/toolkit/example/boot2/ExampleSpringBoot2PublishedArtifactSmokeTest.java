@@ -1,5 +1,6 @@
 package io.github.javaquasar.hazelcast.toolkit.example.boot2;
 
+import ch.qos.logback.classic.LoggerContext;
 import com.hazelcast.cluster.Cluster;
 import com.hazelcast.cluster.ClusterState;
 import com.hazelcast.cluster.Member;
@@ -12,6 +13,8 @@ import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheM
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
 import io.github.javaquasar.hazelcast.toolkit.springboot2.actuator.HazelcastToolkitHealthIndicator;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.slf4j.helpers.NOPLoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.Status;
@@ -65,6 +68,9 @@ class ExampleSpringBoot2PublishedArtifactSmokeTest {
 
     @Test
     void startsBoot2ConsumerContextWithToolkitStarterAndMetricsDiagnostics() {
+        // The published 0.17.0 graph is the known negative control, not a logging fix.
+        assertThat(LoggerFactory.getILoggerFactory()).isExactlyInstanceOf(
+                Boolean.getBoolean("example.published017") ? NOPLoggerFactory.class : LoggerContext.class);
         assertThat(hazelcastInstance.getName()).isEqualTo("boot2-consumer-smoke");
         assertThat(cacheManager.getCacheNames()).isEmpty();
         assertThat(toolkitProperties).isNotNull();

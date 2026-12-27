@@ -38,5 +38,8 @@ application {
 }
 
 tasks.withType(Test).configureEach {
+    if (usePublishedToolkit.get() && toolkitReleaseVersion.get() == '0.17.0') {
+        systemProperty 'example.published017', 'true'
+    }
     binaryResultsDirectory = layout.buildDirectory.dir(exampleTestRunId.map { "test-results/${name}/binary-${it}" })
 }
