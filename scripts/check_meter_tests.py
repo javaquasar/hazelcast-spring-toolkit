@@ -52,6 +52,7 @@ def main():
                       "diagnosticControllerIsControlledSeparatelyFromMicrometerMetrics",
                       "nearCacheMetricsBinderUsesAutoConfiguredClientInstance",
                       "hibernateL2CustomizerRequiresExplicitProperty",
+                      "publicHibernateL2MetricsFactoryRetainsItsOriginalDescriptor",
                       "userDefinedBeansTakePrecedence",
                       "memberModeDoesNotCreateClientNearCacheMetricsBinder",
                       "metricsBindersDoNotRequireMeterRegistryAtBeanCreationTime")

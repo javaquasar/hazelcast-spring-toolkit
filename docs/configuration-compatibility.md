@@ -83,9 +83,13 @@ additive definition is visible for review. Review findings even when CI
 passes. Check the [runtime test](../toolkit-runtime/src/test/java/io/github/javaquasar/hazelcast/toolkit/hazelcast/config/SpringConfigurationMetadataTest.java) for the full
 property list and enum hints scoped to the individual property.
 
-Boot 2 has no generated starter resource in the baseline. Its five
-legacy client keys are known IDE gaps owned by the Boot 2 starter, not
-removed settings. Each gap appears on both sides while it persists.
+Only the pinned 0.17.0 baseline may lack the five Boot 2 client keys.
+From 0.31.0 the Boot 2 starter must ship its own final metadata for
+`hazelcast.client.cluster-name`, `enterprise-license-key`, `instance-name`,
+`network.cluster-members` and `network.smart-routing` under that prefix.
+The [inventory](../gradle/configuration-contract.json) checks types,
+ownership and duplicates. The resource omits defaults: the Java bean's
+initial state, YAML binding and effective overrides are separate checks.
 Boot 3 and 4 get five retry and two nested Near Cache properties from
 runtime, not the generated resource. Boot 3 includes two deprecated
 endpoint flags not present in Boot 4. None of these observations calls

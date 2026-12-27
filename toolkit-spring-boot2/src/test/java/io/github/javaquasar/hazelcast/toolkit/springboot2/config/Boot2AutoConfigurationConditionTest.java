@@ -11,6 +11,7 @@ import io.github.javaquasar.hazelcast.toolkit.metrics.test.ClientMetricsContract
 import io.github.javaquasar.hazelcast.toolkit.springboot2.actuator.HazelcastNearCacheEndpoint;
 import io.github.javaquasar.hazelcast.toolkit.springboot2.actuator.HazelcastToolkitHealthIndicator;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
@@ -23,6 +24,8 @@ import org.springframework.context.annotation.Configuration;
 import javax.cache.CacheManager;
 import javax.persistence.EntityManagerFactory;
 import java.lang.annotation.Annotation;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -125,9 +128,23 @@ class Boot2AutoConfigurationConditionTest extends ClientMetricsContract {
                         "hazelcast.toolkit.hibernate.l2.enabled=true"
                 )
                 .run(context -> {
+                    assertThat(context).doesNotHaveBean(MeterRegistry.class);
                     assertThat(context).hasSingleBean(HazelcastNearCacheMetricsBinder.class);
-                    assertThat(context).hasSingleBean(HibernateL2MetricsBinder.class);
+                    assertThat(context).hasSingleBean(HibernateL2MetricsBinder.class)
+                            .hasBean("hibernateL2MetricsBinder");
                 });
+    }
+
+    @Test
+    void publicHibernateL2MetricsFactoryRetainsItsOriginalDescriptor() throws Throwable {
+        var factory = MethodHandles.publicLookup().findVirtual(HazelcastHibernateL2AutoConfiguration.class,
+                "hibernateL2MetricsBinder", MethodType.methodType(HibernateL2MetricsBinder.class,
+                        EntityManagerFactory.class, HzToolkitProperties.class));
+        HibernateL2MetricsBinder binder = (HibernateL2MetricsBinder) factory.invokeExact(
+                new HazelcastHibernateL2AutoConfiguration(), proxy(EntityManagerFactory.class),
+                new HzToolkitProperties());
+
+        assertThat(binder).isNotNull();
     }
 
     @Test
@@ -346,12 +363,12 @@ class Boot2AutoConfigurationConditionTest extends ClientMetricsContract {
 
     @Test
     void userDefinedBeansTakePrecedence() {
-        new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(
-                        HazelcastToolkitAutoConfiguration.class,
-                        HazelcastActuatorAutoConfiguration.class
-                ))
-                .withUserConfiguration(TestInfrastructure.class, UserDefinedBeans.class)
+        HibernatePropertiesCustomizer customizer = properties -> properties.put("application.l2", true);
+        toolkitContext
+                .withConfiguration(AutoConfigurations.of(HazelcastActuatorAutoConfiguration.class))
+                .withUserConfiguration(UserDefinedBeans.class)
+                .withBean("hazelcastHibernateL2PropertiesCustomizer", HibernatePropertiesCustomizer.class,
+                        () -> customizer)
                 .withPropertyValues(
                         "hazelcast.toolkit.metrics.enabled=true",
                         "hazelcast.toolkit.hibernate.l2.enabled=true",
@@ -374,6 +391,9 @@ class Boot2AutoConfigurationConditionTest extends ClientMetricsContract {
                             .isSameAs(context.getBean("customHazelcastNearCacheMetricsBinder"));
                     assertThat(context.getBean(HibernateL2MetricsBinder.class))
                             .isSameAs(context.getBean("customHibernateL2MetricsBinder"));
+                    assertThat(context).doesNotHaveBean("hibernateL2MetricsBinder")
+                            .hasSingleBean(HibernatePropertiesCustomizer.class);
+                    assertThat(context.getBean(HibernatePropertiesCustomizer.class)).isSameAs(customizer);
                     assertThat(context.getBean(HzToolkitMetricsController.class))
                             .isSameAs(context.getBean("customHzToolkitMetricsController"));
                 });

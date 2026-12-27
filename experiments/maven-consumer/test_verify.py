@@ -19,12 +19,15 @@ class EvidenceTest(unittest.TestCase):
                 ("no-core", {"no-core-default": "passed", "no-core-false": "passed", "no-core-true": "passed"}),
                 ("with-core", {"startup": "passed", "disabled": "rejected", "suppressed": "rejected",
                                "normal": {"events": 1}, "empty": {"events": 0}}),
+                ("l2-no-core", {mode: "passed" for mode in (
+                    "l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")}),
+                ("l2-with-core", {"l2-with-core": "passed"}),
             ):
                 variants[name] = dict(run="unique", profile=profile, variant=name, phase="complete",
                                       results=results, artifacts=[{"gav": "test:artifact:1"}])
             self.reports.append(dict(**self.identity, profile=profile, status="passed", variants=variants))
 
-    def test_require_both_variants_and_all_settings(self):
+    def test_require_variants_and_all_settings(self):
         variants = self.reports[0]["variants"]
         missing = variants.pop("no-core")
         for bad in [None, variants["with-core"], dict(missing, profile="boot4"), dict(missing, run="old"),
@@ -64,6 +67,19 @@ class EvidenceTest(unittest.TestCase):
                 del lane[key]
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "differs"):
                 read_report(json.dumps(saved), report)
+
+    def test_l2_evidence_cannot_be_omitted_or_replayed(self):
+        check_reports(self.reports, self.profiles, self.identity)
+        variants = self.reports[0]["variants"]
+        results = variants["l2-no-core"]["results"]
+        for mode in list(results):
+            proof = results.pop(mode)
+            with self.subTest(missing=mode), self.assertRaisesRegex(ValueError, "variant"):
+                check_reports(self.reports, self.profiles, self.identity)
+            results[mode] = proof
+        for marker in ("l2-off", "l2-false", "no-core-true", "l2-with-core"):
+            with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "startup"):
+                check_child(CompletedProcess([], 0, "STARTER_OK 2 run " + marker, ""), "2", "run", "l2-true")
 
     def test_require_exact_profiles(self):
         check_reports(self.reports, self.profiles, self.identity)

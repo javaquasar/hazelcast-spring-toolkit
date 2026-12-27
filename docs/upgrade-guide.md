@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.30.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.31.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.30.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.31.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -384,6 +384,22 @@ This concerns client Near Cache metrics, not all optional integrations.
 Do not exclude Boot's observation or commons libraries. The diagnostic
 controller has its own opt-in and does not require Micrometer core.
 
+### Hibernate L2 without Micrometer
+
+On 0.30.0-SNAPSHOT, enabling `hazelcast.toolkit.hibernate.l2.enabled`
+without core fails during Spring introspection on Boot 2, 3 and 4.
+Keep BOM-managed `io.micrometer:micrometer-core` on that snapshot;
+disabling metrics does not avoid the linkage error.
+
+On the 0.31.0 development line, normal starter discovery no longer
+requires core to configure L2. Keep the persistence dependencies for
+your Boot line and keep core if you use the meters. Without it, even
+explicit metrics opt-in creates no binder. Existing applications can
+still exclude `HazelcastHibernateL2AutoConfiguration` or supply their
+own `hazelcastHibernateL2PropertiesCustomizer`. The public binder factory
+retains its original signature. Use starter discovery, not a direct
+import of the typed configuration, when running without core.
+
 ## 0.29.0 local review
 
 The [Maven fixture](../experiments/maven-consumer/pom.xml) ran on Windows
@@ -486,3 +502,81 @@ limitation](#boot-2-logging). No Java API findings or blocking metadata
 changes were reported. The five known Boot 2 IDE gaps were unchanged.
 Boot 4 JVM, AOT JVM, negative controls and image inputs passed locally.
 Linux native execution and GitHub checks remain pending.
+
+### CI confirmation for 0.30.0
+
+[PR #35](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/35)
+merged as `ac73cfaefc7cd38bc06aa801e8c76ad62967cbc6`. All 24 checks passed
+at `84df635f4f1e4ecac1ba0b0eb3411ef687ebf2b9`. Both
+[compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52051792892)
+and [all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52051806465)
+passed on the first attempt. No release was made.
+
+The [17 consumer reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/35#issuecomment-8111083572)
+used one 350-file stage, manifest SHA-256
+`d49b3c2a512e8393f939a56f8e78babd59339179913e848e02d2e638ac5ded62`.
+All six Maven builds and all nine no-core client launches passed **with
+Hibernate L2 off**. The nine Gradle combinations passed 138 tests without
+skips. The [Linux native client](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52051792892/job/160944752278)
+completed both exchanges on distinct ports 34733 and 35439.
+
+## 0.31.0 local review
+
+The [L2 reproduction](plan-0.31.0.md#reproduction-on-0300) ran on Windows,
+Java 17 and Maven 3.9.11. The unchanged 0.30.0-SNAPSHOT stage at
+`ac73cfa` had manifest SHA-256
+`28cda0b91f945e62d476ae05aef720317244952a85ea833737950c0766fa7bea`.
+All nine L2-on, no-core failures had both a `NoClassDefFoundError` and
+an underlying `ClassNotFoundException` for `MeterBinder`, with metrics
+unset, false and true on each line. L2 off, original-name exclusion and
+the with-core control succeeded. The failures were not build errors.
+
+The local 0.31.0-SNAPSHOT working tree used manifest SHA-256
+`db843643aa84328bdb6107876c497353f053288a9846eaf9fc70611e1c52cde8`.
+Three small callers compiled against the previous stage invoked the
+public `hibernateL2MetricsBinder` factory on the new starter JARs without
+recompilation. The final Maven run used four separate builds per Boot
+line and one fresh private cache per line. Counts below are runtime JARs.
+
+| Boot | Minimal, no core / core | L2, no core / core | L2 JVMs passed | Time for all four builds and probes |
+|---|---:|---:|---:|---:|
+| 2.7.18 | 31 / 34 | 32 / 35 | 7 | 126.25 s |
+| 3.5.7 | 33 / 36 | 34 / 37 | 7 | 115.65 s |
+| 4.0.0 | 34 / 37 | 59 / 62 | 7 | 227.57 s |
+
+All 45 process outcomes matched expectations, including the original
+negative controls. With core absent, each L2 probe checked the effective
+settings and absence of the binder. For enabled L2 the starter customizer
+set the cache flag on an empty map and preserved an explicit false.
+The original configuration exclusion and application-owned customizer
+were honored. These tests use a supplied instance and exclude toolkit
+JCache configuration; they do not prove a live cache hit without core.
+The Maven verifier passed 34 tests; Windows skipped one symlink case.
+
+The API review against the pinned 0.17.0 JARs found exactly three
+`ConditionalOnClass` changes on the original L2 configurations, one per
+Boot line, all source and binary compatible. All ten pinned JAR/POM pairs
+matched. The [metadata comparison](configuration-compatibility.md) reported
+40 to 45 visible properties for Boot 2, unchanged 52 for Boot 3 and
+50 for Boot 4. Only the five baseline gaps and five Boot 2 additions
+in each of the JAR and starter views were reported. No blockers. The
+offline repeat had identical findings SHA-256
+`6adfced73e3e297e5fb86e73d1510ca744b2283fe5be670d390c11930977e0d3`.
+
+The first Docker-enabled run passed 464 of 465 toolkit tests and all
+78 HTTP tests. Boot 3's `HAZELCAST_LOCAL` performance check with Near
+Cache measured 20.87 ms average warm reads against a 16.07 ms limit
+while Maven was also running. All 150 Boot 3 module tests passed on a
+separate rerun with unchanged code and thresholds (1.65 ms average).
+Both measurements recorded eight L2 hits. No toolkit or HTTP skips.
+The [meter gate](micrometer-compatibility.md) confirmed 102 tests.
+
+All nine staged Gradle combinations passed without skips: 13 Boot 2,
+21 Boot 3 and 12 Boot 4 checks on each of Hazelcast 5.7.0, 5.6.0 and
+5.5.0 (138 total). The positive integration stack, unlike the no-core
+map probes, exercised real cross-transaction L2 hits.
+
+All three frozen upgrade pairs and both Gradle logging comparisons
+passed, including the expected [Boot 2 limitation](#boot-2-logging).
+Boot 4 JVM, AOT JVM, negative controls and image inputs passed locally.
+These are not results for a Linux native executable or GitHub Actions.

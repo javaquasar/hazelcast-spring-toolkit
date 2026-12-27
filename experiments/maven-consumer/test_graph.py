@@ -132,9 +132,29 @@ class GraphTests(unittest.TestCase):
     def verify_stage(self, version=VERSION):
         return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
 
-    def verify_graph(self, *, with_core=True):
+    def verify_graph(self, *, with_core=True, l2=False):
         return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
-                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core)
+                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2)
+
+    def test_persistence_dependencies_are_required_only_in_l2_profiles(self):
+        for boot in ("2", "3", "4"):
+            with self.subTest(boot=boot):
+                self.select_profile(boot, with_core=False)
+                with self.assertRaisesRegex(ValueError, "Missing selected Maven artifact"):
+                    self.verify_graph(with_core=False, l2=True)
+                if boot == "2":
+                    self.dependency("javax.persistence", "javax.persistence-api", "2.2")
+                else:
+                    self.dependency("jakarta.persistence", "jakarta.persistence-api",
+                                    "3.1.0" if boot == "3" else "3.2.0")
+                if boot == "4":
+                    self.dependency("org.springframework.boot", "spring-boot-hibernate", "4.0.0")
+                    with self.assertRaisesRegex(ValueError, "hibernate-core"):
+                        self.verify_graph(with_core=False, l2=True)
+                    self.dependency("org.hibernate.orm", "hibernate-core", "7.1.8.Final")
+                self.verify_graph(with_core=False, l2=True)
+                with self.assertRaisesRegex(ValueError, "Unexpected persistence dependency"):
+                    self.verify_graph(with_core=False)
 
     def test_inventory_and_all_profiles(self):
         self.assertEqual(self.inventory, self.verify_stage())

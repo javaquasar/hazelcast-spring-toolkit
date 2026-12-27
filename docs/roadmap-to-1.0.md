@@ -33,6 +33,7 @@ to ship one of them without including later work.
 | [0.28.0](plan-0.28.0.md) | Restore default Boot 2 logging | A real toolkit event reaches the application logger; modern starters and standalone callers retain SLF4J 2 |
 | [0.29.0](plan-0.29.0.md) | Verify Maven starter consumers | Three Boot applications compiled by Maven, staged JAR and POM provenance, auto-configuration and event delivery |
 | [0.30.0](plan-0.30.0.md) | Make Near Cache metrics optional at startup | Boot 2 and 3 client startup without Micrometer core, Boot 4 parity and positive binder controls |
+| [0.31.0](plan-0.31.0.md) | Hibernate L2 startup and Boot 2 IDE metadata | Protect the public L2 configuration contract and require five client property definitions on Boot 2 |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -377,6 +378,15 @@ binder type even when metrics are off. [Guard the nested configuration](plan-0.3
 before Spring loads that type. Keep the starter usable in client mode
 without metrics, and preserve the [meter contract](micrometer-compatibility.md)
 when the dependency is present. Do not make Micrometer core mandatory.
+
+## 0.31.0 | Hibernate L2 and Boot 2 metadata
+
+The [0.30.0 checks](upgrade-guide.md#ci-confirmation-for-0300) left
+Hibernate L2 off. [Test the enabled path](plan-0.31.0.md) separately
+without Micrometer core. Preserve the L2 customizer, public factory
+signatures, ordering and application exclusions. Independently close
+the five Boot 2 IDE gaps without changing binding or runtime defaults.
+Keep the historical 0.17.0 metadata omissions visible.
 
 ## Compatibility decisions before 1.0
 

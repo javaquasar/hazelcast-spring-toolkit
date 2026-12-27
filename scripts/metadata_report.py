@@ -31,14 +31,16 @@ def closures(graph):
     return result
 
 
-def reviewed(inventory, graph, contract, side):
+def reviewed(inventory, graph, contract, side, version):
     findings = []
 
     def record(origin, key, category, blocking=True):
         findings.append(dict(scope="inventory", origin=origin, key=key, category=category,
                              side=side, blocking=blocking))
 
-    for module in (RUNTIME, *STARTERS[1:]):
+    boot2 = STARTERS[0]
+    required_starters = STARTERS if side == "candidate" else STARTERS[1:]
+    for module in (RUNTIME, *required_starters):
         if FINAL not in inventory[module]:
             record(module, FINAL, "missing-resource")
     expected = {}
@@ -60,6 +62,10 @@ def reviewed(inventory, graph, contract, side):
                 record(RUNTIME, key, "unexpected-metadata-default")
 
     legacy = {"hazelcast.client." + suffix: value for suffix, value in contract["legacyClient"].items()}
+    legacy_types = {"hazelcast.client." + suffix: value for suffix, value in contract["legacyClientTypes"].items()}
+    if legacy.keys() != legacy_types.keys():
+        raise ValueError("Legacy client defaults and types must cover the same keys")
+    previous_gaps = contract["previousGaps"].get(version, {}) if side == "previous" else {}
     for starter, modules in graph.items():
         keys = set()
         for name in modules:
@@ -69,8 +75,19 @@ def reviewed(inventory, graph, contract, side):
                 item = properties[key]
                 if "defaultValue" in item and json.dumps(item["defaultValue"]) != json.dumps(legacy[key]):
                     record(starter, key, "unexpected-legacy-default")
-        for key in sorted(legacy.keys() - keys):
-            known = key.removeprefix("hazelcast.client.") in contract["knownGaps"].get(starter, [])
+        coverage = keys
+        if side == "candidate" and starter == boot2:
+            owned = inventory[starter].get(FINAL, {}).get("properties", {})
+            coverage = owned.keys()
+            for key, expected_type in legacy_types.items():
+                if key in owned and owned[key].get("type") != expected_type:
+                    record(starter, key, "unexpected-legacy-type")
+                definitions = sum(key in sections.get("properties", {})
+                                  for name in modules for sections in inventory[name].values())
+                if definitions > 1:
+                    record(starter, key, "duplicate-client-key")
+        for key in sorted(legacy.keys() - coverage):
+            known = key.removeprefix("hazelcast.client.") in previous_gaps.get(starter, [])
             record(starter, key, "known-boot2-gap" if known else "missing-client-key", not known)
         for key in sorted(keys - expected.keys() - legacy.keys() - {"hazelcast.toolkit.near-cache"}):
             if key.startswith(("hazelcast.toolkit.", "hazelcast.client.")):
@@ -121,8 +138,10 @@ def report(config, repo, output):
     right, candidate = inspect(new, after)
     contract = read(CONTRACT)
     findings = compare(left, right, previous["closures"], candidate["closures"])
-    for side, inventory, details in (("previous", left, previous), ("candidate", right, candidate)):
-        findings.extend(reviewed(inventory, details["closures"], contract, side))
+    for side, version, inventory, details in (
+            ("previous", pins["version"], left, previous),
+            ("candidate", config["version"], right, candidate)):
+        findings.extend(reviewed(inventory, details["closures"], contract, side, version))
     findings.sort(key=lambda f: (f["scope"], f["origin"], f["key"], f["category"], f.get("side", "")))
     data = {"schema": 1, "previous": pins["version"], "candidate": config["version"],
             "revision": pins["revision"], "manifest": digest, "contract": sha(CONTRACT),

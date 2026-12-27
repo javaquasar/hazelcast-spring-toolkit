@@ -12,8 +12,14 @@ use separate isolated registries for the two families. Do not expect
   checks the optional configuration boundary, explicit opt-in, diagnostics
   and binder backoff on each Boot line. A filtered classloader alone cannot
   prove that the JVM can link the starter without Micrometer core. The
-  [Maven applications](plan-0.30.0.md#4-verification-and-delivery) also
+  [Maven applications](plan-0.31.0.md#delivery-and-verification) also
   compile and start without the library in fresh processes.
+- [L2 startup](plan-0.31.0.md#a1-capture-the-failure-before-changing-production-code)
+  uses a separate persistence classpath. Without core, enabling L2 still
+  supplies the Hibernate customizer, not a metrics binder. The probe
+  checks the minimal JCache property map and application precedence.
+  With core, metrics opt-in and an entity manager factory, binder creation
+  does not require a registry bean. Collecting meters still needs a registry.
 - [MeterContract](../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/metrics/test/MeterContract.java) compares names, exact tag pairs, ID
   types and instrument interfaces. Tag order and registration order do
   not matter. Ordinary counters cannot substitute for function counters.

@@ -44,6 +44,7 @@ public abstract class ConfigurationCompatibilityBindingTestSupport {
               client:
                 cluster-name: legacy-client
                 enterprise-license-key: synthetic-legacy
+                instance-name: legacy-instance
                 network:
                   cluster-members: ["192.0.2.2:5701"]
                   smart-routing: false
@@ -84,7 +85,12 @@ public abstract class ConfigurationCompatibilityBindingTestSupport {
             assertTrue(toolkit.getNetwork().getSeedMembers().isEmpty());
             assertEquals(Mode.CLIENT, toolkit.getInstance().getMode());
             assertEquals(SpringCache.Mode.JCACHE, toolkit.getSpringCache().getMode());
-            assertTrue(context.getBean(HazelcastClientProperties.class).getNetwork().isSmartRouting());
+            var legacyClient = context.getBean(HazelcastClientProperties.class);
+            assertEquals("dev", legacyClient.getClusterName());
+            assertEquals("", legacyClient.getEnterpriseLicenseKey());
+            assertEquals("", legacyClient.getInstanceName());
+            assertEquals(List.of(), legacyClient.getNetwork().getClusterMembers());
+            assertTrue(legacyClient.getNetwork().isSmartRouting());
             assertInstanceBean(context, "hazelcastInstance");
             assertEquals("dev", client.clientConfig.getClusterName());
             assertEquals(RoutingMode.ALL_MEMBERS,
@@ -260,6 +266,12 @@ public abstract class ConfigurationCompatibilityBindingTestSupport {
             var toolkit = context.getBean(HzToolkitProperties.class);
             assertEquals(rawSeeds, toolkit.getNetwork().getSeedMembers());
             if ("client".equals(mode)) {
+                var legacyClient = context.getBean(HazelcastClientProperties.class);
+                assertEquals("legacy-client", legacyClient.getClusterName());
+                assertTrue("synthetic-legacy".equals(legacyClient.getEnterpriseLicenseKey()), "Legacy client license binding");
+                assertEquals("legacy-instance", legacyClient.getInstanceName());
+                assertEquals(List.of("192.0.2.2:5701"), legacyClient.getNetwork().getClusterMembers());
+                assertFalse(legacyClient.getNetwork().isSmartRouting());
                 assertInstanceBean(context, "hazelcastInstance");
                 var config = capture.clientConfig;
                 assertEquals(cluster, config.getClusterName());

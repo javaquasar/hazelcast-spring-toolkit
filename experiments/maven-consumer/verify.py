@@ -19,7 +19,14 @@ from logging_checks import PROBE, ROOT, STACK, check_output, environment
 from upgrade import execute, git
 
 NO_CORE = ("no-core-default", "no-core-false", "no-core-true")
-VARIANTS = {"no-core": NO_CORE, "with-core": ("startup", "disabled", "normal", "empty", "suppressed")}
+L2_NO_CORE = ("l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")
+L2_MODES = (*L2_NO_CORE, "l2-with-core")
+VARIANTS = {
+    "no-core": NO_CORE,
+    "with-core": ("startup", "disabled", "normal", "empty", "suppressed"),
+    "l2-with-core": ("l2-with-core",),
+    "l2-no-core": L2_NO_CORE,
+}
 
 
 def read_report(raw, verified):
@@ -72,7 +79,7 @@ def check_child(proc, boot, nonce, mode):
             raise ValueError(f"{mode} control did not fail as expected")
         return "rejected"
     proc.check_returncode()
-    if mode == "startup" or mode in NO_CORE:
+    if mode == "startup" or mode in NO_CORE or mode in L2_MODES:
         results = [s for s in proc.stdout.splitlines() if s.startswith("STARTER_OK ")]
         suffix = "" if mode == "startup" else " " + mode
         if results != [f"STARTER_OK {boot} {nonce}{suffix}"]:
@@ -95,7 +102,7 @@ def maven(work, args, env):
     return proc.stdout
 
 
-def build(work, cache, repo, version, boot, properties, env, with_core):
+def build(work, cache, repo, version, boot, properties, env, with_core, l2):
     tools = maven(work, ["-version"], env)
     if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
         raise ValueError("Expected Maven 3.9.11 running on JDK 17")
@@ -114,19 +121,22 @@ def build(work, cache, repo, version, boot, properties, env, with_core):
         "-Dmaven.repo.local=" + str(cache), "-Dstage=" + repo.as_uri(),
         "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
         "-Dhz.version=" + properties["hazelcastVersion"],
-        "-Pboot" + boot + (",with-micrometer" if with_core else ""), "process-classes",
+        "-Pboot" + boot + (",with-micrometer" if with_core else "") + (",l2-boot" + boot if l2 else ""),
+        "process-classes",
     ], env)
 
 
 def probe(work, boot, origins, runtime, env, mode):
     nonce = uuid.uuid4().hex
-    starter = mode in ("startup", "disabled") or mode in NO_CORE
+    starter = mode in ("startup", "disabled") or mode in NO_CORE or mode in L2_MODES
     main = "smoke.StarterProbe" if starter else "logging.LoggingProbe"
     args = [f"-Dorigin.{name}={path}" for name, path in origins.items()]
     if mode == "suppressed":
         args.append("-Dlogging.level.io.github.javaquasar.hazelcast.toolkit=OFF")
-    if mode in ("no-core-true", "no-core-false"):
-        args.append("-Dhazelcast.toolkit.metrics.enabled=" + mode.removeprefix("no-core-"))
+    if mode in L2_MODES:
+        args.append("-Dhazelcast.toolkit.hibernate.l2.enabled=" + str(mode != "l2-off").lower())
+    if mode in ("no-core-true", "no-core-false", "l2-false", "l2-true", "l2-with-core"):
+        args.append("-Dhazelcast.toolkit.metrics.enabled=" + str(mode.endswith("-true")).lower())
     args.extend(["-cp", os.pathsep.join(map(str, [work / "target/classes", *runtime])),
                  main, boot, nonce, {"suppressed": "normal", "startup": "normal"}.get(mode, mode)])
     proc = execute(env["JAVA_HOME"], "java", args, work, env, capture_output=True,
@@ -145,8 +155,9 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
         if not javac:
             raise ValueError("Expected JAVA_HOME or javac on PATH")
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
-    with_core = report["variant"] == "with-core"
-    build(work, cache, repo, version, boot, properties, env, with_core)
+    with_core = report["variant"] in ("with-core", "l2-with-core")
+    l2 = report["variant"].startswith("l2-")
+    build(work, cache, repo, version, boot, properties, env, with_core, l2)
     target = work / "target"
     tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
@@ -158,7 +169,7 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
 
     runtime = classpath("runtime")
     origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
-                                      tree, classpath("compile"), runtime, with_core=with_core)
+                                      tree, classpath("compile"), runtime, with_core=with_core, l2=l2)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
     failed = []

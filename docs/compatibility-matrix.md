@@ -17,8 +17,8 @@ Java 17 or newer.
 
 ## Application Logging
 
-The 0.30.0 development candidate checks these default logging stacks
-with Gradle and [Maven 3.9.11](upgrade-guide.md#0300-local-review).
+The 0.31.0 development candidate checks these default logging stacks
+with Gradle and [Maven 3.9.11](plan-0.31.0.md#delivery-and-verification).
 Maven covers Hazelcast 5.7.0 only; the older runtime checks use Gradle.
 The application selects and configures the backend. No toolkit artifact
 adds a logging provider. These are exact checks, not supported version ranges.
@@ -42,7 +42,13 @@ case retains the JCache API and any Boot-managed observation libraries.
 With core missing, no Near Cache binder is created, even on explicit
 opt-in. With core present, the [meter contract](micrometer-compatibility.md)
 and application-provided binder precedence still apply. This check
-does not cover missing JCache API or Hibernate L2 without core.
+does not cover a missing JCache API.
+
+Separate [Hibernate L2 probes](plan-0.31.0.md#reproduction-on-0300)
+on Boot 2.7.18, 3.5.7 and 4.0.0 check the customizer with and without
+core, including the Boot 4 Hibernate module. The no-core test invokes
+the customizer on a map; it is not evidence of a cache hit. Real
+cross-transaction hits are checked separately with the integration stack.
 
 ## Hazelcast Version Policy
 

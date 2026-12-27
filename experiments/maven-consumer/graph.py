@@ -205,7 +205,7 @@ def selected_coordinates(tree):
     return [f"{group}:{artifact}:{revision}" for (group, artifact), (revision, _) in selected.items()]
 
 
-def _verify_selection(selected, direct, version, boot, *, with_core):
+def _verify_selection(selected, direct, version, boot, *, with_core, l2=False):
     starter = "hazelcast-toolkit-spring-boot" + boot
     expected_toolkit = {**SUPPORT, starter: "compile"}
     boot_version, slf4j, logback, micrometer_core = PROFILES[boot]
@@ -224,6 +224,21 @@ def _verify_selection(selected, direct, version, boot, *, with_core):
     if boot != "2":
         for name in ("micrometer-observation", "micrometer-commons"):
             required[("io.micrometer", name)] = (micrometer_core, "compile")
+    javax = ("javax.persistence", "javax.persistence-api")
+    jakarta = ("jakarta.persistence", "jakarta.persistence-api")
+    hibernate = (BOOT, "spring-boot-hibernate")
+    orm = ("org.hibernate.orm", "hibernate-core")
+    if l2:
+        if boot == "2":
+            required[javax] = ("2.2", "compile")
+        else:
+            required[jakarta] = ("3.1.0" if boot == "3" else "3.2.0", "compile")
+        if boot == "4":
+            required[hibernate] = ("4.0.0", "compile")
+            required[orm] = ("7.1.8.Final", "compile")
+    for key in (javax, jakarta, hibernate, orm):
+        if key in selected and key not in required:
+            raise ValueError(f"Unexpected persistence dependency: {':'.join(key)}")
     if with_core:
         required[MICROMETER_CORE] = micrometer_core, "compile"
     elif MICROMETER_CORE in selected:
@@ -306,14 +321,14 @@ def _verify_jar(path, key, gav, boot, *, with_core):
 
 def verify_graph(
     repo: Path, inventory: dict, cache: Path, version: str, boot: str, tree: dict,
-    compile_cp: list[Path], runtime_cp: list[Path], *, with_core: bool,
+    compile_cp: list[Path], runtime_cp: list[Path], *, with_core: bool, l2: bool = False,
 ) -> tuple[dict[str, Path], list[dict]]:
     """Return canonical runtime origins and path-free evidence in classpath order."""
     _snapshot(version)
     if boot not in PROFILES:
         raise ValueError(f"Unexpected Boot profile: {boot}")
     selected, direct = _selected(tree)
-    _verify_selection(selected, direct, version, boot, with_core=with_core)
+    _verify_selection(selected, direct, version, boot, with_core=with_core, l2=l2)
     repo, cache = _resolve(repo), _resolve(cache)
     if not repo.is_dir() or not cache.is_dir() or cache.is_relative_to(repo) or repo.is_relative_to(cache):
         raise ValueError("Expected separate stage and private Maven cache directories")

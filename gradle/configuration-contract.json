@@ -56,11 +56,20 @@
     "network.cluster-members": [],
     "network.smart-routing": true
   },
-  "knownGaps": {
-    "hazelcast-toolkit-spring-boot2": [
-      "cluster-name", "enterprise-license-key", "instance-name",
-      "network.cluster-members", "network.smart-routing"
-    ]
+  "legacyClientTypes": {
+    "cluster-name": "java.lang.String",
+    "enterprise-license-key": "java.lang.String",
+    "instance-name": "java.lang.String",
+    "network.cluster-members": "java.util.List<java.lang.String>",
+    "network.smart-routing": "java.lang.Boolean"
+  },
+  "previousGaps": {
+    "0.17.0": {
+      "hazelcast-toolkit-spring-boot2": [
+        "cluster-name", "enterprise-license-key", "instance-name",
+        "network.cluster-members", "network.smart-routing"
+      ]
+    }
   },
   "mapEntryFields": [
     "time-to-live-seconds", "max-idle-seconds", "invalidate-on-change",
