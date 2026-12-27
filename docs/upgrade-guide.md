@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.28.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.29.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.28.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.29.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -136,7 +136,7 @@ parity check.
 
 ## Boot 2 Logging
 
-**Before trying 0.28.0-SNAPSHOT**, check whether your application calls
+**Before trying 0.28.0 or later**, check whether your application calls
 SLF4J 2 methods such as `Logger.atInfo()` and how it obtains the API.
 This is a local development candidate, not a published release. The Boot 2
 starter now requests 1.7.36 on its own dependency paths, matching the
@@ -327,7 +327,7 @@ resolution. The same baseline-compiled probe ran on each graph.
 | Candidate plus direct core or scan-reflections, tested separately | 2.0.16 | NOP | 0 |
 | Same two direct cases with the [targeted exclusion](#boot-2-logging) | 1.7.36 | Logback | 1 |
 
-**Decision required before merge:** the Boot 2 fluent caller compiled
+**Compatibility impact:** the Boot 2 fluent caller compiled
 against 0.17.0 failed at `Logger.atInfo()` with `NoSuchMethodError` on
 the candidate, and recompiling it failed on the same missing method.
 The common-API caller passed both ways. Standalone core and scan-api
@@ -345,3 +345,70 @@ toolkit INFO and a successful process returning no report were both
 rejected. All eight harness controls and six frozen primary launches
 passed. Boot 4 JVM, AOT JVM, negative controls and image inputs passed.
 Linux native execution and PR checks remain unverified locally.
+
+### CI confirmation for 0.28.0
+
+[PR #33](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/33)
+merged as `2487a3b764b725c9735076f9ea408bc2037ecd74`. The accepted
+trade-off restores default Boot 2 logging at the cost of the transitive
+SLF4J 2 API. [Migrate and rebuild fluent callers](#boot-2-logging)
+before switching. The merge did not publish a release.
+
+[All 23 checks](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/33#issuecomment-8109601340)
+passed on the first attempt at `c64200e8780c6bbe47ed1354cec81b0def2a79df`,
+including [all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52041880207).
+The [compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52041852225)
+used one CI stage, manifest SHA-256
+`0251ba0036200df7a1aae5dd83de1f307cadec3fb5780b02d1d69b6add54f960`.
+The 14 reports covered nine staged consumers (18 main and test logging
+checks), three frozen upgrade pairs and two logging comparisons. Both
+module and POM-only comparisons ran under Gradle, not Maven.
+The [native probe](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52041852225/job/160912685467)
+completed both exchanges on distinct ports 40433 and 36093.
+
+## 0.29.0 local review
+
+The [Maven fixture](../experiments/maven-consumer/pom.xml) ran on Windows
+with Maven 3.9.11 and Java 17 on a working tree based on `2487a3b`.
+The 350-file stage for `0.29.0-SNAPSHOT` had manifest SHA-256
+`d3a86c017be4113c127ae9090fad9d704397a9661f1f661e306061e119876084`.
+Each profile used an empty private Maven repository and verified seven
+toolkit JAR/POM pairs. Both Hazelcast dependencies resolved to 5.7.0.
+No SLF4J or Logback overrides were supplied.
+
+| Boot | Runtime JARs | SLF4J | Logback | Micrometer core | Normal / empty toolkit events |
+|---|---:|---|---|---|---|
+| 2.7.18 | 34 | 1.7.36 | 1.2.12 | 1.9.17 | 1 / 0 |
+| 3.5.7 | 36 | 2.0.17 | 1.5.20 | 1.15.5 | 1 / 0 |
+| 4.0.0 | 37 | 2.0.17 | 1.5.21 | 1.16.0 | 1 / 0 |
+
+With just the Boot starter, toolkit starter, Hazelcast pair and JCache
+API, Boot 2 compiled but startup failed while inspecting
+`ClientNearCacheMetricsConfiguration`: `MeterBinder` was missing even
+with metrics off. Add `io.micrometer:micrometer-core` under the Boot BOM
+if it is not already present. The fixture includes it for all three
+profiles. A follow-up should test moving the optional class condition to
+the configuration class before changing the starter contract.
+
+Every profile bound a unique cluster name and obtained a factory from the
+toolkit's own auto-configuration. The [startup check](../experiments/maven-consumer/src/main/java/smoke/StarterProbe.java)
+supplied a Hazelcast instance and excluded toolkit JCache configuration.
+It did not connect to a server. Separate JVMs on the same Maven graph
+verified logging. Excluding the toolkit configuration removed the factory;
+suppressing toolkit INFO preserved the application marker but lost the
+toolkit event. Both controls were rejected on each profile.
+
+This tests the [candidate application](plan-0.29.0.md#4-verification-and-ci),
+not a Maven upgrade from 0.17.0, a signed bundle or a Central download.
+
+The verifier passed 24 tests; Windows skipped the symlink case because
+creating one was not permitted. The Docker-enabled toolkit modules
+passed 450 tests (including 87 meter checks) plus 78 HTTP tests.
+All nine staged Gradle consumers passed without skips: 13/21/12 tests
+on Boot 2/3/4 per Hazelcast version. All three frozen upgrade pairs
+passed. Both Gradle logging comparisons reproduced the expected baseline
+NOP behavior; the [Boot 2 linkage limitation](#boot-2-logging) remains.
+There were no Java API findings or blocking metadata differences. The
+same five Boot 2 IDE gaps were present on both sides. Boot 4 JVM, AOT JVM,
+negative controls and image inputs passed. Linux native execution and
+PR checks are not part of this local result.

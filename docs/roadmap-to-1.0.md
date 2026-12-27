@@ -31,6 +31,7 @@ to ship one of them without including later work.
 | [0.26.0](plan-0.26.0.md) | Verify passive Actuator HTTP contracts | Summary schema, health visibility and readiness vs liveness over HTTP on Boot 2/3/4 |
 | [0.27.0](plan-0.27.0.md) | Rehearse an upgrade from published 0.17.0 | Three unchanged consumer binaries and configurations, paired runtime checks and a tested upgrade guide |
 | [0.28.0](plan-0.28.0.md) | Restore default Boot 2 logging | A real toolkit event reaches the application logger; modern starters and standalone callers retain SLF4J 2 |
+| [0.29.0](plan-0.29.0.md) | Verify Maven starter consumers | Three Boot applications compiled by Maven, staged JAR and POM provenance, auto-configuration and event delivery |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -357,6 +358,15 @@ even though both Boot 2 runs used a no-op logger. Verify
 Keep the fix local to Boot 2, test existing SLF4J 2 callers and preserve
 the strict comparison of unchanged external dependencies. Treat an
 application that declares additional toolkit modules as a separate case.
+
+## 0.29.0 | Maven starter consumers
+
+The [0.28.0 POM-only check](upgrade-guide.md#ci-confirmation-for-0280)
+still used Gradle. [Run Maven itself](plan-0.29.0.md) with the Boot 2,
+3 and 4 BOMs, Java 17 and aligned Hazelcast 5.7.0. Test the documented
+dependencies against the same stage as the Gradle matrix. Verify which
+classes load, which toolkit beans start and whether a real toolkit event
+reaches the application. Keep publication and native CI fixes separate.
 
 ## Compatibility decisions before 1.0
 

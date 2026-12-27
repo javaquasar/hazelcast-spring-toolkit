@@ -17,7 +17,9 @@ Java 17 or newer.
 
 ## Application Logging
 
-The 0.28.0 development candidate targets these default Gradle stacks.
+The 0.29.0 development candidate checks these default logging stacks
+with Gradle and [Maven 3.9.11](upgrade-guide.md#0290-local-review).
+Maven covers Hazelcast 5.7.0 only; the older runtime checks use Gradle.
 The application selects and configures the backend. No toolkit artifact
 adds a logging provider. These are exact checks, not supported version ranges.
 

@@ -4,10 +4,17 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.29.0 milestone (in development)
+
+Added [Maven starter verification](plan-0.29.0.md) for all three Boot
+lines on Java 17 and Hazelcast 5.7.0. It checks the selected dependencies,
+staged JARs and POMs, auto-configuration and application logging. No
+published dependency or public API changes.
+
 ## 0.28.0 milestone (in development)
 
 The Boot 2 starter now requests SLF4J 1.7.36 so its default Logback 1.2
-binding can deliver events. **Compatibility decision pending:** Boot 2
+binding can deliver events. **Compatibility change:** Boot 2
 callers using SLF4J 2 methods through the starter must migrate before
 upgrading. See [logging and direct dependencies](upgrade-guide.md#boot-2-logging).
 Standalone modules retain their SLF4J 2 exports. Added logging checks

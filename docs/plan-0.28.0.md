@@ -1,7 +1,8 @@
 # 0.28.0 plan: restore application logging on Spring Boot 2
 
-**Status: implemented locally, pending compatibility decision and CI.**
-See the [Boot 2 migration](upgrade-guide.md#boot-2-logging) and the
+**Status: merged in PR #33, not released.** See the
+[compatibility decision and CI results](upgrade-guide.md#ci-confirmation-for-0280),
+the [Boot 2 migration](upgrade-guide.md#boot-2-logging) and the
 [local review](upgrade-guide.md#0280-local-review).
 Base: main `8d32901` after
 [PR #32](upgrade-guide.md#ci-confirmation-for-0270). This is a development

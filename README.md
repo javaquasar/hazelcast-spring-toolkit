@@ -63,14 +63,44 @@ hazelcast:
 implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:<version>'
 ```
 
-**Maven:**
+**Maven** (Spring Boot 3.5.7 BOM imported, Java 17):
 ```xml
-<dependency>
-    <groupId>io.github.javaquasar</groupId>
-    <artifactId>hazelcast-toolkit-spring-boot3</artifactId>
-    <version>${version}</version>
-</dependency>
+<dependencies>
+    <dependency>
+        <groupId>io.github.javaquasar</groupId>
+        <artifactId>hazelcast-toolkit-spring-boot3</artifactId>
+        <version>${toolkit.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>com.hazelcast</groupId>
+        <artifactId>hazelcast</artifactId>
+        <version>5.7.0</version>
+    </dependency>
+    <dependency>
+        <groupId>com.hazelcast</groupId>
+        <artifactId>hazelcast-spring</artifactId>
+        <version>5.7.0</version>
+    </dependency>
+    <dependency>
+        <groupId>javax.cache</groupId>
+        <artifactId>cache-api</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>io.micrometer</groupId>
+        <artifactId>micrometer-core</artifactId>
+    </dependency>
+</dependencies>
 ```
+
+Set `toolkit.version` to an available release. For a local snapshot, use
+the [Maven consumer fixture](experiments/maven-consumer/pom.xml) and
+[verification commands](docs/plan-0.29.0.md#4-verification-and-ci).
+The fixture manages both Hazelcast versions explicitly so an imported
+Boot BOM cannot select an older pair. It leaves the logging stack to Boot.
 
 Published Maven artifact IDs use the `hazelcast-toolkit-*` prefix, for example:
 
@@ -112,7 +142,9 @@ Add these explicitly when your application layout requires them:
   scanner-driven configuration directly.
 - `io.micrometer:micrometer-core`
   Needed when toolkit metrics are enabled in an application that does not
-  already bring Micrometer through its own starter stack.
+  already bring Micrometer through its own starter stack. Include it for
+  the Boot 2 client configuration even with metrics off: Spring can load
+  the binder type while inspecting the configuration.
 - `com.hazelcast:hazelcast-hibernate`
   Needed for native Hibernate L2 modes such as `HAZELCAST_LOCAL` or
   `HAZELCAST`.

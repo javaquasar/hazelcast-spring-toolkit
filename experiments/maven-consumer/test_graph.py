@@ -1,0 +1,276 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from graph import verify_graph, verify_stage
+
+
+GROUP = "io.github.javaquasar"
+VERSION = "0.29.0-SNAPSHOT"
+STAMP = "0.29.0-20260101.000000-1"
+SUPPORT = ("core", "metrics-spring", "runtime", "scan-api", "scan-reflections", "spring-common")
+MODULES = SUPPORT + ("spring-boot2", "spring-boot3", "spring-boot4", "test")
+PROVIDER = "META-INF/services/org.slf4j.spi.SLF4JServiceProvider"
+BINDER = "org/slf4j/impl/StaticLoggerBinder.class"
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def directory(group, artifact, version):
+    return Path(*group.split("."), artifact, version)
+
+
+def jar(path, entries):
+    with ZipFile(path, "w") as archive:
+        for name, value in entries.items():
+            archive.writestr(name, value)
+
+
+class GraphTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve(strict=True)
+        self.repo = root / "stage with spaces"
+        self.cache = root / "private cache"
+        self.manifest = root / "manifest.json"
+        for suffix in MODULES:
+            artifact = "hazelcast-toolkit-" + suffix
+            stage = self.repo / directory(GROUP, artifact, VERSION)
+            stage.mkdir(parents=True)
+            metadata = f"""<metadata><groupId>{GROUP}</groupId><artifactId>{artifact}</artifactId>
+                <version>{VERSION}</version><versioning><snapshotVersions>
+                <snapshotVersion><extension>pom</extension><value>{STAMP}</value></snapshotVersion>
+                <snapshotVersion><extension>jar</extension><value>{STAMP}</value></snapshotVersion>
+                <snapshotVersion><extension>jar</extension><classifier>sources</classifier>
+                <value>{STAMP}</value></snapshotVersion>
+                </snapshotVersions></versioning></metadata>"""
+            (stage / "maven-metadata.xml").write_text(metadata, encoding="utf-8")
+            (stage / f"{artifact}-{STAMP}.pom").write_text(
+                f"<project><groupId>{GROUP}</groupId><artifactId>{artifact}</artifactId>"
+                f"<version>{VERSION}</version></project>", encoding="utf-8"
+            )
+            jar(stage / f"{artifact}-{STAMP}.jar", {"payload": artifact})
+        self.write_manifest()
+        self.select_profile("2")
+
+    def write_manifest(self):
+        self.inventory = {
+            path.relative_to(self.repo).as_posix(): sha(path)
+            for path in self.repo.rglob("*") if path.is_file()
+        }
+        self.manifest.write_text(json.dumps(self.inventory), encoding="utf-8")
+
+    def select_profile(self, boot):
+        self.boot = boot
+        self.tree = {"groupId": "fixture", "artifactId": "consumer", "version": "1",
+                     "type": "jar", "scope": "", "classifier": "", "children": []}
+        self.paths = {}
+        self.compile_cp = []
+        self.runtime_cp = []
+        starter = self.toolkit("spring-boot" + boot)
+        for suffix in SUPPORT:
+            child = self.toolkit(suffix, "runtime" if suffix == "scan-reflections" else "compile")
+            self.tree["children"].remove(child)
+            starter.setdefault("children", []).append(child)
+        boot_version, slf4j, logback = {
+            "2": ("2.7.18", "1.7.36", "1.2.12"),
+            "3": ("3.5.7", "2.0.17", "1.5.20"),
+            "4": ("4.0.0", "2.0.17", "1.5.21"),
+        }[boot]
+        for artifact in ("spring-boot", "spring-boot-autoconfigure", "spring-boot-starter"):
+            self.dependency("org.springframework.boot", artifact, boot_version)
+        for artifact in ("hazelcast", "hazelcast-spring"):
+            self.dependency("com.hazelcast", artifact, "5.7.0")
+        self.dependency("org.slf4j", "slf4j-api", slf4j)
+        self.dependency("ch.qos.logback", "logback-core", logback)
+        self.dependency("ch.qos.logback", "logback-classic", logback, entries={
+            BINDER if boot == "2" else PROVIDER: "expected"
+        })
+
+    def toolkit(self, suffix, scope="compile"):
+        artifact = "hazelcast-toolkit-" + suffix
+        return self.dependency(GROUP, artifact, VERSION, scope)
+
+    def dependency(self, group, artifact, version, scope="compile", entries=None):
+        rel = directory(group, artifact, version)
+        cache = self.cache / rel
+        cache.mkdir(parents=True, exist_ok=True)
+        path = cache / f"{artifact}-{version}.jar"
+        if group == GROUP and version == VERSION:
+            for ext in ("pom", "jar"):
+                (cache / f"{artifact}-{version}.{ext}").write_bytes(
+                    (self.repo / rel / f"{artifact}-{STAMP}.{ext}").read_bytes()
+                )
+        else:
+            jar(path, entries or {"payload": artifact})
+        self.paths[artifact] = path
+        self.runtime_cp.append(path)
+        if scope == "compile":
+            self.compile_cp.append(path)
+        node = {"groupId": group, "artifactId": artifact, "version": version,
+                "type": "jar", "scope": scope, "classifier": "", "optional": "false"}
+        self.tree["children"].append(node)
+        return node
+
+    def verify_stage(self, version=VERSION):
+        return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
+
+    def verify_graph(self):
+        return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
+                            self.tree, self.compile_cp, self.runtime_cp)
+
+    def test_inventory_and_all_profiles(self):
+        self.assertEqual(self.inventory, self.verify_stage())
+        for boot in ("2", "3", "4"):
+            with self.subTest(boot=boot):
+                self.select_profile(boot)
+                self.runtime_cp.reverse()
+                origins, report = self.verify_graph()
+                self.assertEqual(self.paths, origins)
+                self.assertEqual([sha(path) for path in self.runtime_cp],
+                                 [row["sha256"] for row in report])
+                self.assertEqual(f"ch.qos.logback:logback-classic:{self.paths['logback-classic'].parent.name}",
+                                 report[0]["gav"])
+                self.assertNotIn(str(self.cache), json.dumps(report))
+
+    def test_manifest_digest_and_expected_version_are_independent(self):
+        with self.assertRaisesRegex(ValueError, "manifest.*digest"):
+            verify_stage(self.repo, self.manifest, "0" * 64, VERSION)
+        with self.assertRaisesRegex(ValueError, "0.30.0-SNAPSHOT"):
+            self.verify_stage("0.30.0-SNAPSHOT")
+
+    def test_stage_inventory_rejects_altered_and_extra_file(self):
+        target = next(self.repo.rglob("hazelcast-toolkit-core-*.pom"))
+        with self.subTest("extra"):
+            extra = target.with_suffix(".extra")
+            extra.write_bytes(b"extra")
+            with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*extra"):
+                self.verify_stage()
+            extra.unlink()
+        target.write_bytes(b"substituted")
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*pom"):
+            self.verify_stage()
+
+    def test_manifest_cannot_point_snapshot_metadata_outside_stage(self):
+        artifact = "hazelcast-toolkit-core"
+        metadata = self.repo / directory(GROUP, artifact, VERSION) / "maven-metadata.xml"
+        metadata.write_text(metadata.read_text(encoding="utf-8").replace(STAMP, "../other"),
+                            encoding="utf-8")
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*snapshot"):
+            self.verify_stage()
+
+    def test_substituted_pom_at_normalized_snapshot_path(self):
+        target = self.paths["hazelcast-toolkit-core"].with_suffix(".pom")
+        target.write_bytes(b"substituted")
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*pom"):
+            self.verify_graph()
+
+    def test_warmed_cache_timestamped_pom_cannot_hide_bad_normalized_pom(self):
+        artifact = "hazelcast-toolkit-core"
+        target = self.paths[artifact].with_suffix(".pom")
+        target.with_name(f"{artifact}-{STAMP}.pom").write_bytes(target.read_bytes())
+        target.write_bytes(b"old cached POM")
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*pom"):
+            self.verify_graph()
+
+    def test_warmed_cache_rejects_an_older_timestamped_pom(self):
+        artifact = "hazelcast-toolkit-core"
+        target = self.paths[artifact].with_name(f"{artifact}-0.29.0-20250101.000000-1.pom")
+        target.write_bytes(b"old cached POM")
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*20250101.*pom"):
+            self.verify_graph()
+
+    def test_timestamped_cache_payloads_are_accepted(self):
+        artifact = "hazelcast-toolkit-core"
+        old = self.paths[artifact]
+        new = old.with_name(f"{artifact}-{STAMP}.jar")
+        old.rename(new)
+        old.with_suffix(".pom").rename(new.with_suffix(".pom"))
+        self.compile_cp[self.compile_cp.index(old)] = new
+        self.runtime_cp[self.runtime_cp.index(old)] = new
+        self.assertEqual(new, self.verify_graph()[0][artifact])
+
+    def test_swapped_jar_at_valid_cache_path(self):
+        target = self.paths["hazelcast-toolkit-runtime"]
+        target.write_bytes(self.paths["hazelcast-toolkit-core"].read_bytes())
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-runtime.*jar"):
+            self.verify_graph()
+
+    def test_missing_transitive_in_graph_and_classpaths(self):
+        starter = self.tree["children"][0]
+        starter["children"] = [node for node in starter["children"]
+                               if node["artifactId"] != "hazelcast-toolkit-scan-api"]
+        target = self.paths["hazelcast-toolkit-scan-api"]
+        self.compile_cp.remove(target)
+        self.runtime_cp.remove(target)
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-scan-api"):
+            self.verify_graph()
+
+    def test_other_starter_and_mixed_toolkit_version(self):
+        with self.subTest("other starter"):
+            node = self.toolkit("spring-boot3")
+            with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-spring-boot3"):
+                self.verify_graph()
+            self.tree["children"].remove(node)
+            self.compile_cp.pop()
+            self.runtime_cp.pop()
+        self.tree["children"][0]["children"][0]["version"] = "0.28.0-SNAPSHOT"
+        with self.assertRaisesRegex(ValueError, "hazelcast-toolkit-core.*0.28.0-SNAPSHOT"):
+            self.verify_graph()
+
+    def test_extra_provider_by_jar_content_not_artifact_name(self):
+        self.dependency("example", "innocent-looking", "1", "runtime",
+                        {PROVIDER: "example.ExtraProvider"})
+        with self.assertRaisesRegex(ValueError, "provider.*example:innocent-looking:1"):
+            self.verify_graph()
+
+    def test_wrong_version_and_missing_second_hazelcast_artifact(self):
+        node = next(node for node in self.tree["children"] if node["artifactId"] == "hazelcast-spring")
+        node["version"] = "5.5.0"
+        with self.assertRaisesRegex(ValueError, "com.hazelcast:hazelcast-spring.*5.5.0"):
+            self.verify_graph()
+        self.tree["children"].remove(node)
+        with self.assertRaisesRegex(ValueError, "com.hazelcast:hazelcast-spring"):
+            self.verify_graph()
+
+    def test_runtime_scope_and_unlisted_classpath_file(self):
+        scan = self.paths["hazelcast-toolkit-scan-reflections"]
+        self.compile_cp.append(scan)
+        with self.assertRaisesRegex(ValueError, "compile classpath.*hazelcast-toolkit-scan-reflections"):
+            self.verify_graph()
+        self.compile_cp.pop()
+        self.runtime_cp.append(self.repo / scan.relative_to(self.cache))
+        with self.assertRaisesRegex(ValueError, "runtime classpath.*hazelcast-toolkit-scan-reflections"):
+            self.verify_graph()
+
+    def test_duplicate_selected_artifact_is_not_an_omitted_conflict(self):
+        starter = self.tree["children"][0]
+        duplicate = {"groupId": "com.hazelcast", "artifactId": "hazelcast", "version": "5.1.7",
+                     "type": "jar", "scope": "compile", "classifier": ""}
+        starter["children"].append(duplicate)
+        with self.assertRaisesRegex(ValueError, "com.hazelcast:hazelcast"):
+            self.verify_graph()
+        duplicate["omitted"] = "conflict"
+        self.verify_graph()
+
+    def test_classpath_cannot_use_an_alias_to_private_cache(self):
+        alias = self.cache.parent / "alias"
+        try:
+            os.symlink(self.cache, alias, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        self.runtime_cp = [alias / path.relative_to(self.cache) for path in self.runtime_cp]
+        with self.assertRaisesRegex(ValueError, "runtime classpath"):
+            self.verify_graph()
+
+
+if __name__ == "__main__":
+    unittest.main()

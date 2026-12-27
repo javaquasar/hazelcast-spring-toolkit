@@ -1,0 +1,185 @@
+"""Build isolated Maven applications against the exact Gradle compatibility stage."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "upgrade"))
+from logging_checks import PROBE, ROOT, STACK, check_output, environment
+from upgrade import execute, git
+
+
+def check_reports(reports, profiles, identity):
+    if sorted(r["profile"] for r in reports) != sorted(profiles):
+        raise ValueError("Missing or duplicate Maven profiles")
+    for report in reports:
+        if report.get("status") != "passed" or any(report.get(k) != v for k, v in identity.items()):
+            raise ValueError("Failed or stale Maven evidence")
+
+
+def check_child(proc, boot, nonce, mode):
+    output = proc.stdout + proc.stderr
+    if re.search(r"SLF4J.*(?:ignoring|ignored|multiple|no SLF4J providers)", output, re.I):
+        raise ValueError("Unexpected SLF4J binding warning")
+    if mode in ("suppressed", "disabled"):
+        if mode == "disabled":
+            markers = [s for s in proc.stderr.splitlines() if s.startswith("MISSING_TOOLKIT_BEAN")]
+            rejected = markers == [f"MISSING_TOOLKIT_BEAN {boot} {nonce}"] and "STARTER_OK " not in output
+        else:
+            reason = (f"AssertionError: Expected 1 toolkit INFO events for logging.probe.{nonce}, "
+                      "got 0 matching and 0 captured")
+            rejected = (proc.stdout.count("APP_MARKER_" + nonce) == 1
+                        and sum(s.endswith(reason) for s in proc.stderr.splitlines()) == 1
+                        and "LOGGING_OK " not in output)
+        if proc.returncode != 1 or not rejected:
+            raise ValueError(f"{mode} control did not fail as expected")
+        return "rejected"
+    proc.check_returncode()
+    if mode == "startup":
+        results = [s for s in proc.stdout.splitlines() if s.startswith("STARTER_OK ")]
+        if results != [f"STARTER_OK {boot} {nonce}"]:
+            raise ValueError("Missing or stale startup proof")
+        return "passed"
+    return check_output(proc.stdout, nonce, mode)
+
+
+def maven(work, args, env):
+    launcher = shutil.which("mvn.cmd" if os.name == "nt" else "mvn")
+    if not launcher:
+        raise ValueError("Maven 3.9.11 not found on PATH")
+    command = [launcher, *args]
+    env = dict(env, MAVEN_SKIP_RC="1", MAVEN_BASEDIR=str(work))
+    proc = subprocess.run(command, cwd=work, env=env, capture_output=True, timeout=600,
+                          text=True, encoding="utf-8", errors="replace")
+    if proc.returncode:
+        print((proc.stdout + proc.stderr)[-2400:], file=sys.stderr)
+        raise ValueError(f"Maven failed ({proc.returncode})")
+    return proc.stdout
+
+
+def build(work, repo, version, boot, properties, env):
+    tools = maven(work, ["-version"], env)
+    if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
+        raise ValueError("Expected Maven 3.9.11 running on JDK 17")
+    settings = work / "settings.xml"
+    settings.write_text("<settings/>", encoding="utf-8")
+    shutil.copyfile(HERE / "pom.xml", work / "pom.xml")
+    shutil.copytree(HERE / "src", work / "src")
+    source = work / "src/main/java/logging"
+    source.mkdir()
+    shutil.copyfile(PROBE, source / PROBE.name)
+    spring = properties[f"springBoot{boot}Version"]
+    if spring != STACK[boot][0] or properties["hazelcastVersion"] != "5.7.0":
+        raise ValueError("Review Maven compatibility expectations for this stack")
+    maven(work, [
+        "-B", "-ntp", "-s", "settings.xml", "-gs", "settings.xml",
+        "-Dmaven.repo.local=" + str(work / "cache"), "-Dstage=" + repo.as_uri(),
+        "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
+        "-Dhz.version=" + properties["hazelcastVersion"], "-Pboot" + boot, "process-classes",
+    ], env)
+
+
+def probe(work, boot, origins, runtime, env, mode):
+    nonce = uuid.uuid4().hex
+    starter = mode in ("startup", "disabled")
+    main = "smoke.StarterProbe" if starter else "logging.LoggingProbe"
+    args = [f"-Dorigin.{name}={path}" for name, path in origins.items()]
+    if mode == "suppressed":
+        args.append("-Dlogging.level.io.github.javaquasar.hazelcast.toolkit=OFF")
+    args.extend(["-cp", os.pathsep.join(map(str, [work / "target/classes", *runtime])),
+                 main, boot, nonce, {"suppressed": "normal", "startup": "normal"}.get(mode, mode)])
+    proc = execute(env["JAVA_HOME"], "java", args, work, env, capture_output=True,
+                   text=True, encoding="utf-8", errors="replace")
+    try:
+        return check_child(proc, boot, nonce, mode)
+    except (ValueError, subprocess.CalledProcessError):
+        print((proc.stdout + proc.stderr)[-2000:], file=sys.stderr)
+        raise
+
+
+def verify_profile(work, repo, inventory, version, boot, properties, report):
+    from graph import selected_coordinates, verify_graph
+    env = environment()
+    if "JAVA_HOME" not in env:
+        javac = shutil.which("javac")
+        if not javac:
+            raise ValueError("Expected JAVA_HOME or javac on PATH")
+        env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
+    build(work, repo, version, boot, properties, env)
+    target = work / "target"
+    tree = json.loads((target / "tree.json").read_text(encoding="utf-8"))
+    report["phase"] = "graph"
+    report["selected"] = selected_coordinates(tree)
+
+    def classpath(scope):
+        data = (target / f"{scope}.txt").read_text(encoding="utf-8").strip()
+        return [Path(p) for p in data.split(os.pathsep)]
+
+    runtime = classpath("runtime")
+    origins, artifacts = verify_graph(repo, inventory, work / "cache", version, boot,
+                                      tree, classpath("compile"), runtime)
+    del report["selected"]
+    report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
+    for mode in ("startup", "disabled", "normal", "empty", "suppressed"):
+        report["phase"] = mode
+        report["results"][mode] = probe(work, boot, origins, runtime, env, mode)
+
+
+def main():
+    from graph import verify_stage
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True)
+    for key in ("version", "revision", "digest"):
+        parser.add_argument("--" + key, required=True)
+    profiles = ["boot2", "boot3", "boot4"]
+    parser.add_argument("--profiles", choices=profiles, nargs="+", default=profiles)
+    args = parser.parse_args()
+    if len(set(args.profiles)) != len(args.profiles):
+        parser.error("Duplicate profiles")
+    if git("rev-parse", "HEAD").decode().strip() != args.revision:
+        parser.error("Unexpected checkout")
+    repo = args.repo.resolve(strict=True)
+    properties = dict(line.split("=", 1) for line in (ROOT / "gradle.properties").read_text().splitlines()
+                      if "=" in line and not line.startswith("#"))
+    if args.version != properties["version"].removesuffix("-SNAPSHOT") + "-SNAPSHOT":
+        parser.error("Unexpected staged version")
+    identity = dict(run=uuid.uuid4().hex, revision=args.revision, version=args.version, digest=args.digest)
+    inventory = verify_stage(repo, args.manifest, args.digest, args.version)
+    output = ROOT / "build/maven-consumer"
+    output.mkdir(parents=True, exist_ok=True)
+    reports = []
+    for profile in args.profiles:
+        print(f"Checking Maven {profile}", flush=True)
+        start = time.monotonic()
+        report = dict(**identity, profile=profile, status="failed", phase="build")
+        try:
+            with tempfile.TemporaryDirectory(prefix="starter-") as directory:
+                # Expand Windows short names before Maven records its classpaths.
+                verify_profile(Path(directory).resolve(strict=True), repo, inventory, args.version,
+                               profile[-1], properties, report)
+            report["phase"] = "stage"
+            verify_stage(repo, args.manifest, args.digest, args.version)
+            report["phase"] = "complete"
+            report["status"] = "passed"
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            report["error"] = type(error).__name__
+            print(f"{profile}: {error}", file=sys.stderr)
+        report["seconds"] = round(time.monotonic() - start, 2)
+        path = output / (profile + ".json")
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        reports.append(json.loads(path.read_text(encoding="utf-8")))
+        print(f"{profile}: {report['status']} in {report['seconds']}s", flush=True)
+    check_reports(reports, args.profiles, identity)
+
+
+if __name__ == "__main__":
+    main()
