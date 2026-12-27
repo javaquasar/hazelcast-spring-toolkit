@@ -1,0 +1,10 @@
+package smoke;
+
+import io.github.javaquasar.hazelcast.toolkit.springboot@BOOT@.config.HazelcastToolkitAutoConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+@EnableAutoConfiguration(exclude = HazelcastToolkitAutoConfiguration.class)
+class ExcludedApplication {
+}

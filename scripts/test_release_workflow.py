@@ -1,11 +1,104 @@
 """Keep release job dependencies and step conditions fail-closed."""
+import json
+import os
 from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import yaml
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_testkit_proof_is_required_before_clean_only_for_current_candidates(self):
+        workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+        for file, job, condition, tools in (
+            ("release-central", "release", "inputs.historical_version == ''", "release-tools/"),
+            ("integration-tests", "integration-tests", "inputs.suite != 'published-consumer-smoke'", ""),
+            ("hazelcast-compatibility", "hazelcast-compatibility", "true", ""),
+        ):
+            with self.subTest(workflow=file):
+                config = yaml.safe_load((workflows / (file + ".yml")).read_text(encoding="utf-8"))
+                steps = config["jobs"][job]["steps"]
+                run, = [s for s in steps if s.get("id") == "testkit_suite"]
+                verify, = [s for s in steps if s.get("id") == "testkit_proof"]
+                save, = [s for s in steps if s.get("with", {}).get("name") == "testkit-container-proof"]
+                self.assertLess(steps.index(run), steps.index(verify))
+                self.assertLess(steps.index(verify), steps.index(save))
+                self.assertIn("testkit-start", run["run"])
+                self.assertIn(":toolkit-test:clean", run["run"])
+                self.assertIn("--no-build-cache", run["run"])
+                self.assertIn("hazelcast/hazelcast:5.7.0", run["env"]["HZ_TOOLKIT_TEST_IMAGE"])
+                self.assertEqual(verify["env"]["HZ_TOOLKIT_TEST_IMAGE"], run["env"]["HZ_TOOLKIT_TEST_IMAGE"])
+                self.assertIn(tools + "scripts/check_testkit_container.py", verify["run"])
+                self.assertIn('--since "$RUNNER_TEMP/testkit-start"', verify["run"])
+                self.assertIn('--report "$RUNNER_TEMP/testkit.json"', verify["run"])
+                guard = "always() && steps.testkit_suite.outcome != 'skipped'"
+                self.assertEqual(verify["if"], guard if condition == "true" else guard + " && " + condition)
+                self.assertEqual(save["if"], "always() && steps.testkit_proof.outcome != 'skipped'")
+                self.assertEqual(save["with"]["if-no-files-found"], "error")
+                for step in (run, verify, save):
+                    self.assertFalse(step.get("continue-on-error"))
+                if job == "release":
+                    historical, = [s for s in steps if s.get("if") == "inputs.historical_version != ''"
+                                   and "./gradlew test " in s.get("run", "")]
+                    self.assertEqual(run["if"], condition)
+                    self.assertNotIn("toolkit-test", historical["run"])
+                    self.assertNotIn("HZ_TOOLKIT_TEST_IMAGE", historical.get("env", {}))
+                    bundle, = [s for s in steps if "collectCentralAggregateBundle" in s.get("run", "")]
+                    self.assertLess(steps.index(save), steps.index(bundle))
+                    self.assertNotIn("if", bundle)
+
+    def test_release_candidate_fixtures(self):
+        # Interpret just the two reviewed branch guards. Execute the actual proof
+        # command against disposable candidate trees, never Gradle or signing.
+        scripts = Path(__file__).resolve().parent
+        workflow = scripts.parent / ".github/workflows/release-central.yml"
+        steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["release"]["steps"]
+        tests = [s for s in steps if "./gradlew " in s.get("run", "") and " test " in s["run"]]
+        proof, = [s for s in steps if s.get("id") == "testkit_proof"]
+        for event, inputs, has_xml, expected in (
+            ("workflow_dispatch", {"historical_version": ""}, True, "pass"),
+            ("push", {}, True, "pass"),
+            ("workflow_dispatch", {"historical_version": "0.12.3"}, False, "historical"),
+            ("workflow_dispatch", {"historical_version": ""}, False, "failure"),
+        ):
+            with self.subTest(event=event, inputs=inputs, xml=has_xml), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                historical = bool(inputs.get("historical_version"))
+                guards = {"inputs.historical_version == ''": not historical,
+                          "inputs.historical_version != ''": historical}
+                selected, = [step for step in tests if guards[step["if"]]]
+                if selected.get("id") != "testkit_suite":
+                    self.assertEqual(expected, "historical")
+                    self.assertFalse((root / "toolkit-test").exists())
+                    self.assertNotIn("toolkit-test", selected["run"])
+                    continue
+                self.assertTrue(guards[proof["if"].split(" && ")[-1]])
+                tools = root / "release-tools/scripts"
+                tools.mkdir(parents=True)
+                shutil.copyfile(scripts / "check_testkit_container.py", tools / "check_testkit_container.py")
+                marker = root / "testkit-start"
+                marker.touch()
+                os.utime(marker, (1_600_000_000, 1_600_000_000))
+                if has_xml:
+                    reports = root / "toolkit-test/build/test-results/test"
+                    reports.mkdir(parents=True)
+                    suite = "io.github.javaquasar.hazelcast.toolkit.test.HazelcastTestClusterTest"
+                    (reports / "TEST-kit.xml").write_text(
+                        f'<testsuite name="{suite}" tests="1" failures="0" errors="0" skipped="0">'
+                        f'<testcase classname="{suite}" name="containerUsesMappedAddressAndSingleMemberRouting()"/>'
+                        '</testsuite>', encoding="utf-8")
+                command = shlex.split(proof["run"].replace("\\\n", " ").replace("$RUNNER_TEMP", "."))
+                self.assertEqual(command[0], "python3")
+                proc = subprocess.run([sys.executable, *command[1:]], cwd=root, capture_output=True,
+                                      env={**os.environ, **proof["env"]}, text=True)
+                self.assertEqual(proc.returncode, 0 if expected == "pass" else 1, proc.stderr)
+                self.assertEqual(json.loads((root / "testkit.json").read_text())["outcome"], expected)
+
     def test_release_tooling_runs_the_python_suite(self):
         workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-tooling.yml"
         steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]

@@ -5,6 +5,7 @@ import io.github.javaquasar.hazelcast.toolkit.spring.test.ConfigurationCompatibi
 class Boot2ConfigurationCompatibilityBindingTest extends ConfigurationCompatibilityBindingTestSupport {
 
     Boot2ConfigurationCompatibilityBindingTest() {
-        super(HazelcastToolkitAutoConfiguration.class, HazelcastJCacheAutoConfiguration.class);
+        super(HazelcastToolkitAutoConfiguration.class, HazelcastToolkitWithoutJCacheAutoConfiguration.class,
+                HazelcastJCacheAutoConfiguration.class);
     }
 }

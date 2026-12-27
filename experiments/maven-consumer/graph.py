@@ -14,6 +14,8 @@ HAZELCAST = "com.hazelcast"
 LOGBACK = "ch.qos.logback"
 SLF4J = "org.slf4j"
 MICROMETER_CORE = ("io.micrometer", "micrometer-core")
+JCACHE = ("javax.cache", "cache-api")
+JCACHE_CLASS = re.compile(r"(?:META-INF/versions/[0-9]+/)?javax/cache/Cache(?:Manager)?\.class")
 PROFILES = {
     "2": ("2.7.18", "1.7.36", "1.2.12", "1.9.17"),
     "3": ("3.5.7", "2.0.17", "1.5.20", "1.15.5"),
@@ -205,7 +207,7 @@ def selected_coordinates(tree):
     return [f"{group}:{artifact}:{revision}" for (group, artifact), (revision, _) in selected.items()]
 
 
-def _verify_selection(selected, direct, version, boot, *, with_core, l2=False):
+def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, jcache=True):
     starter = "hazelcast-toolkit-spring-boot" + boot
     expected_toolkit = {**SUPPORT, starter: "compile"}
     boot_version, slf4j, logback, micrometer_core = PROFILES[boot]
@@ -216,11 +218,14 @@ def _verify_selection(selected, direct, version, boot, *, with_core, l2=False):
         )},
         (HAZELCAST, "hazelcast"): ("5.7.0", "compile"),
         (HAZELCAST, "hazelcast-spring"): ("5.7.0", "compile"),
-        ("javax.cache", "cache-api"): ("1.1.1", "compile"),
         (SLF4J, "slf4j-api"): (slf4j, "compile"),
         (LOGBACK, "logback-classic"): (logback, None),
         (LOGBACK, "logback-core"): (logback, None),
     }
+    if jcache:
+        required[JCACHE] = ("1.1.1", "compile")
+    elif JCACHE in selected:
+        raise ValueError("Unexpected JCache API in no-JCache graph")
     if boot != "2":
         for name in ("micrometer-observation", "micrometer-commons"):
             required[("io.micrometer", name)] = (micrometer_core, "compile")
@@ -297,12 +302,16 @@ def _pom_hash(directory, names, expected, gav):
     return expected
 
 
-def _verify_jar(path, key, gav, boot, *, with_core):
+def _verify_jar(path, key, gav, boot, *, with_core, jcache):
     try:
         with ZipFile(path) as archive:
             markers = set(archive.namelist())
     except (BadZipFile, OSError) as error:
         raise ValueError(f"{gav}: unreadable runtime jar {path.name}") from error
+    if not jcache:
+        embedded = min((name for name in markers if JCACHE_CLASS.fullmatch(name)), default=None)
+        if embedded is not None:
+            raise ValueError(f"{gav}: Unexpected JCache class in no-JCache JAR: {embedded}")
     if not with_core:
         embedded = min((name for name in markers if MICROMETER_CLASS.fullmatch(name)), default=None)
         if embedded is not None:
@@ -322,13 +331,14 @@ def _verify_jar(path, key, gav, boot, *, with_core):
 def verify_graph(
     repo: Path, inventory: dict, cache: Path, version: str, boot: str, tree: dict,
     compile_cp: list[Path], runtime_cp: list[Path], *, with_core: bool, l2: bool = False,
+    jcache: bool = True,
 ) -> tuple[dict[str, Path], list[dict]]:
     """Return canonical runtime origins and path-free evidence in classpath order."""
     _snapshot(version)
     if boot not in PROFILES:
         raise ValueError(f"Unexpected Boot profile: {boot}")
     selected, direct = _selected(tree)
-    _verify_selection(selected, direct, version, boot, with_core=with_core, l2=l2)
+    _verify_selection(selected, direct, version, boot, with_core=with_core, l2=l2, jcache=jcache)
     repo, cache = _resolve(repo), _resolve(cache)
     if not repo.is_dir() or not cache.is_dir() or cache.is_relative_to(repo) or repo.is_relative_to(cache):
         raise ValueError("Expected separate stage and private Maven cache directories")
@@ -374,7 +384,7 @@ def verify_graph(
                 inventory[payloads["pom"].as_posix()], gav,
             )
         # Every compile JAR was checked above to have an identical runtime origin.
-        _verify_jar(path, key, gav, boot, with_core=with_core)
+        _verify_jar(path, key, gav, boot, with_core=with_core, jcache=jcache)
         origins[artifact] = path
         report.append(row)
     return origins, report

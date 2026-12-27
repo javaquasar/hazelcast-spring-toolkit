@@ -17,8 +17,8 @@ Java 17 or newer.
 
 ## Application Logging
 
-The 0.31.0 development candidate checks these default logging stacks
-with Gradle and [Maven 3.9.11](plan-0.31.0.md#delivery-and-verification).
+The 0.32.0 development candidate checks these default logging stacks
+with Gradle and [Maven 3.9.11](plan-0.32.0.md#delivery-and-verification).
 Maven covers Hazelcast 5.7.0 only; the older runtime checks use Gradle.
 The application selects and configures the backend. No toolkit artifact
 adds a logging provider. These are exact checks, not supported version ranges.
@@ -49,6 +49,16 @@ on Boot 2.7.18, 3.5.7 and 4.0.0 check the customizer with and without
 core, including the Boot 4 Hibernate module. The no-core test invokes
 the customizer on a map; it is not evidence of a cache hit. Real
 cross-transaction hits are checked separately with the integration stack.
+
+## Optional JCache
+
+On Boot 2.7.18, 3.5.7 and 4.0.0, the [no-JCache Maven checks](plan-0.32.0.md#a1-permanent-consumer-regression)
+omit the API at compile time and runtime. They cover default client
+startup and native Spring Cache with and without Micrometer core on
+Hazelcast 5.7.0. Boot 3 requires a deliberate exclusion for this test.
+The live native check uses a supplied loopback member and verifies the
+backing IMap, not a remote client connection. See the [upgrade guide](upgrade-guide.md#optional-jcache)
+for classpath requirements.
 
 ## Hazelcast Version Policy
 

@@ -191,7 +191,8 @@ jobs:
       - name: Check Docker
         run: docker info
 
-      - name: Run all module and example tests
+      - name: Run historical module and example tests unchanged
+        if: inputs.historical_version != ''
         run: ./gradlew test -PreleaseVersion=${{ needs.release_validation.outputs.version }}
 
       - name: Check out verification tools from the workflow revision
@@ -201,6 +202,32 @@ jobs:
           path: release-tools
           sparse-checkout: scripts
           persist-credentials: false
+
+      - name: Run current module and example tests
+        id: testkit_suite
+        if: inputs.historical_version == ''
+        env:
+          HZ_TOOLKIT_TEST_IMAGE: hazelcast/hazelcast:5.7.0
+        run: |
+          touch "$RUNNER_TEMP/testkit-start"
+          ./gradlew :toolkit-test:clean test --no-build-cache -PreleaseVersion=${{ needs.release_validation.outputs.version }}
+
+      - name: Require executed test kit container case
+        id: testkit_proof
+        if: always() && steps.testkit_suite.outcome != 'skipped' && inputs.historical_version == ''
+        env:
+          CANDIDATE_SHA: ${{ needs.release_validation.outputs.commit }}
+          HZ_TOOLKIT_TEST_IMAGE: hazelcast/hazelcast:5.7.0
+        run: |
+          python3 -B release-tools/scripts/check_testkit_container.py \
+            --since "$RUNNER_TEMP/testkit-start" --report "$RUNNER_TEMP/testkit.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.testkit_proof.outcome != 'skipped'
+        with:
+          name: testkit-container-proof
+          path: ${{ runner.temp }}/testkit.json
+          if-no-files-found: error
 
       - name: Build signed Central bundle
         env:

@@ -10,6 +10,31 @@
     </properties>
     <profiles>
         <profile>
+            <id>with-jcache</id>
+            <dependencies>
+                <dependency>
+                    <groupId>javax.cache</groupId>
+                    <artifactId>cache-api</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>without-jcache</id>
+            <dependencies>
+                <dependency>
+                    <groupId>io.github.javaquasar</groupId>
+                    <artifactId>${starter}</artifactId>
+                    <version>${toolkit.version}</version>
+                    <exclusions>
+                        <exclusion>
+                            <groupId>javax.cache</groupId>
+                            <artifactId>cache-api</artifactId>
+                        </exclusion>
+                    </exclusions>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>with-micrometer</id>
             <dependencies>
                 <dependency>
@@ -115,10 +140,6 @@
         <dependency>
             <groupId>com.hazelcast</groupId>
             <artifactId>hazelcast-spring</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>javax.cache</groupId>
-            <artifactId>cache-api</artifactId>
         </dependency>
     </dependencies>
     <build>

@@ -46,16 +46,19 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run selected suite
+        id: testkit_suite
         shell: bash
         env:
+          HZ_TOOLKIT_TEST_IMAGE: ${{ inputs.suite != 'published-consumer-smoke' && 'hazelcast/hazelcast:5.7.0' || '' }}
           TOOLKIT_VERSION: ${{ inputs.toolkit_version }}
         run: |
+          touch "$RUNNER_TEMP/testkit-start"
           case "${{ inputs.suite }}" in
             docker)
-              HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0 ./gradlew :toolkit-test:test :toolkit-spring-boot3:test
+              ./gradlew :toolkit-test:clean :toolkit-test:test :toolkit-spring-boot3:test --no-build-cache
               ;;
             release-confidence|all-tests)
-              ./gradlew test
+              ./gradlew :toolkit-test:clean test --no-build-cache
               ;;
             published-consumer-smoke)
               TOOLKIT_VERSION="${TOOLKIT_VERSION:-$(node scripts/resolve-release-version.mjs workflow_dispatch)}"
@@ -68,6 +71,23 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Require executed test kit container case
+        id: testkit_proof
+        if: always() && steps.testkit_suite.outcome != 'skipped' && inputs.suite != 'published-consumer-smoke'
+        env:
+          CANDIDATE_SHA: ${{ github.sha }}
+          HZ_TOOLKIT_TEST_IMAGE: ${{ inputs.suite != 'published-consumer-smoke' && 'hazelcast/hazelcast:5.7.0' || '' }}
+        run: |
+          python3 -B scripts/check_testkit_container.py \
+            --since "$RUNNER_TEMP/testkit-start" --report "$RUNNER_TEMP/testkit.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.testkit_proof.outcome != 'skipped'
+        with:
+          name: testkit-container-proof
+          path: ${{ runner.temp }}/testkit.json
+          if-no-files-found: error
 
       - name: Print failed tests
         if: failure()

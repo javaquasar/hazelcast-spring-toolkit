@@ -1,6 +1,7 @@
 package io.github.javaquasar.hazelcast.toolkit.springboot2.config;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,6 +13,15 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class Boot2AutoConfigurationRegistrationTest {
+
+    @Test
+    void publicFactoriesRetainDeclaredBindingPrefixes() throws NoSuchMethodException {
+        Class<?> original = HazelcastToolkitAutoConfiguration.class;
+        assertThat(original.getDeclaredMethod("hazelcastClientProperties")
+                .getAnnotation(ConfigurationProperties.class).prefix()).isEqualTo("hazelcast.client");
+        assertThat(original.getDeclaredMethod("hzToolkitProperties")
+                .getAnnotation(ConfigurationProperties.class).prefix()).isEqualTo("hazelcast.toolkit");
+    }
 
     @Test
     void springFactoriesRegistersAllBoot2AutoConfigurations() throws IOException {
@@ -28,6 +38,7 @@ class Boot2AutoConfigurationRegistrationTest {
         Set<String> registeredConfigurations = new LinkedHashSet<>(Arrays.asList(value.split("\\s*,\\s*")));
         assertThat(registeredConfigurations).containsExactly(
                 HazelcastToolkitAutoConfiguration.class.getName(),
+                HazelcastToolkitWithoutJCacheAutoConfiguration.class.getName(),
                 HazelcastJCacheAutoConfiguration.class.getName(),
                 HazelcastNativeSpringCacheAutoConfiguration.class.getName(),
                 HazelcastHibernateL2AutoConfiguration.class.getName(),

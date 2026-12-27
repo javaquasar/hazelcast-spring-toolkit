@@ -45,11 +45,21 @@ and intentionally excluded from the release commit.
 
 ```bash
 ./gradlew test --dry-run
-HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0 ./gradlew test --no-daemon
+export HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0
+marker=$(mktemp)
+./gradlew :toolkit-test:clean test --no-build-cache --no-daemon
+python3 -B scripts/check_testkit_container.py --since "$marker" --report build/testkit-proof.json
 ```
 
 The image variable opts into the additional container backend test from
-0.17.0. Without it, that test is skipped by design.
+0.17.0. Without it, ordinary local tests skip this case by design.
+For current candidates, inspect the `testkit-container-proof` artifact
+from the compatibility baseline, manual Docker suites and release tests.
+Match both SHAs, attempt and image. Require one fresh passing
+`containerUsesMappedAddressAndSingleMemberRouting` case before the signed
+build cleans the reports. Missing or skipped XML is not a pass. Historical
+dispatches retain their original test command, including for versions
+without the module. Published-consumer smoke does not run this check.
 
 3. Run whitespace validation:
 

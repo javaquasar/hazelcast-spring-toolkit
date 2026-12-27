@@ -4,6 +4,17 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.32.0 milestone (in development)
+
+Fixed startup on Boot 2 and 3 when `javax.cache:cache-api` is absent.
+The [starter](upgrade-guide.md#optional-jcache) now selects core beans
+without loading the JCache diagnostic factory, including in native
+Spring Cache mode. No dependency scope or cache default changed.
+
+Docker-enabled confidence workflows now require a fresh, passing result
+for the test kit's mapped-port routing test. Local tests still opt in
+with `HZ_TOOLKIT_TEST_IMAGE`. Historical release tests are unchanged.
+
 ## 0.31.0 milestone (in development)
 
 Boot 2, 3 and 4 can configure [Hibernate L2 without Micrometer core](upgrade-guide.md#hibernate-l2-without-micrometer)

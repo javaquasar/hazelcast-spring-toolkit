@@ -94,7 +94,7 @@ implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:<version>'
 
 Set `toolkit.version` to an available release. For a local snapshot, use
 the [Maven consumer fixture](experiments/maven-consumer/pom.xml) and
-[verification commands](docs/plan-0.31.0.md#delivery-and-verification).
+[verification commands](docs/plan-0.32.0.md#delivery-and-verification).
 The fixture manages both Hazelcast versions explicitly so an imported
 Boot BOM cannot select an older pair. It leaves the logging stack to Boot.
 The example assumes the optional Near Cache metrics behavior introduced
@@ -153,8 +153,11 @@ Add these explicitly when your application layout requires them:
   Needed only when `hazelcast.toolkit.spring-cache.mode=native` is used. The
   toolkit starters do not expose it transitively for default `jcache` users.
 - `javax.cache:cache-api`
-  Needed for `region-factory: JCACHE`, and currently still relevant for the
-  known Boot 2 native-mode edge case documented in the project notes.
+  Keep this for JCache, including `region-factory: JCACHE`. From the
+  0.32.0 development milestone, starter discovery for client startup or
+  native Spring Cache does not require the API. Boot 3 still brings it
+  at runtime by default. See [optional JCache](docs/upgrade-guide.md#optional-jcache)
+  for the earlier workaround and the limits of this change.
 
 Practical rule:
 
