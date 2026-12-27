@@ -1,6 +1,8 @@
 package io.github.javaquasar.hazelcast.toolkit.example.boot3;
 
+import ch.qos.logback.classic.LoggerContext;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.jcache.JCacheCacheManager;
 import org.springframework.test.context.ActiveProfiles;
@@ -18,6 +20,7 @@ class ExampleSpringBoot3JcacheSmokeTest extends AbstractExampleSpringBoot3SmokeT
 
     @Test
     void publishedStarterKeepsJCacheSpringCacheModeAsDefault() {
+        assertThat(LoggerFactory.getILoggerFactory()).isExactlyInstanceOf(LoggerContext.class);
         assertThat(springCacheManager).isInstanceOf(JCacheCacheManager.class);
         assertThat(((JCacheCacheManager) springCacheManager).getCacheManager()).isSameAs(jCacheManager);
     }

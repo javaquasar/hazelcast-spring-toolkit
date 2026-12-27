@@ -92,6 +92,24 @@ jobs:
           ./gradlew -p experiments/upgrade checkUpgrade "-Pboot=$BOOT" \
             "-PtoolkitStagingRepo=$PWD/build/development-repo" \
             "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
+      - name: Check Boot 2 logging and standalone API linkage
+        if: matrix.boot == 2
+        env:
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          for pom in false true; do
+            ./gradlew -p experiments/upgrade checkLoggingCompatibility "-PloggingPomOnly=$pom" \
+              "-PtoolkitStagingRepo=$PWD/build/development-repo" \
+              "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
+          done
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.boot == 2
+        with:
+          name: logging-compatibility
+          path: experiments/upgrade/build/logging/*/report.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -248,6 +266,7 @@ jobs:
           VERSION: ${{ needs.stage.outputs.version }}
           HZ: ${{ matrix.hazelcast }}
           BOOT: ${{ matrix.boot }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
           chmod +x ./gradlew
@@ -255,13 +274,14 @@ jobs:
           if [[ "$HZ" != 5.7.0 ]]; then args+=("-PconsumerHazelcastVersion=$HZ"); fi
           ./gradlew ":example-spring-boot${BOOT}:qualifyConsumer" "-PreleaseVersion=$VERSION" \
             -PusePublishedToolkit=true -PtoolkitStagingRepo=build/development-repo \
-            -PverifyConsumer=true "${args[@]}" --rerun-tasks
+            -PverifyConsumer=true -PapiPython=python3 "${args[@]}" --rerun-tasks
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: boot-${{ matrix.boot }}-hazelcast-${{ matrix.hazelcast }}
           path: |
             example-spring-boot${{ matrix.boot }}/build/test-results/**/*.xml
+            example-spring-boot${{ matrix.boot }}/build/logging/report.json
             build/consumer-manifest.json
 
   hazelcast-compatibility:

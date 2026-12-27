@@ -30,6 +30,7 @@ to ship one of them without including later work.
 | [0.25.0](plan-0.25.0.md) | Protect Micrometer dashboard queries | Exact Near Cache and Hibernate meter IDs, tags, types, readings and lifecycle tests |
 | [0.26.0](plan-0.26.0.md) | Verify passive Actuator HTTP contracts | Summary schema, health visibility and readiness vs liveness over HTTP on Boot 2/3/4 |
 | [0.27.0](plan-0.27.0.md) | Rehearse an upgrade from published 0.17.0 | Three unchanged consumer binaries and configurations, paired runtime checks and a tested upgrade guide |
+| [0.28.0](plan-0.28.0.md) | Restore default Boot 2 logging | A real toolkit event reaches the application logger; modern starters and standalone callers retain SLF4J 2 |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -347,6 +348,15 @@ run [the same compiled applications](plan-0.27.0.md) against the verified
 and application settings constant. Explain which steps existing users
 need, which scanner migrations are optional and what to do if a check
 fails. Keep the nine rebuilt consumers as a separate compatibility test.
+
+## 0.28.0 | Application logging
+
+The [0.27.0 rehearsal](upgrade-guide.md#ci-confirmation-for-0270) passed
+even though both Boot 2 runs used a no-op logger. Verify
+[event delivery](plan-0.28.0.md) on the default staged starter classpaths.
+Keep the fix local to Boot 2, test existing SLF4J 2 callers and preserve
+the strict comparison of unchanged external dependencies. Treat an
+application that declares additional toolkit modules as a separate case.
 
 ## Compatibility decisions before 1.0
 

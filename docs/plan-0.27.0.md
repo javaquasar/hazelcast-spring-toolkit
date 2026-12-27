@@ -1,7 +1,8 @@
 # 0.27.0 plan: upgrade an existing consumer from 0.17.0
 
-**Status: implemented locally, pending CI.** See the
-[local evidence](upgrade-guide.md#0270-local-review). Base: main `9e62937` after
+**Status: merged in PR #32, CI passed, not released.** See the
+[local evidence](upgrade-guide.md#0270-local-review) and
+[CI confirmation](upgrade-guide.md#ci-confirmation-for-0270). Base: main `9e62937` after
 [PR #31](actuator-operations.md#ci-confirmation-for-0260). This addresses
 the upgrade guide and existing application checks in the
 [1.0 criteria](roadmap-to-1.0.md#100--release-criteria).

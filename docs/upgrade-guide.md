@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.27.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.28.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.27.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.28.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -45,17 +45,18 @@ Run the relevant commands in the consumer project:
 ```
 
 From the toolkit repository root, use Java 17 and a Bash shell to stage and
-rehearse the Boot 3 example:
+rehearse the Boot 3 example with the current development version:
 
 ```bash
 set -euo pipefail
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
 ./gradlew clean stageCompatibility
 digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
 ./gradlew apiCompatibilityFixtures metadataFixtures apiCompatibilityReport metadataReport \
   "-PexpectedManifestDigest=$digest"
 ./gradlew -p experiments/upgrade checkUpgrade \
   "-PtoolkitStagingRepo=$PWD/build/development-repo" \
-  "-PexpectedManifestDigest=$digest" "-PreleaseVersion=0.27.0-SNAPSHOT" '-Pboot=3'
+  "-PexpectedManifestDigest=$digest" "-PreleaseVersion=$version" '-Pboot=3'
 ```
 
 Omit `-Pboot=3` to run all three example pairs. For a stage produced elsewhere,
@@ -132,6 +133,66 @@ parity check.
   the [5.6.0 exclusion](compatibility-matrix.md#selecting-an-older-runtime)
   applies only with `hazelcast-spring:5.6.0` on the classpath. Do not add it
   to the 5.7.0 rehearsal.
+
+## Boot 2 Logging
+
+**Before trying 0.28.0-SNAPSHOT**, check whether your application calls
+SLF4J 2 methods such as `Logger.atInfo()` and how it obtains the API.
+This is a local development candidate, not a published release. The Boot 2
+starter now requests 1.7.36 on its own dependency paths, matching the
+Boot 2.7.18 default Logback 1.2.12 binding. Standalone core and scan-api
+still export 2.0.16. [Modern Boot defaults](compatibility-matrix.md#application-logging)
+are unchanged.
+
+An application that relied on the Boot 2 starter to supply SLF4J 2 may
+fail to compile, or throw `NoSuchMethodError` on an existing binary.
+Replace fluent calls with the common API and rebuild before upgrading.
+For example:
+
+```diff
+-logger.atInfo().log("Loaded {}", count);
++logger.info("Loaded {}", count);
+```
+
+Check application code and third-party libraries. If a dependency needs
+SLF4J 2, do not force it onto 1.7. Retain the previous dependency set until
+you have verified an application-managed, compatible API and provider.
+Adding a second backend is not a remedy.
+
+```bash
+for cfg in compileClasspath runtimeClasspath testRuntimeClasspath; do
+  ./gradlew dependencyInsight --configuration "$cfg" --dependency org.slf4j:slf4j-api
+done
+./gradlew dependencyInsight --configuration runtimeClasspath --dependency logback-classic
+```
+
+With the default Boot 2 stack, check that `LoggerFactory.getILoggerFactory()`
+returns `ch.qos.logback.classic.LoggerContext` and that an application
+message and a toolkit event actually appear. An ignored binding warning
+or `org.slf4j.helpers.NOPLoggerFactory` indicates lost events even if
+startup succeeds.
+
+An extra direct dependency on core or scan-reflections can independently
+request SLF4J 2. Remove unnecessary direct declarations. If one is
+necessary, and the application uses the Boot 2 default stack and only
+the common API, exclude just the facade on that **additional** path:
+
+```groovy
+implementation("io.github.javaquasar:hazelcast-toolkit-spring-boot2:$toolkitVersion")
+implementation("io.github.javaquasar:hazelcast-toolkit-scan-reflections:$toolkitVersion") {
+    exclude group: 'org.slf4j', module: 'slf4j-api'
+}
+```
+
+Apply the same exclusion to a direct `hazelcast-toolkit-core` declaration
+if present. Recheck all paths, including test-only dependencies. This
+recipe was exercised with Gradle, including Gradle reading Maven POMs
+without Gradle metadata redirection. It is not a Maven execution result.
+
+The original frozen Boot 2 comparison intentionally keeps its direct
+scanner and identical external dependencies. It can still select NOP on
+both sides. The separate [logging rehearsal](plan-0.28.0.md#4-keep-the-binary-upgrade-check-honest)
+measures the starter-only API change and the direct dependency cases.
 
 ## Optional Scanner Migration
 
@@ -223,3 +284,64 @@ were the same five known Boot 2 gaps on both sides.
 
 Boot 4 JVM, AOT JVM, negative controls and image input verification passed
 against the same stage. Linux native execution and PR checks remain CI work.
+
+### CI confirmation for 0.27.0
+
+[PR #32](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/32)
+merged as `8d3290190fe69a20e35c69f1732b344d3eb55e23`. All 23 checks
+passed at `c11bfc0be0eb469ffc66ec6a5f026d43c2bcaf46`, including
+[all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52028075631).
+The [three upgrade reports](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52028069142)
+used one CI stage, SHA-256
+`585c0891df13512e5224292db1d7f21864cb66c70af3bd9add8e675806147012`.
+All six primary launches passed and each pair rejected a baseline replay.
+
+[Two jobs needed a retry](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/32#issuecomment-8107290932).
+The Boot 4 / Hazelcast 5.5.0 consumer received HTTP 429 before compilation.
+The native client completed two exchanges but the OS reused port 46863.
+On the same commit, the [consumer](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52028069142/job/160871099292)
+passed and the [native probe](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52028069142/job/160871098794)
+used distinct ports 33503 and 35437. This was not a release. The
+[Boot 2 logging gap](plan-0.28.0.md) remained open at that point:
+matching results did not establish that either application delivered events.
+
+## 0.28.0 local review
+
+Working tree based on `8d32901`, Java 17, Gradle 8.14. The unchanged
+0.27.0 stage failed the new Boot 2 probe with `NOPLoggerFactory`.
+Boot 3 and 4 delivered events on that same control stage. The published
+0.17.0 Boot 2 example smoke test also confirmed the NOP fallback.
+
+The 0.28.0-SNAPSHOT stage contained 350 files, manifest SHA-256
+`4892eebb7046d634a23604068fb57bf60f3e0412fbd6402f4f7d4f53e1ecb8f8`.
+All ten 0.17.0 JAR/POM pairs matched the baseline pins. The staged
+POMs and Gradle descriptors agreed on dependency scopes and exclusions.
+The [starter-only comparison](../experiments/upgrade/logging_upgrade.py)
+verified the following with both Gradle module metadata and POM-only
+resolution. The same baseline-compiled probe ran on each graph.
+
+| Boot 2.7.18 with Logback 1.2.12 | SLF4J API | Factory | Toolkit INFO events |
+|---|---|---|---:|
+| 0.17.0 starter | 2.0.16 | NOP | 0 |
+| 0.28.0 candidate starter | 1.7.36 | Logback | 1 |
+| Candidate plus direct core or scan-reflections, tested separately | 2.0.16 | NOP | 0 |
+| Same two direct cases with the [targeted exclusion](#boot-2-logging) | 1.7.36 | Logback | 1 |
+
+**Decision required before merge:** the Boot 2 fluent caller compiled
+against 0.17.0 failed at `Logger.atInfo()` with `NoSuchMethodError` on
+the candidate, and recompiling it failed on the same missing method.
+The common-API caller passed both ways. Standalone core and scan-api
+callers retained 2.0.16 and passed compilation and execution. There were
+no toolkit Java API findings; that report does not cover this transitive
+API loss. Configuration review found the same five Boot 2 metadata gaps
+on each side and no blocking changes.
+
+The Docker-enabled suite passed 468 tests including 87 meter checks,
+plus 78 HTTP tests. All nine staged combinations passed without skips
+or retries: 13/21/12 tests on Boot 2/3/4 per Hazelcast version. All 18
+main and test runtime checks delivered the marker and toolkit event.
+Empty discovery produced no toolkit event. A test-only property disabling
+toolkit INFO and a successful process returning no report were both
+rejected. All eight harness controls and six frozen primary launches
+passed. Boot 4 JVM, AOT JVM, negative controls and image inputs passed.
+Linux native execution and PR checks remain unverified locally.

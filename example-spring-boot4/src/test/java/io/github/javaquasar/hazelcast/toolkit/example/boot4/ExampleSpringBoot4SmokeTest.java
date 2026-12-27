@@ -1,10 +1,12 @@
 package io.github.javaquasar.hazelcast.toolkit.example.boot4;
 
+import ch.qos.logback.classic.LoggerContext;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.spring.cache.HazelcastCacheManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringBootVersion;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -26,6 +28,7 @@ class ExampleSpringBoot4SmokeTest {
         assertThat(SpringBootVersion.getVersion()).startsWith("4.");
         String cluster = "--hazelcast.toolkit.cluster-name=example-" + UUID.randomUUID();
         try (var member = SpringApplication.run(ExampleSpringBoot4Application.class, cluster)) {
+            assertThat(LoggerFactory.getILoggerFactory()).isExactlyInstanceOf(LoggerContext.class);
             assertHealthy(member, "member");
             var instance = member.getBean(HazelcastInstance.class);
             var jcache = member.getBean(CacheManager.class);

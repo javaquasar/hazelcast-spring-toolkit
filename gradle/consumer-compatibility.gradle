@@ -105,8 +105,60 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             }
         }
     }
+    def python = providers.gradleProperty('apiPython').getOrElse('python')
+    def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+    def input = layout.buildDirectory.file('logging/inputs.json')
+    def probe = rootProject.file('experiments/upgrade/logging_checks.py')
+    def manifestDigest = digest(new File(repository.parentFile, 'consumer-manifest.json'))
+    def snapshot = example.version.toString()
+    def invocation = UUID.randomUUID().toString()
+    def loggingCheck = tasks.register('verifyLogging', Exec) {
+        dependsOn verify, tasks.named('testClasses')
+        doFirst {
+            def dest = input.get().asFile
+            dest.parentFile.mkdirs()
+            new File(dest.parentFile, 'report.json').text = '{"phase":"resolving"}'
+            def directories = [:]
+            def graphs = ['compileClasspath', 'runtimeClasspath', 'testCompileClasspath', 'testRuntimeClasspath'].collectEntries { name ->
+                def cfg = example.configurations.getByName(name)
+                def jars = cfg.resolvedConfiguration.resolvedArtifacts
+                if (cfg.files != (jars*.file as Set)) throw new GradleException("Extra files on $name")
+                if (name in ['runtimeClasspath', 'testRuntimeClasspath']) {
+                    def source = example.sourceSets.getByName(name == 'runtimeClasspath' ? 'main' : 'test')
+                    def runtime = source.runtimeClasspath.files.toList()
+                    def outputs = runtime - cfg.files.toList()
+                    if (runtime != outputs + cfg.files.toList() || outputs.any { it.isFile() }) {
+                        throw new GradleException("Unexpected source set runtime: $name")
+                    }
+                    directories[name] = outputs.findAll { it.isDirectory() }*.absolutePath
+                }
+                def byFile = jars.collectEntries { jar ->
+                    if (!(jar.id.componentIdentifier instanceof ModuleComponentIdentifier) || jar.extension != 'jar') {
+                        throw new GradleException("Unexpected artifact: $jar.id")
+                    }
+                    [(jar.file): jar.moduleVersion.id.toString()]
+                }
+                [(name): cfg.files.collect { [gav: byFile[it], file: it.absolutePath] }]
+            }
+            dest.setText(JsonOutput.toJson([graphs: graphs, version: snapshot, boot: example.name[-1], run: invocation,
+                    hazelcast: expected, expectedDigest: manifestDigest, repo: repository.absolutePath, directories: directories,
+                    jdk: jdk.get().metadata.installationPath.asFile.absolutePath]), 'UTF-8')
+            commandLine python, '-B', probe.absolutePath, dest.absolutePath
+        }
+    }
     tasks.register('qualifyConsumer') {
-        dependsOn tasks.named('test')
+        dependsOn tasks.named('test'), loggingCheck
+        doFirst {
+            def report = new JsonSlurper().parse(new File(input.get().asFile.parentFile, 'report.json'))
+            if (!loggingCheck.get().state.didWork || report.run != invocation || report.version != snapshot ||
+                    report.phase != 'passed' || report.stage != manifestDigest || report.empty.events != 0 ||
+                    (example.name.endsWith('2') && expected == '5.7.0' && report.suppression != 'rejected') ||
+                    report.boot != example.name[-1] || report.hazelcast != expected ||
+                    report.results.keySet() != (['runtimeClasspath', 'testRuntimeClasspath'] as Set) ||
+                    report.results.values().any { it.events != 1 }) {
+                throw new GradleException("Incomplete logging evidence for $example.name")
+            }
+        }
         doLast {
             def required = [ConsumerOriginTest: 1, HazelcastCompatibilityTest: 8]
             switch (example.name) {

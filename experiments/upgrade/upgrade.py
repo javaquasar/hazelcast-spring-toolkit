@@ -82,13 +82,13 @@ def materialize(boot, dest):
     return {k: v for k, v in pins.items() if "/resources/" in k}
 
 
-def execute(jdk, tool, args, work, env):
+def execute(jdk, tool, args, work, env, *, launcher_args=(), **options):
     # Java argument files avoid the Windows command line length limit.
     argfile = work / (tool + ".args")
     argfile.write_text("\n".join('"' + str(arg).replace("\\", "/") + '"' for arg in args),
                        encoding="utf-8")
     binary = Path(jdk) / "bin" / (tool + (".exe" if os.name == "nt" else ""))
-    return subprocess.run([binary, "@" + str(argfile)], cwd=work, env=env, timeout=150)
+    return subprocess.run([binary, *launcher_args, "@" + str(argfile)], cwd=work, env=env, timeout=150, **options)
 
 
 def check_resources(jar, profiles):

@@ -4,6 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.28.0 milestone (in development)
+
+The Boot 2 starter now requests SLF4J 1.7.36 so its default Logback 1.2
+binding can deliver events. **Compatibility decision pending:** Boot 2
+callers using SLF4J 2 methods through the starter must migrate before
+upgrading. See [logging and direct dependencies](upgrade-guide.md#boot-2-logging).
+Standalone modules retain their SLF4J 2 exports. Added logging checks
+for staged Boot 2/3/4 consumers and a separate Boot 2 linkage rehearsal.
+
 ## 0.27.0 milestone (in development)
 
 Added an [upgrade guide](upgrade-guide.md) and paired checks for Boot 2,

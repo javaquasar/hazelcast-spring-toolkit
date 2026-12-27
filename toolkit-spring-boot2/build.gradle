@@ -1,11 +1,17 @@
 def boot2TestRunId = providers.provider { Long.toString(System.currentTimeMillis()) }
 
 dependencies {
-    api project(':toolkit-core')
-    api project(':toolkit-runtime')
-    implementation project(':toolkit-scan-reflections')
-    api project(':toolkit-metrics-spring')
-    api project(':toolkit-spring-common')
+    // Boot 2's default Logback binding needs SLF4J 1.7. Keep the shared
+    // modules' SLF4J 2 exports intact for consumers outside this starter.
+    def boot2Dependency = { dependency ->
+        dependency.exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+    api(project(':toolkit-core'), boot2Dependency)
+    api(project(':toolkit-runtime'), boot2Dependency)
+    implementation(project(':toolkit-scan-reflections'), boot2Dependency)
+    api(project(':toolkit-metrics-spring'), boot2Dependency)
+    api(project(':toolkit-spring-common'), boot2Dependency)
+    api 'org.slf4j:slf4j-api:1.7.36'
 
     compileOnly "org.springframework.boot:spring-boot-autoconfigure:${springBoot2Version}"
     compileOnly "org.springframework.boot:spring-boot:${springBoot2Version}"
