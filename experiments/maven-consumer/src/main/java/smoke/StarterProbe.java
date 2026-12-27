@@ -18,17 +18,31 @@ import java.nio.file.Path;
 
 public final class StarterProbe {
     private static final String RUNTIME = "hazelcast-toolkit-runtime";
+    private static final String METRICS_ENABLED = "hazelcast.toolkit.metrics.enabled";
 
     private StarterProbe() {
     }
 
     public static void main(String[] args) throws Exception {
         require(args.length == 3 && args[0].matches("[234]") && args[1].matches("[^\\s\\p{Cntrl}]+")
-                        && (args[2].equals("normal") || args[2].equals("disabled")),
-                "Usage: smoke.StarterProbe <2|3|4> <nonce> <normal|disabled>");
+                        && args[2].matches("normal|disabled|no-core-(default|false|true)"),
+                "Usage: smoke.StarterProbe <2|3|4> <nonce> <normal|disabled|no-core-default|no-core-false|no-core-true>");
         String boot = args[0];
         String nonce = args[1];
-        boolean disabled = args[2].equals("disabled");
+        String mode = args[2];
+        boolean disabled = mode.equals("disabled");
+        boolean noCore = mode.startsWith("no-core-");
+        String expectedMetrics = switch (mode) {
+            case "no-core-false" -> "false";
+            case "no-core-true" -> "true";
+            default -> null;
+        };
+        if (noCore) {
+            require(java.util.Objects.equals(expectedMetrics, System.getProperty(METRICS_ENABLED)),
+                    "Wrong system property " + METRICS_ENABLED + " for " + mode);
+            requireAbsent("io.micrometer.core.instrument.MeterRegistry");
+            requireAbsent("io.micrometer.core.instrument.binder.MeterBinder");
+        }
         String starter = "hazelcast-toolkit-spring-boot" + boot;
         String configPackage = "io.github.javaquasar.hazelcast.toolkit.springboot" + boot + ".config.";
         String toolkitConfig = configPackage + "HazelcastToolkitAutoConfiguration";
@@ -64,14 +78,32 @@ public final class StarterProbe {
                 HzToolkitProperties properties = toolkitBean(context, HzToolkitProperties.class, configuration);
                 verifyOrigin(RUNTIME, factory.getClass(), properties.getClass());
                 require(clusterName.equals(properties.getClusterName()), "Toolkit cluster-name property was not bound");
+                if (noCore) {
+                    require(properties.getInstance().getMode() == HzToolkitProperties.Instance.Mode.CLIENT,
+                            "Expected toolkit client mode");
+                    require(java.util.Objects.equals(expectedMetrics, context.getEnvironment().getProperty(METRICS_ENABLED))
+                                    && properties.getMetrics().isEnabled() == Boolean.parseBoolean(expectedMetrics),
+                            "Wrong effective property " + METRICS_ENABLED + " for " + mode);
+                    require(!context.containsBean("hazelcastNearCacheMetricsBinder"),
+                            "Unexpected hazelcastNearCacheMetricsBinder without Micrometer core");
+                }
             }
         }
         if (disabled) {
             System.err.println("MISSING_TOOLKIT_BEAN " + boot + " " + nonce);
             System.exit(1);
         } else {
-            System.out.println("STARTER_OK " + boot + " " + nonce);
+            System.out.println("STARTER_OK " + boot + " " + nonce + (noCore ? " " + mode : ""));
         }
+    }
+
+    private static void requireAbsent(String name) {
+        try {
+            Class.forName(name, false, StarterProbe.class.getClassLoader());
+        } catch (ClassNotFoundException expected) {
+            return;
+        }
+        throw new IllegalStateException("Unexpected class without Micrometer core: " + name);
     }
 
     private static <T> T toolkitBean(ConfigurableApplicationContext context, Class<T> type, Class<?> configuration) {

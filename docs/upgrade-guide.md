@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.29.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.30.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.29.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.30.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -366,6 +366,24 @@ module and POM-only comparisons ran under Gradle, not Maven.
 The [native probe](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52041852225/job/160912685467)
 completed both exchanges on distinct ports 40433 and 36093.
 
+## Optional Micrometer core
+
+On the 0.29.0 snapshot, Boot 2.7.18 and 3.5.7 clients can fail on a
+missing `MeterBinder` even with metrics disabled. The workaround is to
+add `io.micrometer:micrometer-core` under the application's Boot BOM.
+Setting `hazelcast.toolkit.metrics.enabled=false` is not a workaround.
+
+From the 0.30.0 development milestone, omit this dependency if it was
+added solely to start the client. Keep it if the application needs
+meters. Enabling Near Cache metrics without core leaves the binder
+absent. When core is available, a registry **bean** is not required
+to create the binder. Keep the application registry for collecting
+metrics. A user-supplied binder takes precedence.
+
+This concerns client Near Cache metrics, not all optional integrations.
+Do not exclude Boot's observation or commons libraries. The diagnostic
+controller has its own opt-in and does not require Micrometer core.
+
 ## 0.29.0 local review
 
 The [Maven fixture](../experiments/maven-consumer/pom.xml) ran on Windows
@@ -412,3 +430,59 @@ There were no Java API findings or blocking metadata differences. The
 same five Boot 2 IDE gaps were present on both sides. Boot 4 JVM, AOT JVM,
 negative controls and image inputs passed. Linux native execution and
 PR checks are not part of this local result.
+
+### CI confirmation for 0.29.0
+
+[PR #34](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/34)
+merged as `105b8e004f7dba1dfed597cb93027b08a3219fdd`. All 24 checks and
+[all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52046667391)
+passed on the first attempt at `70a7d07a34bfaeaea7a5e8048f29dd01c7be2ea5`.
+This was a development merge, not a release.
+
+The [17 consumer reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/34#issuecomment-8110251870)
+referenced the same 350-file stage, manifest SHA-256
+`4df221a96b8265c072bac3867e4fdd3d356fc3957347d7b8e8d86927a226141b`.
+The [Maven job](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52046634027/job/160928074308)
+verified seven toolkit JAR/POM pairs per profile with Micrometer core
+present. The nine Gradle combinations passed 138 tests without skips.
+All three frozen upgrade pairs and both Gradle logging comparisons passed.
+The [Linux native client](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52046634027/job/160928074366)
+completed both exchanges on distinct ports 37049 and 34605.
+
+## 0.30.0 local review
+
+Working tree based on `105b8e0`, Windows, Java 17 and Maven 3.9.11.
+Before moving the two class conditions, the new no-core probes against
+the unchanged 0.29.0 stage failed all six Boot 2 and 3 launches on
+`MeterBinder`. Boot 4 passed all three. The filtered classloader tests
+also caught the configuration being registered on Boot 2 and 3.
+
+The [candidate verification](plan-0.30.0.md#4-verification-and-delivery)
+used one 0.30.0-SNAPSHOT stage, manifest SHA-256
+`28cda0b91f945e62d476ae05aef720317244952a85ea833737950c0766fa7bea`. All six Maven builds
+matched the same seven toolkit JAR/POM pairs per starter. The final local
+run took about 338 seconds including dependency resolution and cleanup.
+
+| Boot | Runtime JARs without / with core | No-core launches | Core version when supplied |
+|---|---:|---|---|
+| 2.7.18 | 31 / 34 | 3 passed | 1.9.17 |
+| 3.5.7 | 33 / 36 | 3 passed | 1.15.5 |
+| 4.0.0 | 34 / 37 | 3 passed | 1.16.0 |
+
+With the flag unset, false or true, each no-core JVM bound the expected
+client properties and started without a Near Cache binder. The graph
+retained JCache API 1.1.1 and, for Boot 3 and 4, observation and commons.
+The supplied Hazelcast instance and JCache exclusion are unchanged from
+the 0.29.0 check. Each with-core build also passed startup and logging
+checks and rejected both negative controls. The verifier passed 32 tests;
+Windows skipped one symlink case. See [optional Micrometer core](#optional-micrometer-core)
+for the distinction between starting the application and collecting meters.
+
+The Docker-enabled toolkit suites passed 462 tests, including 99 meter
+checks, plus 78 HTTP tests. The nine staged Gradle combinations passed
+138 tests without skips. All three frozen upgrade pairs and both Gradle
+logging comparisons passed, with the existing [Boot 2 fluent API
+limitation](#boot-2-logging). No Java API findings or blocking metadata
+changes were reported. The five known Boot 2 IDE gaps were unchanged.
+Boot 4 JVM, AOT JVM, negative controls and image inputs passed locally.
+Linux native execution and GitHub checks remain pending.

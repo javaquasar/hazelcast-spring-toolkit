@@ -1,6 +1,8 @@
 # 0.29.0 plan: Maven starter consumers
 
-**Status: implemented locally, pending CI.** Base: [PR #33](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/33),
+**Status: merged in PR #34, not released.** See the
+[CI results](upgrade-guide.md#ci-confirmation-for-0290).
+Base: [PR #33](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/33),
 `2487a3b764b725c9735076f9ea408bc2037ecd74`. See the
 [local review](upgrade-guide.md#0290-local-review). This is a development
 milestone, not a publication.

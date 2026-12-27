@@ -5,14 +5,65 @@ import unittest
 from subprocess import CompletedProcess
 from unittest.mock import patch
 
-from verify import check_child, check_reports, maven, verify_profile
+from verify import check_child, check_reports, maven, read_report, verify_variant
 
 
 class EvidenceTest(unittest.TestCase):
     def setUp(self):
         self.identity = dict(revision="abc", run="unique", digest="hash", version="1-SNAPSHOT")
         self.profiles = ["boot2", "boot3", "boot4"]
-        self.reports = [dict(**self.identity, profile=p, status="passed") for p in self.profiles]
+        self.reports = []
+        for profile in self.profiles:
+            variants = {}
+            for name, results in (
+                ("no-core", {"no-core-default": "passed", "no-core-false": "passed", "no-core-true": "passed"}),
+                ("with-core", {"startup": "passed", "disabled": "rejected", "suppressed": "rejected",
+                               "normal": {"events": 1}, "empty": {"events": 0}}),
+            ):
+                variants[name] = dict(run="unique", profile=profile, variant=name, phase="complete",
+                                      results=results, artifacts=[{"gav": "test:artifact:1"}])
+            self.reports.append(dict(**self.identity, profile=profile, status="passed", variants=variants))
+
+    def test_require_both_variants_and_all_settings(self):
+        variants = self.reports[0]["variants"]
+        missing = variants.pop("no-core")
+        for bad in [None, variants["with-core"], dict(missing, profile="boot4"), dict(missing, run="old"),
+                    dict(missing, phase="graph"), dict(missing, artifacts=[]), dict(missing, results={}),
+                    dict(missing, results={**missing["results"], "no-core-true": "failed"})]:
+            if bad is not None:
+                variants["no-core"] = bad
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "variant"):
+                check_reports(self.reports, self.profiles, self.identity)
+
+    def test_require_setting_in_startup_proof(self):
+        for suffix in ["", " no-core-true", " no-core-default", " no-core-false"]:
+            child = CompletedProcess([], 0, "STARTER_OK 2 run" + suffix, "")
+            if suffix == " no-core-false":
+                self.assertEqual("passed", check_child(child, "2", "run", "no-core-false"))
+            else:
+                with self.assertRaisesRegex(ValueError, "startup"):
+                    check_child(child, "2", "run", "no-core-false")
+
+    def test_persisted_evidence_must_match_verified_results(self):
+        report = self.reports[0]
+        for name, lane in report["variants"].items():
+            lane["seconds"] = 2.5
+            lane["artifacts"] = [{"gav": "test:" + name + ":1", "sha256": "a" * 64}]
+        raw = json.dumps(report)
+        self.assertEqual(report, read_report(raw, report))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            read_report(raw.replace('"no-core":', '"no-core": {}, "no-core":'), report)
+        for key in ("seconds", "artifacts", "sha256", "swap"):
+            saved = json.loads(raw)
+            lane = saved["variants"]["no-core"]
+            if key == "swap":
+                lane["artifacts"] = saved["variants"]["with-core"]["artifacts"]
+            elif key == "sha256":
+                del lane["artifacts"][0][key]
+            else:
+                del lane[key]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "differs"):
+                read_report(json.dumps(saved), report)
 
     def test_require_exact_profiles(self):
         check_reports(self.reports, self.profiles, self.identity)
@@ -42,10 +93,11 @@ class EvidenceTest(unittest.TestCase):
             (target / "tree.json").write_text(json.dumps(tree), encoding="utf-8")
             for name in ("runtime.txt", "compile.txt"):
                 (target / name).write_text("private.jar", encoding="utf-8")
-            report = {}
+            report = {"variant": "with-core"}
             with self.assertRaisesRegex(ValueError, "Missing selected Maven artifact"):
-                verify_profile(work, work, {}, "0.29.0-SNAPSHOT", "2", {}, report)
-            self.assertEqual({"phase": "graph", "selected": ["com.hazelcast:hazelcast-spring:5.5.0"]}, report)
+                verify_variant(work, work / "cache", work, {}, "0.29.0-SNAPSHOT", "2", {}, report)
+            self.assertEqual("graph", report["phase"])
+            self.assertEqual(["com.hazelcast:hazelcast-spring:5.5.0"], report["selected"])
 
     def test_reject_replays_and_failures(self):
         for key in (*self.identity, "status"):

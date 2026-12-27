@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.30.0 milestone (in development)
+
+Fixed client startup on Boot 2 and 3 when Micrometer core is absent.
+Spring now skips the optional Near Cache metrics configuration before
+loading its binder type, as on Boot 4. No mandatory dependency was added.
+See [optional Micrometer core](upgrade-guide.md#optional-micrometer-core)
+for the opt-in behavior and the 0.29.0 workaround.
+
 ## 0.29.0 milestone (in development)
 
 Added [Maven starter verification](plan-0.29.0.md) for all three Boot

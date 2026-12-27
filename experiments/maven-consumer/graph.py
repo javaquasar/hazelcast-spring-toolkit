@@ -13,10 +13,11 @@ BOOT = "org.springframework.boot"
 HAZELCAST = "com.hazelcast"
 LOGBACK = "ch.qos.logback"
 SLF4J = "org.slf4j"
+MICROMETER_CORE = ("io.micrometer", "micrometer-core")
 PROFILES = {
-    "2": ("2.7.18", "1.7.36", "1.2.12"),
-    "3": ("3.5.7", "2.0.17", "1.5.20"),
-    "4": ("4.0.0", "2.0.17", "1.5.21"),
+    "2": ("2.7.18", "1.7.36", "1.2.12", "1.9.17"),
+    "3": ("3.5.7", "2.0.17", "1.5.20", "1.15.5"),
+    "4": ("4.0.0", "2.0.17", "1.5.21", "1.16.0"),
 }
 SUPPORT = {"hazelcast-toolkit-" + name: scope for name, scope in (
     ("core", "compile"), ("metrics-spring", "compile"), ("runtime", "compile"),
@@ -28,6 +29,9 @@ TOKEN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 BINDER = "org/slf4j/impl/StaticLoggerBinder.class"
 PROVIDER = "META-INF/services/org.slf4j.spi.SLF4JServiceProvider"
+MICROMETER_CLASS = re.compile(
+    r"(?:META-INF/versions/[0-9]+/)?io/micrometer/core/instrument/(?:MeterRegistry|binder/MeterBinder)\.class"
+)
 
 
 def _read(path):
@@ -52,11 +56,11 @@ def _resolve(path):
         raise ValueError(f"Cannot resolve {path.name}") from error
 
 
-def _unique_pairs(pairs):
+def unique_pairs(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"Duplicate manifest entry: {key}")
+            raise ValueError(f"Duplicate JSON key: {key}")
         result[key] = value
     return result
 
@@ -115,7 +119,7 @@ def verify_stage(repo: Path, manifest: Path, digest: str, version: str) -> dict:
         raise ValueError("Staged manifest digest mismatch")
     _snapshot(version)
     try:
-        inventory = json.loads(raw, object_pairs_hook=_unique_pairs)
+        inventory = json.loads(raw, object_pairs_hook=unique_pairs)
     except (UnicodeError, json.JSONDecodeError) as error:
         raise ValueError("Invalid staged manifest JSON") from error
     if not isinstance(inventory, dict) or not inventory:
@@ -201,10 +205,10 @@ def selected_coordinates(tree):
     return [f"{group}:{artifact}:{revision}" for (group, artifact), (revision, _) in selected.items()]
 
 
-def _verify_selection(selected, direct, version, boot):
+def _verify_selection(selected, direct, version, boot, *, with_core):
     starter = "hazelcast-toolkit-spring-boot" + boot
     expected_toolkit = {**SUPPORT, starter: "compile"}
-    boot_version, slf4j, logback = PROFILES[boot]
+    boot_version, slf4j, logback, micrometer_core = PROFILES[boot]
     required = {
         **{(TOOLKIT, artifact): (version, scope) for artifact, scope in expected_toolkit.items()},
         **{(BOOT, artifact): (boot_version, "compile") for artifact in (
@@ -212,10 +216,19 @@ def _verify_selection(selected, direct, version, boot):
         )},
         (HAZELCAST, "hazelcast"): ("5.7.0", "compile"),
         (HAZELCAST, "hazelcast-spring"): ("5.7.0", "compile"),
+        ("javax.cache", "cache-api"): ("1.1.1", "compile"),
         (SLF4J, "slf4j-api"): (slf4j, "compile"),
         (LOGBACK, "logback-classic"): (logback, None),
         (LOGBACK, "logback-core"): (logback, None),
     }
+    if boot != "2":
+        for name in ("micrometer-observation", "micrometer-commons"):
+            required[("io.micrometer", name)] = (micrometer_core, "compile")
+    if with_core:
+        required[MICROMETER_CORE] = micrometer_core, "compile"
+    elif MICROMETER_CORE in selected:
+        revision, _ = selected[MICROMETER_CORE]
+        raise ValueError(f"Unexpected Micrometer core in no-core graph: {':'.join(MICROMETER_CORE)}:{revision}")
     for (group, artifact), (selected_version, _) in selected.items():
         if group == TOOLKIT and (artifact not in expected_toolkit or ((group, artifact) in direct and artifact != starter)):
             raise ValueError(f"{group}:{artifact}:{selected_version}: unexpected toolkit module or direct dependency")
@@ -269,12 +282,17 @@ def _pom_hash(directory, names, expected, gav):
     return expected
 
 
-def _verify_provider(path, key, gav, boot):
+def _verify_jar(path, key, gav, boot, *, with_core):
     try:
         with ZipFile(path) as archive:
             markers = set(archive.namelist())
     except (BadZipFile, OSError) as error:
         raise ValueError(f"{gav}: unreadable runtime jar {path.name}") from error
+    if not with_core:
+        embedded = min((name for name in markers if MICROMETER_CLASS.fullmatch(name)), default=None)
+        if embedded is not None:
+            raise ValueError(f"{gav}: unexpected Micrometer core class in no-core JAR: {embedded}")
+        return
     binder = BINDER in markers or any(
         name.startswith("META-INF/versions/") and name.endswith("/" + BINDER) for name in markers
     )
@@ -288,14 +306,14 @@ def _verify_provider(path, key, gav, boot):
 
 def verify_graph(
     repo: Path, inventory: dict, cache: Path, version: str, boot: str, tree: dict,
-    compile_cp: list[Path], runtime_cp: list[Path],
+    compile_cp: list[Path], runtime_cp: list[Path], *, with_core: bool,
 ) -> tuple[dict[str, Path], list[dict]]:
     """Return canonical runtime origins and path-free evidence in classpath order."""
     _snapshot(version)
     if boot not in PROFILES:
         raise ValueError(f"Unexpected Boot profile: {boot}")
     selected, direct = _selected(tree)
-    _verify_selection(selected, direct, version, boot)
+    _verify_selection(selected, direct, version, boot, with_core=with_core)
     repo, cache = _resolve(repo), _resolve(cache)
     if not repo.is_dir() or not cache.is_dir() or cache.is_relative_to(repo) or repo.is_relative_to(cache):
         raise ValueError("Expected separate stage and private Maven cache directories")
@@ -340,7 +358,8 @@ def verify_graph(
                 directory, {f"{artifact}-{revision}.pom", payloads["pom"].name},
                 inventory[payloads["pom"].as_posix()], gav,
             )
-        _verify_provider(path, key, gav, boot)
+        # Every compile JAR was checked above to have an identical runtime origin.
+        _verify_jar(path, key, gav, boot, with_core=with_core)
         origins[artifact] = path
         report.append(row)
     return origins, report

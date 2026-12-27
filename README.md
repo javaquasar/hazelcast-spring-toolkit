@@ -89,18 +89,18 @@ implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:<version>'
         <groupId>javax.cache</groupId>
         <artifactId>cache-api</artifactId>
     </dependency>
-    <dependency>
-        <groupId>io.micrometer</groupId>
-        <artifactId>micrometer-core</artifactId>
-    </dependency>
 </dependencies>
 ```
 
 Set `toolkit.version` to an available release. For a local snapshot, use
 the [Maven consumer fixture](experiments/maven-consumer/pom.xml) and
-[verification commands](docs/plan-0.29.0.md#4-verification-and-ci).
+[verification commands](docs/plan-0.30.0.md#4-verification-and-delivery).
 The fixture manages both Hazelcast versions explicitly so an imported
 Boot BOM cannot select an older pair. It leaves the logging stack to Boot.
+The example assumes the 0.30.0 development line's optional Near Cache
+metrics behavior. For Boot 2 and 3 on the 0.29.0 snapshot, include
+`io.micrometer:micrometer-core` even with metrics off. See the
+[upgrade notes](docs/upgrade-guide.md#optional-micrometer-core).
 
 Published Maven artifact IDs use the `hazelcast-toolkit-*` prefix, for example:
 
@@ -141,10 +141,10 @@ Add these explicitly when your application layout requires them:
   starter-only path, for example in shared library modules or tests that create
   scanner-driven configuration directly.
 - `io.micrometer:micrometer-core`
-  Needed when toolkit metrics are enabled in an application that does not
-  already bring Micrometer through its own starter stack. Include it for
-  the Boot 2 client configuration even with metrics off: Spring can load
-  the binder type while inspecting the configuration.
+  Include this under the Boot BOM if you want Near Cache metrics and
+  your application does not already supply it. On the 0.30.0 development
+  line, setting `hazelcast.toolkit.metrics.enabled=true` without core
+  does not create a binder. Startup alone does not prove metrics delivery.
 - `com.hazelcast:hazelcast-hibernate`
   Needed for native Hibernate L2 modes such as `HAZELCAST_LOCAL` or
   `HAZELCAST`.

@@ -88,7 +88,7 @@ jobs:
           echo "$SHA512  maven.tar.gz" | sha512sum -c -
           tar -xzf maven.tar.gz
           echo "$PWD/apache-maven-3.9.11/bin" >> "$GITHUB_PATH"
-      - name: Verify the three starter profiles
+      - name: Verify each starter with and without Micrometer core
         env:
           DIGEST: ${{ needs.stage.outputs.digest }}
           VERSION: ${{ needs.stage.outputs.version }}
@@ -388,7 +388,9 @@ jobs:
           -PhazelcastVersion=5.7.0
 
       - name: Require executed Micrometer contracts on all Boot lines
-        run: python3 -B scripts/check_meter_tests.py
+        run: |
+          python3 -B scripts/test_meter_checks.py
+          python3 -B scripts/check_meter_tests.py
 
       - name: Print failed tests
         if: failure()
