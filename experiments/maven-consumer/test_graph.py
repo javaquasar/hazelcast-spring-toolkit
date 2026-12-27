@@ -132,9 +132,27 @@ class GraphTests(unittest.TestCase):
     def verify_stage(self, version=VERSION):
         return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
 
-    def verify_graph(self, *, with_core=True, l2=False):
+    def verify_graph(self, *, with_core=True, l2=False, jcache=True):
         return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
-                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2)
+                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2, jcache=jcache)
+
+    def test_jcache_boundary_in_both_core_variants(self):
+        for boot in ("2", "3", "4"):
+            for core in (True, False):
+                with self.subTest(boot=boot, core=core):
+                    self.select_profile(boot, with_core=core)
+                    with self.assertRaisesRegex(ValueError, "Unexpected JCache"):
+                        self.verify_graph(with_core=core, jcache=False)
+                    self.tree["children"] = [c for c in self.tree["children"] if c["artifactId"] != "cache-api"]
+                    for cp in (self.compile_cp, self.runtime_cp):
+                        cp.remove(self.paths["cache-api"])
+                    with self.assertRaisesRegex(ValueError, "Missing selected Maven artifact: javax.cache"):
+                        self.verify_graph(with_core=core)
+                    self.verify_graph(with_core=core, jcache=False)
+                    for entry in ("javax/cache/CacheManager.class", "META-INF/versions/17/javax/cache/Cache.class"):
+                        jar(self.paths["hazelcast"], {entry: "embedded"})
+                        with self.assertRaisesRegex(ValueError, "Unexpected JCache"):
+                            self.verify_graph(with_core=core, jcache=False)
 
     def test_persistence_dependencies_are_required_only_in_l2_profiles(self):
         for boot in ("2", "3", "4"):

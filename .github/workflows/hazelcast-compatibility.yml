@@ -9,6 +9,8 @@ on:
       - "gradle/**"
       - "scripts/api_*.py"
       - "scripts/check_meter_tests.py"
+      - "scripts/check_testkit_container.py"
+      - "scripts/test_testkit*.py"
       - "scripts/check_http_tests.py"
       - "scripts/test_http_checks.py"
       - "scripts/test_meter_checks.py"
@@ -375,17 +377,33 @@ jobs:
           if-no-files-found: error
 
       - name: Run starter compatibility tests
-        run: >
-          ./gradlew
-          :toolkit-runtime:test
-          :toolkit-metrics-spring:test
-          :toolkit-test:test
-          :toolkit-spring-boot2:test
-          :toolkit-spring-boot3:test
-          :toolkit-spring-boot4:test
-          :example-spring-boot3:test
-          :example-spring-boot4:test
-          -PhazelcastVersion=5.7.0
+        id: testkit_suite
+        env:
+          HZ_TOOLKIT_TEST_IMAGE: hazelcast/hazelcast:5.7.0
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_testkit*.py'
+          touch "$RUNNER_TEMP/testkit-start"
+          ./gradlew :toolkit-test:clean :toolkit-runtime:test :toolkit-metrics-spring:test :toolkit-test:test \
+            :toolkit-spring-boot2:test :toolkit-spring-boot3:test :toolkit-spring-boot4:test \
+            :example-spring-boot3:test :example-spring-boot4:test \
+            -PhazelcastVersion=5.7.0 --no-build-cache
+
+      - name: Require executed test kit container case
+        id: testkit_proof
+        if: always() && steps.testkit_suite.outcome != 'skipped'
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HZ_TOOLKIT_TEST_IMAGE: hazelcast/hazelcast:5.7.0
+        run: |
+          python3 -B scripts/check_testkit_container.py \
+            --since "$RUNNER_TEMP/testkit-start" --report "$RUNNER_TEMP/testkit.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.testkit_proof.outcome != 'skipped'
+        with:
+          name: testkit-container-proof
+          path: ${{ runner.temp }}/testkit.json
+          if-no-files-found: error
 
       - name: Require executed Micrometer contracts on all Boot lines
         run: |

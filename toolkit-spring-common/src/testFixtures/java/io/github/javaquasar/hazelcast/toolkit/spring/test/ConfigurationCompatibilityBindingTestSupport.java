@@ -68,12 +68,10 @@ public abstract class ConfigurationCompatibilityBindingTestSupport {
     private static final String LICENSE_PROPERTY = ClusterProperty.ENTERPRISE_LICENSE_KEY.getName();
     private static final String MANAGED_CONTEXT = "com.hazelcast.spring.context.SpringManagedContext";
 
-    private final Class<?> autoConfiguration;
-    private final Class<?> jCacheAutoConfiguration;
+    private final Class<?>[] configurations;
 
-    protected ConfigurationCompatibilityBindingTestSupport(Class<?> autoConfiguration, Class<?> jCacheAutoConfiguration) {
-        this.autoConfiguration = autoConfiguration;
-        this.jCacheAutoConfiguration = jCacheAutoConfiguration;
+    protected ConfigurationCompatibilityBindingTestSupport(Class<?>... configurations) {
+        this.configurations = configurations;
     }
 
     @Test
@@ -309,11 +307,24 @@ public abstract class ConfigurationCompatibilityBindingTestSupport {
                                                        HazelcastInstance callerInstance,
                                                        HazelcastClientConfigCustomizer customizer,
                                                        String... yamlDocuments) throws IOException {
-        var context = new AnnotationConfigApplicationContext();
+        // Spring's annotated reader captures its loader when the context is constructed.
+        var thread = Thread.currentThread();
+        var originalLoader = thread.getContextClassLoader();
         try {
             if (classLoader != null) {
-                context.setClassLoader(classLoader);
+                thread.setContextClassLoader(classLoader);
             }
+            return createContext(capture, callerInstance, customizer, yamlDocuments);
+        } finally {
+            thread.setContextClassLoader(originalLoader);
+        }
+    }
+
+    private AnnotationConfigApplicationContext createContext(ConfigCapture capture, HazelcastInstance callerInstance,
+                                                             HazelcastClientConfigCustomizer customizer,
+                                                             String... yamlDocuments) throws IOException {
+        var context = new AnnotationConfigApplicationContext();
+        try {
             var sources = context.getEnvironment().getPropertySources();
             sources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
             sources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
@@ -328,7 +339,7 @@ public abstract class ConfigurationCompatibilityBindingTestSupport {
             if (customizer != null) {
                 context.registerBean(HazelcastClientConfigCustomizer.class, () -> customizer);
             }
-            context.register(autoConfiguration, jCacheAutoConfiguration);
+            context.register(configurations);
             context.addBeanFactoryPostProcessor(factory -> {
                 for (String name : factory.getBeanDefinitionNames()) {
                     factory.getBeanDefinition(name).setLazyInit(true);

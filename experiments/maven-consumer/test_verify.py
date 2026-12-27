@@ -22,6 +22,10 @@ class EvidenceTest(unittest.TestCase):
                 ("l2-no-core", {mode: "passed" for mode in (
                     "l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")}),
                 ("l2-with-core", {"l2-with-core": "passed"}),
+                ("nocache-with-core", {"nocache-core-default": "passed", "nocache-core-native": "passed"}),
+                ("nocache-no-core", {"nocache-" + mode: "passed" for mode in (
+                    "default", "native", "backoff", "excluded", "annotation-excluded",
+                    "diagnostics", "live", "missing-spring")}),
             ):
                 variants[name] = dict(run="unique", profile=profile, variant=name, phase="complete",
                                       results=results, artifacts=[{"gav": "test:artifact:1"}])
@@ -80,6 +84,22 @@ class EvidenceTest(unittest.TestCase):
         for marker in ("l2-off", "l2-false", "no-core-true", "l2-with-core"):
             with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "startup"):
                 check_child(CompletedProcess([], 0, "STARTER_OK 2 run " + marker, ""), "2", "run", "l2-true")
+
+    def test_no_jcache_proofs_are_bound_to_the_mode_and_run(self):
+        check_reports(self.reports, self.profiles, self.identity)
+        variants = self.reports[0]["variants"]
+        for variant in ("nocache-no-core", "nocache-with-core"):
+            results = variants[variant]["results"]
+            for mode in list(results):
+                marker = "STARTER_OK 2 run " + mode
+                self.assertEqual("passed", check_child(CompletedProcess([], 0, marker, ""), "2", "run", mode))
+                for bad in (marker.replace("run", "old"), marker + "\n" + marker, "STARTER_OK 2 run no-core-default"):
+                    with self.assertRaisesRegex(ValueError, "startup"):
+                        check_child(CompletedProcess([], 0, bad, ""), "2", "run", mode)
+                del results[mode]
+                with self.assertRaisesRegex(ValueError, "variant"):
+                    check_reports(self.reports, self.profiles, self.identity)
+                results[mode] = "passed"
 
     def test_require_exact_profiles(self):
         check_reports(self.reports, self.profiles, self.identity)

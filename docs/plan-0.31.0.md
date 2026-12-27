@@ -1,7 +1,8 @@
 # 0.31.0 plan: Hibernate L2 startup and Boot 2 IDE metadata
 
-**Status: local implementation, not released.** See the
-[local review](upgrade-guide.md#0310-local-review).
+**Status: merged in PR #36, not released.** See the
+[local review](upgrade-guide.md#0310-local-review) and
+[CI results](upgrade-guide.md#ci-confirmation-for-0310).
 Base: [PR #35](upgrade-guide.md#ci-confirmation-for-0300),
 `ac73cfaefc7cd38bc06aa801e8c76ad62967cbc6`. The build is
 `0.31.0-SNAPSHOT`. This is a [development milestone](roadmap-to-1.0.md#0310--hibernate-l2-and-boot-2-metadata),

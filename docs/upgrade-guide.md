@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.31.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.32.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.31.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.32.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -400,6 +400,28 @@ own `hazelcastHibernateL2PropertiesCustomizer`. The public binder factory
 retains its original signature. Use starter discovery, not a direct
 import of the typed configuration, when running without core.
 
+## Optional JCache
+
+On 0.31.0-SNAPSHOT, keep `javax.cache:cache-api:1.1.1` on Boot 2 and
+do not exclude it on Boot 3. Spring can otherwise fail to inspect the
+public diagnostic factory even with diagnostics off. Adding Micrometer
+or selecting native Spring Cache does not fix that snapshot.
+
+From 0.32.0-SNAPSHOT, use normal starter discovery for applications
+without JCache. Boot 2 and 3 select a separate configuration when
+`javax.cache.CacheManager` is missing. A direct import of the public
+configuration is not a substitute for discovery on this classpath.
+Both annotation and property exclusions of the original class still
+apply. Boot 3 retains its runtime dependency; no exclusion is required.
+
+The default mode remains `JCACHE`. Without the API the toolkit does
+not create a JCache manager or its diagnostic controller, and does not
+silently switch to native caching. For native Spring Cache, explicitly
+set `hazelcast.toolkit.spring-cache.mode=native` and supply the matching
+`com.hazelcast:hazelcast-spring`. An application manager takes precedence.
+Keep the API and provider for actual JCache use. These checks do not
+qualify enabled Hibernate L2 without JCache.
+
 ## 0.29.0 local review
 
 The [Maven fixture](../experiments/maven-consumer/pom.xml) ran on Windows
@@ -580,3 +602,78 @@ All three frozen upgrade pairs and both Gradle logging comparisons
 passed, including the expected [Boot 2 limitation](#boot-2-logging).
 Boot 4 JVM, AOT JVM, negative controls and image inputs passed locally.
 These are not results for a Linux native executable or GitHub Actions.
+
+### CI confirmation for 0.31.0
+
+[PR #36](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/36)
+merged as `e5c90945c46b07fc1bc9db7601cfb6847ee344c4` without a release.
+All 24 PR checks passed on `d214f43fa8d027816722331c277fe528efd0d915`.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52115737700)
+passed all 18 jobs on the first attempt. The
+[17 consumer reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/36#issuecomment-8121665963)
+used one 350-file stage, manifest SHA-256
+`63651b1235c18d6ec54b3186462abd562b345a20503233b48d8f3bca4b4a3ac8`.
+All 138 Gradle checks ran without skips; all 45 Maven JVM outcomes
+matched expectations, including 21 L2 checks. API and metadata findings
+matched the local review. The [Linux native client](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52115737700/job/161149281786)
+completed both exchanges on distinct ports 37411 and 43633.
+
+The separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52115796556/attempts/2)
+passed on the second attempt. Maven Central returned HTTP 429 resolving
+Hazelcast 5.7.0 before the first attempt reached tests. The successful
+job did not retain individual test XML; it does not establish that the
+opt-in [test kit container case](plan-0.32.0.md#b-docker-test-evidence) ran.
+
+## 0.32.0 local review
+
+The Windows working tree based on `e5c9094` used Java 17 and a single
+unsigned local stage for 0.32.0-SNAPSHOT. Manifest SHA-256:
+`de47daf621297427404387ddc008ec5d8d7392c12670c0f57676d9187c84fc77`.
+The [baseline reproduction](plan-0.32.0.md#reproduction-on-0310)
+failed on Boot 2 and 3 in all eight default/native startup cases;
+Boot 4 already passed. The candidate kept the original 45 Maven JVM
+outcomes and added 30 without the JCache API. All 75 matched expectations.
+
+| Boot | Maven 3.9.11 builds | No-JCache runtime JARs without / with core | Total time for the line |
+|---|---:|---:|---:|
+| 2.7.18 | 6 | 30 / 33 | 102.18 s |
+| 3.5.7 | 6 | 32 / 35 | 136.12 s |
+| 4.0.0 | 6 | 33 / 36 | 160.15 s |
+
+Each line used a private dependency cache. Both core settings covered
+default and native startup. Without core, six further checks covered
+annotation and property exclusions, application manager backoff,
+diagnostics opt-in, a missing `hazelcast-spring` runtime and live
+write/read/eviction against the supplied member's IMap. No Maven time
+budget change. Of 37 verifier tests, 36 passed; Windows skipped one
+symlink case.
+
+Two callers compiled against 0.31.0 ran unchanged with the candidate
+Boot 2 and 3 starters and invoked the public diagnostic factory.
+The original property methods retain both declared binding annotations.
+Against 0.17.0, the API report showed the three previous L2 changes
+plus a class condition and superclass on each of the two affected core
+configurations. All five findings were source and binary compatible.
+Metadata counts remained 45, 52 and 50; the same 15 nonblocking findings
+as in 0.31.0. Both reports repeated byte-for-byte offline.
+
+The three frozen upgrade pairs and both logging comparisons passed
+with the known [Boot 2 limitation](#boot-2-logging). Boot 4 JVM, AOT JVM,
+negative controls and image inputs passed. These local checks do not
+establish a Linux native run, GitHub Actions results or publication.
+
+The Docker-enabled root run passed 467 toolkit tests, 18 example tests
+and 78 HTTP tests without skips. The meter verifier confirmed 102 of
+the toolkit tests. The [test kit proof](release-confidence-checklist.md#before-the-tag)
+accepted a fresh five-test report with the mapped-port case executed
+once on `hazelcast/hazelcast:5.7.0`. Two separate negative runs were
+rejected: an unset image produced a skipped test despite successful
+Gradle execution, and an unavailable loopback registry caused a timeout
+during image resolution, before any routing assertion. The latter was
+an intentional infrastructure control, not a routing failure.
+
+All nine staged Gradle combinations passed without skips: 13 Boot 2,
+21 Boot 3 and 12 Boot 4 checks per Hazelcast version (5.7.0, 5.6.0
+and 5.5.0), 138 total. The 55 Python tooling tests and 29 Node tests
+passed, as did the historical registry check. The release fixtures
+exercised the proof command locally, not the signing or upload workflow.

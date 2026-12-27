@@ -21,11 +21,17 @@ from upgrade import execute, git
 NO_CORE = ("no-core-default", "no-core-false", "no-core-true")
 L2_NO_CORE = ("l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")
 L2_MODES = (*L2_NO_CORE, "l2-with-core")
+NO_CACHE = ("nocache-default", "nocache-native", "nocache-backoff", "nocache-excluded",
+            "nocache-annotation-excluded", "nocache-diagnostics", "nocache-live", "nocache-missing-spring")
+NO_CACHE_CORE = ("nocache-core-default", "nocache-core-native")
+STARTUP_MODES = ("startup", *NO_CORE, *L2_MODES, *NO_CACHE, *NO_CACHE_CORE)
 VARIANTS = {
     "no-core": NO_CORE,
     "with-core": ("startup", "disabled", "normal", "empty", "suppressed"),
     "l2-with-core": ("l2-with-core",),
     "l2-no-core": L2_NO_CORE,
+    "nocache-with-core": NO_CACHE_CORE,
+    "nocache-no-core": NO_CACHE,
 }
 
 
@@ -79,7 +85,7 @@ def check_child(proc, boot, nonce, mode):
             raise ValueError(f"{mode} control did not fail as expected")
         return "rejected"
     proc.check_returncode()
-    if mode == "startup" or mode in NO_CORE or mode in L2_MODES:
+    if mode in STARTUP_MODES:
         results = [s for s in proc.stdout.splitlines() if s.startswith("STARTER_OK ")]
         suffix = "" if mode == "startup" else " " + mode
         if results != [f"STARTER_OK {boot} {nonce}{suffix}"]:
@@ -102,7 +108,7 @@ def maven(work, args, env):
     return proc.stdout
 
 
-def build(work, cache, repo, version, boot, properties, env, with_core, l2):
+def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache):
     tools = maven(work, ["-version"], env)
     if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
         raise ValueError("Expected Maven 3.9.11 running on JDK 17")
@@ -110,6 +116,9 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2):
     settings.write_text("<settings/>", encoding="utf-8")
     shutil.copyfile(HERE / "pom.xml", work / "pom.xml")
     shutil.copytree(HERE / "src", work / "src")
+    template = (HERE / "ExcludedApplication.java.in").read_text(encoding="utf-8")
+    (work / "src/main/java/smoke/ExcludedApplication.java").write_text(
+        template.replace("@BOOT@", boot), encoding="utf-8")
     source = work / "src/main/java/logging"
     source.mkdir()
     shutil.copyfile(PROBE, source / PROBE.name)
@@ -121,16 +130,25 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2):
         "-Dmaven.repo.local=" + str(cache), "-Dstage=" + repo.as_uri(),
         "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
         "-Dhz.version=" + properties["hazelcastVersion"],
-        "-Pboot" + boot + (",with-micrometer" if with_core else "") + (",l2-boot" + boot if l2 else ""),
+        "-Pboot" + boot + (",with-micrometer" if with_core else "") + (",l2-boot" + boot if l2 else "")
+        + (",with-jcache" if jcache else ",without-jcache"),
         "process-classes",
     ], env)
 
 
 def probe(work, boot, origins, runtime, env, mode):
     nonce = uuid.uuid4().hex
-    starter = mode in ("startup", "disabled") or mode in NO_CORE or mode in L2_MODES
+    starter = mode == "disabled" or mode in STARTUP_MODES
     main = "smoke.StarterProbe" if starter else "logging.LoggingProbe"
+    if mode == "nocache-missing-spring":
+        # A negative runtime control only; the two no-JCache builds never compile against JCache.
+        runtime = [p for p in runtime if p != origins["hazelcast-spring"]]
+        origins = {k: v for k, v in origins.items() if k != "hazelcast-spring"}
     args = [f"-Dorigin.{name}={path}" for name, path in origins.items()]
+    if mode in ("nocache-native", "nocache-core-native", "nocache-backoff", "nocache-live", "nocache-missing-spring"):
+        args.append("-Dhazelcast.toolkit.spring-cache.mode=native")
+    if mode == "nocache-diagnostics":
+        args.append("-Dhazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
     if mode == "suppressed":
         args.append("-Dlogging.level.io.github.javaquasar.hazelcast.toolkit=OFF")
     if mode in L2_MODES:
@@ -155,9 +173,10 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
         if not javac:
             raise ValueError("Expected JAVA_HOME or javac on PATH")
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
-    with_core = report["variant"] in ("with-core", "l2-with-core")
+    with_core = report["variant"].endswith("with-core")
     l2 = report["variant"].startswith("l2-")
-    build(work, cache, repo, version, boot, properties, env, with_core, l2)
+    jcache = not report["variant"].startswith("nocache-")
+    build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache)
     target = work / "target"
     tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
@@ -169,7 +188,7 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
 
     runtime = classpath("runtime")
     origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
-                                      tree, classpath("compile"), runtime, with_core=with_core, l2=l2)
+                                      tree, classpath("compile"), runtime, with_core=with_core, l2=l2, jcache=jcache)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
     failed = []
@@ -190,6 +209,7 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
 def verify_profile(root, repo, inventory, version, boot, properties, report):
     # Share only the private repository; never share build output between variants.
     report["variants"] = {}
+    failures = []
     for name in VARIANTS:
         work = root / name
         work.mkdir()
@@ -198,8 +218,14 @@ def verify_profile(root, repo, inventory, version, boot, properties, report):
         report["variants"][name] = lane
         try:
             verify_variant(work, root / "cache", repo, inventory, version, boot, properties, lane)
+        except ValueError as error:
+            if lane["phase"] not in VARIANTS[name]:
+                raise
+            failures.append(f"{name}: {error}")
         finally:
             lane["seconds"] = round(time.monotonic() - start, 2)
+    if failures:
+        raise ValueError("; ".join(failures))
 
 
 def main():
