@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.27.0 milestone (in development)
+
+Added an [upgrade guide](upgrade-guide.md) and paired checks for Boot 2,
+3 and 4 applications compiled once against published 0.17.0 and run
+against both 0.17.0 and the staged toolkit on Hazelcast 5.7.0. Includes
+an executable example of optional Compact scanner migration. No runtime
+defaults, published dependencies or deprecation policy changed.
+
 ## 0.26.0 milestone (in development)
 
 Added [passive Actuator HTTP tests](actuator-operations.md#passive-http-contract-tests)

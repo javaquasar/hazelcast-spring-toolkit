@@ -1,0 +1,138 @@
+import org.gradle.api.attributes.java.TargetJvmVersion
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'java'
+}
+
+def root = file('../..')
+def pins = new JsonSlurper().parse(new File(root, 'gradle/api-baseline.json'))
+def groupId = 'io.github.javaquasar'
+def snapshot = providers.gradleProperty('releaseVersion').get()
+def stage = file(providers.gradleProperty('toolkitStagingRepo').get())
+def expected = providers.gradleProperty('expectedManifestDigest').get()
+def python = providers.gradleProperty('apiPython').getOrElse('python')
+def bootVersions = ['2': '2.7.18', '3': '3.5.7', '4': '4.0.0']
+def selected = providers.gradleProperty('boot').orNull
+if (selected != null && !bootVersions.containsKey(selected)) {
+    throw new GradleException('Expected -Pboot=2, 3 or 4')
+}
+
+repositories {
+    maven {
+        url = stage.toURI()
+        content {
+            pins.artifacts.keySet().each { includeVersion(groupId, it, snapshot) }
+        }
+    }
+    mavenCentral {
+        content {
+            pins.artifacts.keySet().each { excludeVersion(groupId, it, snapshot) }
+        }
+    }
+}
+
+// Use identical external requests, with independent resolution for each toolkit.
+def graph = { String line, String version, String label ->
+    def cfg = configurations.create("boot${line}${label}") {
+        canBeConsumed = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+            attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
+        }
+    }
+    dependencies {
+        add(cfg.name, platform("org.springframework.boot:spring-boot-dependencies:${bootVersions[line]}"))
+        ["spring-boot$line", "scan-reflections", "test"].each {
+            add(cfg.name, "$groupId:hazelcast-toolkit-$it:$version")
+        }
+        add(cfg.name, 'org.springframework.boot:spring-boot-starter-actuator')
+        add(cfg.name, 'org.springframework.boot:spring-boot-starter-test')
+        add(cfg.name, 'com.hazelcast:hazelcast-spring:5.7.0')
+        add(cfg.name, 'javax.cache:cache-api:1.1.1')
+        if (line == '2') {
+            add(cfg.name, 'javax.persistence:javax.persistence-api:2.2')
+            add(cfg.name, 'org.springframework:spring-context-support:5.3.34')
+            add(cfg.name, 'io.micrometer:micrometer-core:1.12.13')
+        } else {
+            add(cfg.name, 'org.springframework.boot:spring-boot-starter-data-jpa')
+            add(cfg.name, 'org.hibernate.orm:hibernate-jcache')
+            add(cfg.name, 'com.h2database:h2')
+            if (line == '3') {
+                add(cfg.name, 'org.springframework.boot:spring-boot-starter-web')
+                add(cfg.name, 'org.springframework:spring-context-support:6.2.0')
+                add(cfg.name, 'com.hazelcast:hazelcast-hibernate53:2.2.1')
+            } else {
+                add(cfg.name, 'org.springframework.boot:spring-boot-starter-cache')
+            }
+        }
+    }
+    cfg
+}
+
+def inventory = { cfg ->
+    def jars = cfg.resolvedConfiguration.resolvedArtifacts
+    if (cfg.files != (jars*.file as Set)) throw new GradleException("Extra files on $cfg.name")
+    jars.collect { jar ->
+        if (!(jar.id.componentIdentifier instanceof ModuleComponentIdentifier) || jar.extension != 'jar') {
+            throw new GradleException("Not a repository JAR: $jar.id")
+        }
+        [gav: jar.moduleVersion.id.toString(), file: jar.file.absolutePath]
+    }
+}
+
+def published = pins.artifacts.keySet().collectEntries { name ->
+    [(name): ['jar', 'pom'].collectEntries { ext ->
+        def dep = dependencies.create("$groupId:$name:${pins.version}@$ext")
+        [(ext): configurations.detachedConfiguration(dep)]
+    }]
+}
+
+def prepare = tasks.register('verifyUpgradeControls', Exec) {
+    commandLine python, '-B', 'test_upgrade.py'
+}
+def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+def gate = tasks.register('checkUpgrade') { group = 'verification' }
+bootVersions.each { line, bootVersion ->
+    if (selected && line != selected) return
+    def old = graph(line, pins.version, 'Baseline')
+    def candidate = graph(line, snapshot, 'Candidate')
+    def run = tasks.register("upgradeBoot$line", Exec) {
+        dependsOn prepare
+        def inputsFile = layout.buildDirectory.file("boot$line/inputs.json")
+        doFirst {
+            def dest = inputsFile.get().asFile
+            dest.parentFile.mkdirs()
+            new File(dest.parentFile, 'report.json').setText('{"phase":"resolving"}', 'UTF-8')
+            def baseline = published.collectEntries { name, pair ->
+                [(name): pair.collectEntries { ext, cfg -> [(ext): cfg.singleFile.absolutePath] }]
+            }
+            def config = [group: groupId, version: snapshot, expectedDigest: expected,
+                          modules: baseline, boot: line, spring: bootVersion, repo: stage.absolutePath,
+                          jdk: jdk.get().metadata.installationPath.asFile.absolutePath,
+                          baseline: inventory(old), candidate: inventory(candidate)]
+            dest.setText(JsonOutput.toJson(config), 'UTF-8')
+            commandLine python, '-B', 'upgrade.py', dest.absolutePath
+        }
+        doLast {
+            def report = new JsonSlurper().parse(new File(inputsFile.get().asFile.parentFile, 'report.json'))
+            if (report.phase != 'passed' || report.boot != bootVersion || report.stage != expected ||
+                    report.candidate != snapshot || report.published != pins.version ||
+                    !report.control || report.control != report.upgrade ||
+                    report.baselineAsCandidate != 'rejected' ||
+                    (System.getenv('EXPECTED_SHA') && report.revision != System.getenv('EXPECTED_SHA'))) {
+                throw new GradleException("Incomplete or stale upgrade report for Boot $line")
+            }
+            ['baseline', 'candidate'].each { lane ->
+                def loaded = report.loaded[lane]
+                if (loaded.size() != 8 || !loaded.every { name, hash ->
+                    report.classpaths[lane][groupId + ':' + name][1] == hash
+                }) throw new GradleException("Unverified $lane origins for Boot $line")
+            }
+        }
+    }
+    gate.configure { dependsOn run }
+}

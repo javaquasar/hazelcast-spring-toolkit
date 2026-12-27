@@ -175,6 +175,18 @@ passed using the same stage. The manifest SHA-256 remained
 `ffe4c288a9bb1a68ec9bc873430f5a8f3d270448e880e604b641c340e0183b71`.
 Linux native execution and PR checks remain CI work.
 
+### CI confirmation for 0.26.0
+
+[PR #31](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/31)
+merged as `9e629373b0b0eb92ccd29f85188cd5184f830fda`. All 20 PR checks
+passed at head `f4af348592f11762ae7d9681cb86c3ad5cd8a554`.
+The [compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52017288547)
+passed both reports, the [baseline with HTTP and meter checks](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52017288547/job/160833183703)
+and all nine consumers. The [Boot 4 native probe](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52017288547/job/160833684581)
+compiled and ran twice. The separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52017301969)
+passed on the same head. No release was published. The
+[upgrade rehearsal](plan-0.27.0.md) will check previously compiled consumers.
+
 ## Optional Active Probe
 
 The near-cache actuator probe is useful when operations teams need an active
