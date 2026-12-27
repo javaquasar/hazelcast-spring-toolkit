@@ -48,6 +48,7 @@ dependencies {
     testFixturesCompileOnly "org.springframework.boot:spring-boot-autoconfigure:${springBoot2Version}"
     testFixturesCompileOnly "org.springframework.boot:spring-boot:${springBoot2Version}"
     testFixturesCompileOnly "org.springframework.boot:spring-boot-test:${springBoot2Version}"
+    testFixturesCompileOnly 'org.assertj:assertj-core:3.22.0'
     testFixturesCompileOnly 'org.springframework.data:spring-data-jpa:2.7.18'
     testFixturesCompileOnly 'org.hibernate.orm:hibernate-core:6.6.33.Final'
     testFixturesCompileOnly 'javax.persistence:javax.persistence-api:2.2'

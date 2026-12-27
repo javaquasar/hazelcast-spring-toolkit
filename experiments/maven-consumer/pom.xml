@@ -10,6 +10,15 @@
     </properties>
     <profiles>
         <profile>
+            <id>with-micrometer</id>
+            <dependencies>
+                <dependency>
+                    <groupId>io.micrometer</groupId>
+                    <artifactId>micrometer-core</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>boot2</id>
             <properties>
                 <starter>hazelcast-toolkit-spring-boot2</starter>
@@ -80,10 +89,6 @@
         <dependency>
             <groupId>javax.cache</groupId>
             <artifactId>cache-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-core</artifactId>
         </dependency>
     </dependencies>
     <build>

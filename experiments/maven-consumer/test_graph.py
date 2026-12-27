@@ -16,6 +16,10 @@ SUPPORT = ("core", "metrics-spring", "runtime", "scan-api", "scan-reflections", 
 MODULES = SUPPORT + ("spring-boot2", "spring-boot3", "spring-boot4", "test")
 PROVIDER = "META-INF/services/org.slf4j.spi.SLF4JServiceProvider"
 BINDER = "org/slf4j/impl/StaticLoggerBinder.class"
+MICROMETER = "io.micrometer"
+CORE_VERSIONS = {"2": "1.9.17", "3": "1.15.5", "4": "1.16.0"}
+METER_REGISTRY = "io/micrometer/core/instrument/MeterRegistry.class"
+METER_BINDER = "io/micrometer/core/instrument/binder/MeterBinder.class"
 
 
 def sha(path):
@@ -67,7 +71,7 @@ class GraphTests(unittest.TestCase):
         }
         self.manifest.write_text(json.dumps(self.inventory), encoding="utf-8")
 
-    def select_profile(self, boot):
+    def select_profile(self, boot, *, with_core=True):
         self.boot = boot
         self.tree = {"groupId": "fixture", "artifactId": "consumer", "version": "1",
                      "type": "jar", "scope": "", "classifier": "", "children": []}
@@ -88,6 +92,12 @@ class GraphTests(unittest.TestCase):
             self.dependency("org.springframework.boot", artifact, boot_version)
         for artifact in ("hazelcast", "hazelcast-spring"):
             self.dependency("com.hazelcast", artifact, "5.7.0")
+        self.dependency("javax.cache", "cache-api", "1.1.1")
+        if with_core:
+            self.dependency(MICROMETER, "micrometer-core", CORE_VERSIONS[boot])
+        if boot != "2":
+            for artifact in ("micrometer-observation", "micrometer-commons"):
+                self.dependency(MICROMETER, artifact, CORE_VERSIONS[boot])
         self.dependency("org.slf4j", "slf4j-api", slf4j)
         self.dependency("ch.qos.logback", "logback-core", logback)
         self.dependency("ch.qos.logback", "logback-classic", logback, entries={
@@ -122,23 +132,79 @@ class GraphTests(unittest.TestCase):
     def verify_stage(self, version=VERSION):
         return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
 
-    def verify_graph(self):
+    def verify_graph(self, *, with_core=True):
         return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
-                            self.tree, self.compile_cp, self.runtime_cp)
+                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core)
 
     def test_inventory_and_all_profiles(self):
         self.assertEqual(self.inventory, self.verify_stage())
         for boot in ("2", "3", "4"):
-            with self.subTest(boot=boot):
-                self.select_profile(boot)
-                self.runtime_cp.reverse()
-                origins, report = self.verify_graph()
-                self.assertEqual(self.paths, origins)
-                self.assertEqual([sha(path) for path in self.runtime_cp],
-                                 [row["sha256"] for row in report])
-                self.assertEqual(f"ch.qos.logback:logback-classic:{self.paths['logback-classic'].parent.name}",
-                                 report[0]["gav"])
-                self.assertNotIn(str(self.cache), json.dumps(report))
+            for with_core in (False, True):
+                with self.subTest(boot=boot, with_core=with_core):
+                    self.select_profile(boot, with_core=with_core)
+                    self.runtime_cp.reverse()
+                    origins, report = self.verify_graph(with_core=with_core)
+                    self.assertEqual(self.paths, origins)
+                    self.assertEqual([sha(path) for path in self.runtime_cp],
+                                     [row["sha256"] for row in report])
+                    self.assertEqual(f"ch.qos.logback:logback-classic:{self.paths['logback-classic'].parent.name}",
+                                     report[0]["gav"])
+                    self.assertNotIn(str(self.cache), json.dumps(report))
+
+    def test_no_core_rejects_direct_and_transitive_core(self):
+        self.select_profile("3", with_core=False)
+        node = self.dependency(MICROMETER, "micrometer-core", CORE_VERSIONS["3"])
+        for direct in (True, False):
+            with self.subTest(direct=direct):
+                if not direct:
+                    self.tree["children"].remove(node)
+                    self.tree["children"][0]["children"].append(node)
+                with self.assertRaisesRegex(ValueError, r"Unexpected Micrometer core.*io\.micrometer:micrometer-core:1\.15\.5"):
+                    self.verify_graph(with_core=False)
+
+    def test_no_core_rejects_embedded_classes_in_compile_and_runtime_jars(self):
+        for scope in ("compile", "runtime"):
+            for entry in (METER_REGISTRY, METER_BINDER, "META-INF/versions/17/" + METER_BINDER):
+                with self.subTest(scope=scope, entry=entry):
+                    self.select_profile("4", with_core=False)
+                    self.dependency("example", "embedded", "1", scope, {entry: "embedded"})
+                    with self.assertRaisesRegex(ValueError, rf"example:embedded:1:.*{entry}"):
+                        self.verify_graph(with_core=False)
+
+    def test_with_core_requires_core_at_reviewed_version_and_compile_scope(self):
+        self.select_profile("2", with_core=False)
+        with self.assertRaisesRegex(ValueError, r"Missing selected Maven artifact: io\.micrometer:micrometer-core:1\.9\.17"):
+            self.verify_graph()
+        node = self.dependency(MICROMETER, "micrometer-core", "1.9.16", "runtime")
+        with self.assertRaisesRegex(ValueError, r"micrometer-core:1\.9\.16.*expected 1\.9\.17"):
+            self.verify_graph()
+        node["version"] = CORE_VERSIONS["2"]
+        with self.assertRaisesRegex(ValueError, r"micrometer-core:1\.9\.17 \(runtime\).*expected 1\.9\.17 \(compile\)"):
+            self.verify_graph()
+
+    def test_modern_boot_retains_observation_and_commons(self):
+        for boot in ("3", "4"):
+            for name in ("micrometer-observation", "micrometer-commons"):
+                for with_core in (False, True):
+                    with self.subTest(boot=boot, name=name, with_core=with_core):
+                        self.select_profile(boot, with_core=with_core)
+                        children = self.tree["children"]
+                        node = next(item for item in children if item["artifactId"] == name)
+                        node["version"] = "0.1"
+                        with self.assertRaisesRegex(ValueError, name + ".*expected"):
+                            self.verify_graph(with_core=with_core)
+                        children.remove(node)
+                        with self.assertRaisesRegex(ValueError, "Missing selected Maven artifact.*" + name):
+                            self.verify_graph(with_core=with_core)
+
+    def test_jcache_api_is_required_in_both_lanes(self):
+        for with_core in (False, True):
+            with self.subTest(with_core=with_core):
+                self.select_profile("4", with_core=with_core)
+                self.tree["children"] = [node for node in self.tree["children"]
+                                         if node["artifactId"] != "cache-api"]
+                with self.assertRaisesRegex(ValueError, r"Missing selected Maven artifact: javax\.cache:cache-api:1\.1\.1"):
+                    self.verify_graph(with_core=with_core)
 
     def test_manifest_digest_and_expected_version_are_independent(self):
         with self.assertRaisesRegex(ValueError, "manifest.*digest"):

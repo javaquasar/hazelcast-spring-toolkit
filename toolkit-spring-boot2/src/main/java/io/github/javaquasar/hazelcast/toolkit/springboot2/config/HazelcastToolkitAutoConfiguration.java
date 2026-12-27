@@ -219,6 +219,7 @@ public class HazelcastToolkitAutoConfiguration {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({HazelcastNearCacheMetricsBinder.class, MeterRegistry.class, CacheManager.class})
     @ConditionalOnProperty(
             prefix = "hazelcast.toolkit.instance",
             name = "mode",
@@ -228,7 +229,6 @@ public class HazelcastToolkitAutoConfiguration {
     static class ClientNearCacheMetricsConfiguration {
 
         @Bean
-        @ConditionalOnClass({HazelcastNearCacheMetricsBinder.class, MeterRegistry.class, CacheManager.class})
         @ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics", name = "enabled", havingValue = "true")
         @ConditionalOnMissingBean
         HazelcastNearCacheMetricsBinder hazelcastNearCacheMetricsBinder(

@@ -17,8 +17,8 @@ Java 17 or newer.
 
 ## Application Logging
 
-The 0.29.0 development candidate checks these default logging stacks
-with Gradle and [Maven 3.9.11](upgrade-guide.md#0290-local-review).
+The 0.30.0 development candidate checks these default logging stacks
+with Gradle and [Maven 3.9.11](upgrade-guide.md#0300-local-review).
 Maven covers Hazelcast 5.7.0 only; the older runtime checks use Gradle.
 The application selects and configures the backend. No toolkit artifact
 adds a logging provider. These are exact checks, not supported version ranges.
@@ -33,6 +33,16 @@ The [Boot 2 compatibility change](upgrade-guide.md#boot-2-logging)
 affects callers relying on the starter to supply SLF4J 2. Direct toolkit
 dependencies can change resolution. No alternative backend, bridge
 combination or native logging configuration is certified by these tests.
+
+## Optional Near Cache Metrics
+
+The [Maven checks](upgrade-guide.md#optional-micrometer-core) cover client
+startup on each Boot line with and without `micrometer-core`. The no-core
+case retains the JCache API and any Boot-managed observation libraries.
+With core missing, no Near Cache binder is created, even on explicit
+opt-in. With core present, the [meter contract](micrometer-compatibility.md)
+and application-provided binder precedence still apply. This check
+does not cover missing JCache API or Hibernate L2 without core.
 
 ## Hazelcast Version Policy
 

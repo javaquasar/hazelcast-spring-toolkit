@@ -7,6 +7,7 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperti
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheMetricsBinder;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HibernateL2MetricsBinder;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
+import io.github.javaquasar.hazelcast.toolkit.metrics.test.ClientMetricsContract;
 import io.github.javaquasar.hazelcast.toolkit.springboot3.actuator.HazelcastNearCacheEndpoint;
 import io.github.javaquasar.hazelcast.toolkit.springboot3.actuator.HazelcastToolkitHealthIndicator;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
@@ -31,7 +32,12 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class Boot3AutoConfigurationConditionTest {
+class Boot3AutoConfigurationConditionTest extends ClientMetricsContract {
+
+    Boot3AutoConfigurationConditionTest() {
+        super(namedHazelcastInstance("supplied-client"), proxy(CacheManager.class),
+                HazelcastToolkitAutoConfiguration.class, ConfigurationPropertiesAutoConfiguration.class);
+    }
 
     private final ApplicationContextRunner toolkitContext = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(

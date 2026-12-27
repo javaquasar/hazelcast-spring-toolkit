@@ -32,6 +32,7 @@ to ship one of them without including later work.
 | [0.27.0](plan-0.27.0.md) | Rehearse an upgrade from published 0.17.0 | Three unchanged consumer binaries and configurations, paired runtime checks and a tested upgrade guide |
 | [0.28.0](plan-0.28.0.md) | Restore default Boot 2 logging | A real toolkit event reaches the application logger; modern starters and standalone callers retain SLF4J 2 |
 | [0.29.0](plan-0.29.0.md) | Verify Maven starter consumers | Three Boot applications compiled by Maven, staged JAR and POM provenance, auto-configuration and event delivery |
+| [0.30.0](plan-0.30.0.md) | Make Near Cache metrics optional at startup | Boot 2 and 3 client startup without Micrometer core, Boot 4 parity and positive binder controls |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -367,6 +368,15 @@ still used Gradle. [Run Maven itself](plan-0.29.0.md) with the Boot 2,
 dependencies against the same stage as the Gradle matrix. Verify which
 classes load, which toolkit beans start and whether a real toolkit event
 reaches the application. Keep publication and native CI fixes separate.
+
+## 0.30.0 | Optional Micrometer core
+
+The [0.29.0 Maven checks](upgrade-guide.md#ci-confirmation-for-0290)
+included Micrometer core. Without it, Boot 2 and 3 inspect an optional
+binder type even when metrics are off. [Guard the nested configuration](plan-0.30.0.md)
+before Spring loads that type. Keep the starter usable in client mode
+without metrics, and preserve the [meter contract](micrometer-compatibility.md)
+when the dependency is present. Do not make Micrometer core mandatory.
 
 ## Compatibility decisions before 1.0
 

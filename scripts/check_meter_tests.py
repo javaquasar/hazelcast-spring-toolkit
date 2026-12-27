@@ -45,6 +45,10 @@ def main():
         require_suite(module, f"Boot{boot}MetricsIntegrationTest",
                       "publishesHibernateAndNearCacheMetersAndAutoRegistersRuntimeCaches")
         require_suite(module, f"Boot{boot}AutoConfigurationConditionTest",
+                      "clientModeStartsWithoutMicrometerCore",
+                      "diagnosticControllerWorksWithoutMicrometerCore",
+                      "clientNearCacheMetricsBinderRequiresExplicitOptIn",
+                      "clientNearCacheMetricsBinderBacksOffForUserBinder",
                       "diagnosticControllerIsControlledSeparatelyFromMicrometerMetrics",
                       "nearCacheMetricsBinderUsesAutoConfiguredClientInstance",
                       "hibernateL2CustomizerRequiresExplicitProperty",

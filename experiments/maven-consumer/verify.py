@@ -11,10 +11,22 @@ import tempfile
 import time
 import uuid
 
+from graph import selected_coordinates, unique_pairs, verify_graph, verify_stage
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "upgrade"))
 from logging_checks import PROBE, ROOT, STACK, check_output, environment
 from upgrade import execute, git
+
+NO_CORE = ("no-core-default", "no-core-false", "no-core-true")
+VARIANTS = {"no-core": NO_CORE, "with-core": ("startup", "disabled", "normal", "empty", "suppressed")}
+
+
+def read_report(raw, verified):
+    saved = json.loads(raw, object_pairs_hook=unique_pairs)
+    if saved != verified:
+        raise ValueError("Saved Maven evidence differs from the verified run")
+    return saved
 
 
 def check_reports(reports, profiles, identity):
@@ -23,6 +35,23 @@ def check_reports(reports, profiles, identity):
     for report in reports:
         if report.get("status") != "passed" or any(report.get(k) != v for k, v in identity.items()):
             raise ValueError("Failed or stale Maven evidence")
+        variants = report.get("variants", {})
+        if variants.keys() != VARIANTS.keys():
+            raise ValueError("Missing or unexpected Maven variant")
+        for name, modes in VARIANTS.items():
+            lane = variants[name]
+            results = lane.get("results", {})
+            if (lane.get("run") != identity["run"] or lane.get("profile") != report["profile"]
+                    or lane.get("variant") != name or lane.get("phase") != "complete"
+                    or not lane.get("artifacts") or set(results) != set(modes)):
+                raise ValueError(f"Incomplete or stale Maven variant: {name}")
+            for mode in modes:
+                if mode in ("normal", "empty"):
+                    valid = results[mode].get("events") == int(mode == "normal")
+                else:
+                    valid = results[mode] == ("rejected" if mode in ("disabled", "suppressed") else "passed")
+                if not valid:
+                    raise ValueError(f"Failed Maven variant: {name} / {mode}")
 
 
 def check_child(proc, boot, nonce, mode):
@@ -43,9 +72,10 @@ def check_child(proc, boot, nonce, mode):
             raise ValueError(f"{mode} control did not fail as expected")
         return "rejected"
     proc.check_returncode()
-    if mode == "startup":
+    if mode == "startup" or mode in NO_CORE:
         results = [s for s in proc.stdout.splitlines() if s.startswith("STARTER_OK ")]
-        if results != [f"STARTER_OK {boot} {nonce}"]:
+        suffix = "" if mode == "startup" else " " + mode
+        if results != [f"STARTER_OK {boot} {nonce}{suffix}"]:
             raise ValueError("Missing or stale startup proof")
         return "passed"
     return check_output(proc.stdout, nonce, mode)
@@ -65,7 +95,7 @@ def maven(work, args, env):
     return proc.stdout
 
 
-def build(work, repo, version, boot, properties, env):
+def build(work, cache, repo, version, boot, properties, env, with_core):
     tools = maven(work, ["-version"], env)
     if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
         raise ValueError("Expected Maven 3.9.11 running on JDK 17")
@@ -81,19 +111,22 @@ def build(work, repo, version, boot, properties, env):
         raise ValueError("Review Maven compatibility expectations for this stack")
     maven(work, [
         "-B", "-ntp", "-s", "settings.xml", "-gs", "settings.xml",
-        "-Dmaven.repo.local=" + str(work / "cache"), "-Dstage=" + repo.as_uri(),
+        "-Dmaven.repo.local=" + str(cache), "-Dstage=" + repo.as_uri(),
         "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
-        "-Dhz.version=" + properties["hazelcastVersion"], "-Pboot" + boot, "process-classes",
+        "-Dhz.version=" + properties["hazelcastVersion"],
+        "-Pboot" + boot + (",with-micrometer" if with_core else ""), "process-classes",
     ], env)
 
 
 def probe(work, boot, origins, runtime, env, mode):
     nonce = uuid.uuid4().hex
-    starter = mode in ("startup", "disabled")
+    starter = mode in ("startup", "disabled") or mode in NO_CORE
     main = "smoke.StarterProbe" if starter else "logging.LoggingProbe"
     args = [f"-Dorigin.{name}={path}" for name, path in origins.items()]
     if mode == "suppressed":
         args.append("-Dlogging.level.io.github.javaquasar.hazelcast.toolkit=OFF")
+    if mode in ("no-core-true", "no-core-false"):
+        args.append("-Dhazelcast.toolkit.metrics.enabled=" + mode.removeprefix("no-core-"))
     args.extend(["-cp", os.pathsep.join(map(str, [work / "target/classes", *runtime])),
                  main, boot, nonce, {"suppressed": "normal", "startup": "normal"}.get(mode, mode)])
     proc = execute(env["JAVA_HOME"], "java", args, work, env, capture_output=True,
@@ -105,17 +138,17 @@ def probe(work, boot, origins, runtime, env, mode):
         raise
 
 
-def verify_profile(work, repo, inventory, version, boot, properties, report):
-    from graph import selected_coordinates, verify_graph
+def verify_variant(work, cache, repo, inventory, version, boot, properties, report):
     env = environment()
     if "JAVA_HOME" not in env:
         javac = shutil.which("javac")
         if not javac:
             raise ValueError("Expected JAVA_HOME or javac on PATH")
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
-    build(work, repo, version, boot, properties, env)
+    with_core = report["variant"] == "with-core"
+    build(work, cache, repo, version, boot, properties, env, with_core)
     target = work / "target"
-    tree = json.loads((target / "tree.json").read_text(encoding="utf-8"))
+    tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
     report["selected"] = selected_coordinates(tree)
 
@@ -124,17 +157,41 @@ def verify_profile(work, repo, inventory, version, boot, properties, report):
         return [Path(p) for p in data.split(os.pathsep)]
 
     runtime = classpath("runtime")
-    origins, artifacts = verify_graph(repo, inventory, work / "cache", version, boot,
-                                      tree, classpath("compile"), runtime)
+    origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
+                                      tree, classpath("compile"), runtime, with_core=with_core)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
-    for mode in ("startup", "disabled", "normal", "empty", "suppressed"):
+    failed = []
+    for mode in VARIANTS[report["variant"]]:
         report["phase"] = mode
-        report["results"][mode] = probe(work, boot, origins, runtime, env, mode)
+        try:
+            report["results"][mode] = probe(work, boot, origins, runtime, env, mode)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            report["results"][mode] = "failed"
+            print(f"Boot {boot} / {mode}: {error}", file=sys.stderr)
+            failed.append(mode)
+    if failed:
+        report["phase"] = failed[0]
+        raise ValueError(f"Failed probes: {failed}")
+    report["phase"] = "complete"
+
+
+def verify_profile(root, repo, inventory, version, boot, properties, report):
+    # Share only the private repository; never share build output between variants.
+    report["variants"] = {}
+    for name in VARIANTS:
+        work = root / name
+        work.mkdir()
+        start = time.monotonic()
+        lane = dict(run=report["run"], profile=report["profile"], variant=name, phase="build")
+        report["variants"][name] = lane
+        try:
+            verify_variant(work, root / "cache", repo, inventory, version, boot, properties, lane)
+        finally:
+            lane["seconds"] = round(time.monotonic() - start, 2)
 
 
 def main():
-    from graph import verify_stage
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
@@ -176,7 +233,7 @@ def main():
         report["seconds"] = round(time.monotonic() - start, 2)
         path = output / (profile + ".json")
         path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        reports.append(json.loads(path.read_text(encoding="utf-8")))
+        reports.append(read_report(path.read_text(encoding="utf-8"), report))
         print(f"{profile}: {report['status']} in {report['seconds']}s", flush=True)
     check_reports(reports, args.profiles, identity)
 

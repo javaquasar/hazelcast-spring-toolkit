@@ -1,12 +1,26 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from check_meter_tests import require_suite
+from check_meter_tests import main, require_suite
 
 
 class MeterChecksTest(unittest.TestCase):
+    @patch("check_meter_tests.require_suite")
+    def test_requires_optional_core_coverage_on_every_starter(self, check):
+        main()
+        suites = {call.args[1]: call.args[2:] for call in check.call_args_list}
+        for boot in (2, 3, 4):
+            with self.subTest(boot=boot):
+                methods = suites[f"Boot{boot}AutoConfigurationConditionTest"]
+                for method in ("clientModeStartsWithoutMicrometerCore",
+                               "diagnosticControllerWorksWithoutMicrometerCore",
+                               "clientNearCacheMetricsBinderRequiresExplicitOptIn",
+                               "clientNearCacheMetricsBinderBacksOffForUserBinder"):
+                    self.assertIn(method, methods)
+
     def test_requires_executed_contract_method(self):
         with tempfile.TemporaryDirectory() as work:
             module = Path(work)
