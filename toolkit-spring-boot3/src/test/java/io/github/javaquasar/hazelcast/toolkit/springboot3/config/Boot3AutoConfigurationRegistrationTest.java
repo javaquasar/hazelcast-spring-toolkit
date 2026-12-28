@@ -35,7 +35,8 @@ class Boot3AutoConfigurationRegistrationTest {
                 HazelcastHibernateL2WithoutJCacheAutoConfiguration.class.getName(),
                 HazelcastHealthAutoConfiguration.class.getName(),
                 HazelcastToolkitEndpointAutoConfiguration.class.getName(),
-                HazelcastActuatorAutoConfiguration.class.getName()
+                HazelcastActuatorAutoConfiguration.class.getName(),
+                "io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientAutoConfiguration"
         );
     }
 

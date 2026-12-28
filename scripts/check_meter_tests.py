@@ -33,7 +33,12 @@ def main():
                   "failedRegistryBindingRollsBackOnlyNewMetersAndCanRetry",
                   "ignoresStaleCallbacksAfterRetryAndRollsBackFailedDynamicRegistration",
                   "failingRemovalCallbackDoesNotStrandListenerOrHideOriginalFailure",
-                  "replacementDuringShutdownBelongsToApplication",
+                  "replacement[true]", "replacement[false]",
+                  "emptyBindingsReserveAliasAndSchemaBeforeListenerOrDiscovery",
+                  "twoLegacyBindingsStillShareEightIdsAndBothBlockTaggedBinding",
+                  "filterMergingClientIdsCannotBorrowOrRemovePeerMeters",
+                  "meterAddedErrorRollsBackListenerMetersAndAliasBeforeRetry",
+                  "destroyDuringListenerInstallationDetachesReturnedIdBeforeDiscovery",
                   "reportsExactInventoryAndLiveReadingsForBothKinds",
                   "swappingHitAndMissReadingsKeepsInventoryButFailsReadingContract",
                   "removesDestroyedObjectsAndReadsFreshCountersOnRecreation",
@@ -45,6 +50,13 @@ def main():
                   "ownership[jcache/true]", "ownership[jcache/false]")
     for boot in (2, 3, 4):
         module = root / f"toolkit-spring-boot{boot}"
+        if boot == 3:
+            require_suite(module, "Boot3MultiClusterBindingsTest",
+                          "bothOutagesRecoverTheOriginalProxiesListenersAndIndependentMeters",
+                          "detachedBindingStaysDetachedAcrossReconnectAndDoubleClose")
+            require_suite(module, "Boot3MultiClusterValidationTest",
+                          "secondRegistrationFailureRollsBackFirstAndAllowsRetry",
+                          "rejectsTwoProxiesForTheSameEndpoint", "rejectsImplicitSpringManagerOnAPrimaryPeer")
         require_suite(module, f"Boot{boot}OptionalCacheMetricsTest",
                       "missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback",
                       "defaultClientExposesLiveIMapMetricsWithoutJCache",

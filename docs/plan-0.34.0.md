@@ -1,6 +1,8 @@
 # 0.34.0 plan: optional Spring JCache adapter and live IMap metrics
 
-**Status: implemented locally, pending CI.** Base: [PR #38](upgrade-guide.md#ci-confirmation-for-0330),
+**Status: merged in PR #39, not released.** See the
+[CI results](upgrade-guide.md#ci-confirmation-for-0340).
+Base: [PR #38](upgrade-guide.md#ci-confirmation-for-0330),
 `8c7df0a0e8b6769b7b05c6f1b72bcc79823d61d1` on main. The candidate is
 `0.34.0-SNAPSHOT`. See the [local review](upgrade-guide.md#0340-local-review).
 This is a

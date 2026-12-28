@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter(HazelcastToolkitAutoConfiguration.class)
 @AutoConfigureBefore(CacheAutoConfiguration.class)
 public class HazelcastNativeSpringCacheAutoConfiguration {

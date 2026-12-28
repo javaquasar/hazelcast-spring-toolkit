@@ -10,6 +10,15 @@
     </properties>
     <profiles>
         <profile>
+            <id>with-spring-cache</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.springframework</groupId>
+                    <artifactId>spring-context-support</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>with-jcache</id>
             <dependencies>
                 <dependency>

@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "hazelcast.toolkit.multi-client.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": false,
+      "description": "Use two application-owned clients selected by a MultiClientBindings bean instead of single-client auto-configuration."
+    }
+  ]
+}

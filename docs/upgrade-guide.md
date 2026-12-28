@@ -844,3 +844,55 @@ tests and 78 HTTP tests without skips. The meter verifier confirmed
 143 tests, including 36 starter regressions. The fresh test kit report
 confirmed the mapped-port case on `hazelcast/hazelcast:5.7.0`.
 This is local evidence, not Linux native execution, CI or publication.
+
+### CI confirmation for 0.34.0
+
+[PR #39](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/39)
+merged as `45a1dae5b61ae35693c80c217ccf7286bed4a68e` without a release.
+Its tree matches the tested head `ee0abc42cc36b72fe7b8df8c01c30018bed27e89`.
+All 24 PR checks passed without skips.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52295506097)
+and [all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52295532162)
+passed on attempt 1. Both container proofs confirmed mapped-port routing.
+
+The [17 consumer reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/39#issuecomment-8150545030)
+shared one 350-file stage, manifest SHA-256
+`d1a25635924243b59ebd9cb3e6a2621335e490c8bfb4d1e60492624654b4def8`.
+All 138 staged Gradle tests and 78 HTTP tests passed. The 25 Maven
+builds produced 121 expected outcomes. In all six live IMap probes
+the counter and client hits rose from 0 to 5. API and metadata findings
+matched the clean local review. Boot 4 Linux native exchanges succeeded
+on ports 40185 and 38703. These are single-client consumer checks.
+
+## 0.35.0 local review
+
+Single-client applications need no migration. For the Boot 3-only opt-in,
+see the [configuration example](multi-cluster-decision.md#0350-experiment)
+and [meter ownership rules](micrometer-compatibility.md#two-client-meters).
+Do not treat a successful unqualified two-client startup as a safe migration.
+
+The [local stage](multi-cluster-decision.md#local-evidence-for-0350) was
+built on Java 17 on Windows. Previously compiled calls to both combined
+binder constructors and the IMap-only constructor on 0.34 ran unchanged
+on the candidate with the Boot 2, 3 and 4 classpaths. The offline API
+comparison against published 0.17 reported no binary or source risks.
+The metadata report had no blockers. Only the Boot 3 JAR contains the
+new switch, in `META-INF/additional-spring-configuration-metadata.json`
+with default false. It is not in the primary generated file; IDE
+completion was not verified.
+
+All 26 Maven builds and 132 JVM outcomes passed (40 / 52 / 40).
+The 11 new outcomes are Boot 3 only, including three live paired runs.
+Of 43 verifier tests, 42 passed and one Windows symlink test was skipped
+for lack of privilege. All nine single-client Gradle combinations passed:
+13 / 21 / 12 per Hazelcast version, 5.7.0, 5.6.0 and 5.5.0. All three
+frozen application upgrades passed. Both logging checks reproduced the
+[Boot 2 limitation](#boot-2-logging). Boot 4 JVM, AOT JVM, negative
+controls and image input checks passed. This is not a Linux native run,
+a CI result or publication.
+
+After correcting the [Boot 3 imports expectation](multi-cluster-decision.md#local-evidence-for-0350),
+the Docker-enabled Gradle run passed with 599 toolkit, 18 example and
+78 HTTP tests, no failures or skips. The meter and HTTP report validators
+passed. The fresh test kit report confirmed mapped-port routing on
+`hazelcast/hazelcast:5.7.0`. All 350 staged files still matched the manifest.

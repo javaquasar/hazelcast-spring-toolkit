@@ -207,7 +207,8 @@ def selected_coordinates(tree):
     return [f"{group}:{artifact}:{revision}" for (group, artifact), (revision, _) in selected.items()]
 
 
-def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, jcache=True, transitive_api=False):
+def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, jcache=True, transitive_api=False,
+                      adapter=False):
     starter = "hazelcast-toolkit-spring-boot" + boot
     expected_toolkit = {**SUPPORT, starter: "compile"}
     boot_version, slf4j, logback, micrometer_core = PROFILES[boot]
@@ -222,6 +223,16 @@ def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, j
         (LOGBACK, "logback-classic"): (logback, None),
         (LOGBACK, "logback-core"): (logback, None),
     }
+    support = ("org.springframework", "spring-context-support")
+    if adapter:
+        if boot != "3" or not jcache or not with_core or support not in direct:
+            raise ValueError("Expected direct Boot 3 Spring JCache adapter dependency")
+        context = ("org.springframework", "spring-context")
+        if context not in selected:
+            raise ValueError("Missing Spring context for the JCache adapter")
+        required[support] = (selected[context][0], "compile")
+    elif support in selected:
+        raise ValueError("Unexpected Spring JCache adapter dependency")
     if transitive_api:
         if boot != "3" or not jcache or JCACHE in direct:
             raise ValueError("Expected transitive Boot 3 JCache API")
@@ -335,7 +346,7 @@ def _verify_jar(path, key, gav, boot, *, with_core, jcache):
 def verify_graph(
     repo: Path, inventory: dict, cache: Path, version: str, boot: str, tree: dict,
     compile_cp: list[Path], runtime_cp: list[Path], *, with_core: bool, l2: bool = False,
-    jcache: bool = True, transitive_api: bool = False,
+    jcache: bool = True, transitive_api: bool = False, adapter: bool = False,
 ) -> tuple[dict[str, Path], list[dict]]:
     """Return canonical runtime origins and path-free evidence in classpath order."""
     _snapshot(version)
@@ -343,7 +354,7 @@ def verify_graph(
         raise ValueError(f"Unexpected Boot profile: {boot}")
     selected, direct = _selected(tree)
     _verify_selection(selected, direct, version, boot, with_core=with_core, l2=l2, jcache=jcache,
-                      transitive_api=transitive_api)
+                      transitive_api=transitive_api, adapter=adapter)
     repo, cache = _resolve(repo), _resolve(cache)
     if not repo.is_dir() or not cache.is_dir() or cache.is_relative_to(repo) or repo.is_relative_to(cache):
         raise ValueError("Expected separate stage and private Maven cache directories")

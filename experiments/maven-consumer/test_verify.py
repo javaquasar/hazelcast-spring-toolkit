@@ -35,11 +35,32 @@ class EvidenceTest(unittest.TestCase):
                                       results=results, artifacts=[{"gav": "test:artifact:1"}])
             variants["no-core"]["results"]["adapter-default"] = "passed"
             if profile == "boot3":
+                for name, mode in (("with-core", "pair-api"), ("nocache-with-core", "pair-free"),
+                                   ("paired-adapter", "pair-adapter")):
+                    if name == "paired-adapter":
+                        variants[name] = dict(variants["no-core"], variant=name, results={})
+                    else:
+                        for case in ("legacy-plain", "legacy-named", "legacy-primary", "pair-invalid"):
+                            variants[name]["results"][case] = "passed"
+                    variants[name]["results"][mode] = dict(ordersBefore=2, ordersAfter=5,
+                            catalogBefore=1, catalogAfter=8, ordersEvents=1, catalogEvents=1,
+                            outages=2 if mode == "pair-free" else 0, afterDetach=8, afterClose=0)
                 variants["transitive-api"] = dict(variants["no-core"], variant="transitive-api",
                                                   results={"adapter-default": "passed"})
             for name, mode in (("with-core", "imap-api"), ("nocache-with-core", "imap-free")):
                 variants[name]["results"][mode] = dict(before=1, after=6, counterBefore=1.0, counterAfter=6.0)
             self.reports.append(dict(**self.identity, profile=profile, status="passed", variants=variants))
+
+    def test_paired_evidence_is_fresh_and_directional(self):
+        sample = "PAIR_OK 3 run pair-free 2 5 1 8 1 1 2 8 0\n"
+        def verify(line):
+            return check_child(CompletedProcess([], 0, line, ""), "3", "run", "pair-free")
+        self.assertEqual(verify(sample)["outages"], 2)
+        for bad in ("", sample + sample, sample.replace("run", "old"), sample.replace("free", "api"),
+                    sample.replace("2 5 1 8", "1 8 2 5"), sample.replace("2 8 0", "0 8 0"),
+                    sample.replace("2 8 0", "2 8 1"), sample.replace("1 1", "1 0")):
+            with self.assertRaises(ValueError):
+                verify(bad)
 
     def test_live_imap_proof(self):
         startup = "STARTER_OK 2 run imap-free\n"

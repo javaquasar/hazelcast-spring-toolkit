@@ -12,6 +12,12 @@ class MeterChecksTest(unittest.TestCase):
     def test_requires_optional_core_coverage_on_every_starter(self, check):
         main()
         suites = {call.args[1]: call.args[2:] for call in check.call_args_list}
+        self.assertIn("replacement[true]", suites["HazelcastNearCacheMetricsBinderTest"])
+        self.assertIn("replacement[false]", suites["HazelcastNearCacheMetricsBinderTest"])
+        self.assertIn("bothOutagesRecoverTheOriginalProxiesListenersAndIndependentMeters",
+                      suites["Boot3MultiClusterBindingsTest"])
+        self.assertIn("secondRegistrationFailureRollsBackFirstAndAllowsRetry",
+                      suites["Boot3MultiClusterValidationTest"])
         for boot in (2, 3, 4):
             with self.subTest(boot=boot):
                 optional = suites[f"Boot{boot}OptionalCacheMetricsTest"]

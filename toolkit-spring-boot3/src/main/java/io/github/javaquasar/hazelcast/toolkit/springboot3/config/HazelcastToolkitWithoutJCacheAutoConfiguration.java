@@ -22,6 +22,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /** Spring must not inspect the public diagnostic factory without javax.cache. */
 @AutoConfiguration
+@SingleClient
 @ConditionalOnMissingClass("javax.cache.CacheManager")
 @AutoConfigureBefore({HazelcastNativeSpringCacheAutoConfiguration.class, HazelcastHealthAutoConfiguration.class,
         HazelcastToolkitEndpointAutoConfiguration.class, HazelcastActuatorAutoConfiguration.class,

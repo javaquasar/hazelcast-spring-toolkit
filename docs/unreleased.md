@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.35.0 milestone (in development)
+
+Boot 3 experiment: [explicit bindings for two application-owned clients](plan-0.35.0.md).
+The opt-in scopes listeners, passive diagnostics and Near Cache meters
+by logical client ID. Existing single-client applications require no
+configuration changes. This is not a support matrix expansion.
+
 ## 0.34.0 milestone (in development)
 
 Boot 2 and 3 now skip just the Spring JCache adapter when

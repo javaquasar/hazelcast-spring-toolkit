@@ -37,6 +37,7 @@ to ship one of them without including later work.
 | [0.32.0](plan-0.32.0.md) | Start without JCache and verify Docker test execution | Default and native Spring Cache startup on three Boot lines without the JCache API; reject skipped test kit container checks in CI |
 | [0.33.0](plan-0.33.0.md) | Configure minimal Hibernate L2 without the JCache API | Test all three Boot lines with and without Micrometer; preserve application settings and require a manager for extended JCACHE |
 | [0.34.0](plan-0.34.0.md) | Separate Spring Cache and IMap metrics from optional JCache types | Start without the Spring JCache adapter and prove live IMap hits without the JCache API |
+| [0.35.0](plan-0.35.0.md) | Explicitly bind two application-owned clients (C2) | Prove routing, 16 independent IMap meters, recovery and teardown in one Boot 3 context; preserve single-client defaults |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -422,7 +423,15 @@ client even when the JCache API itself is absent. Preserve the existing
 manager, meter identities, exclusions and application overrides. Review
 each change independently; neither requires a new runtime dependency.
 
-## Proposed work after 0.34.0
+## 0.35.0 | Two application-owned clients
+
+The [0.34 baseline](multi-cluster-decision.md#0340-baseline) confirms
+the original selection and meter collisions. The [0.35 plan](plan-0.35.0.md)
+reopens C2 for [explicit bindings on Boot 3](multi-cluster-decision.md#0350-experiment). Require a real staged
+consumer before qualifying even that narrow scope. This is not a
+promise of automatic failover, dual Hibernate L2 or fleet-wide support.
+
+## Proposed work after 0.35.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -434,7 +443,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.35.0 | Connect to multiple clusters from one application | Reopen [C2](multi-cluster-decision.md#conditions-to-reopen) only with explicit client selection, isolated same-name metrics and independent shutdown. Preserve single-client behavior. |
 | 0.36.0 | Configure maps declaratively in YAML | Distinguish member-owned map configuration from client Near Cache settings. Validate names, precedence and invalid settings before connecting; demonstrate actual expiration and eviction. |
 | 0.37.0 | Use distributed locks from Spring | Specify CP prerequisites, fencing, timeouts and ownership. Exercise contention, session loss and failure paths without unlocking another owner's lock. |
 | 0.38.0 | Publish and consume distributed events declaratively | Extend existing topic listeners only where needed. Test serialization, registration, reconnection and cleanup; state delivery and ordering limits. |
@@ -478,9 +486,10 @@ Keep these gates for future upgrades; the public
 
 ### C2. Multiple clusters
 
-Revisit only after the [C2 blockers](multi-cluster-decision.md#conditions-to-reopen)
-have a design and regression tests. Do not treat test-only wiring as a
-supported configuration or extend the single-instance compatibility grid.
+Use the [C2 blockers](multi-cluster-decision.md#conditions-to-reopen)
+as acceptance gates for [0.35.0](plan-0.35.0.md). Do not treat test-only
+wiring as a supported configuration or extend the single-instance
+compatibility grid based on that wiring.
 
 ### C3. Spring AOT and native images
 
