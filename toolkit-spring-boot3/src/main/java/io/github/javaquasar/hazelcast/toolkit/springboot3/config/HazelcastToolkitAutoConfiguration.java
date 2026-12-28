@@ -31,6 +31,7 @@ import org.springframework.core.env.Environment;
 import javax.cache.CacheManager;
 
 @AutoConfiguration
+@SingleClient
 @ConditionalOnClass(CacheManager.class)
 public class HazelcastToolkitAutoConfiguration extends HazelcastToolkitBeans {
 

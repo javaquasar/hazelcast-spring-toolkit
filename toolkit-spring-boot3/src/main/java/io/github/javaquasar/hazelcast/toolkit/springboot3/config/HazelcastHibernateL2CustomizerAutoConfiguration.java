@@ -30,6 +30,7 @@ import java.util.function.Supplier;
 
 /** Keeps L2 independent of the public, Micrometer-typed factory. */
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter({HazelcastToolkitAutoConfiguration.class, HazelcastJCacheAutoConfiguration.class})
 @ConditionalOnClass({HibernatePropertiesCustomizer.class, CacheManager.class})
 @ConditionalOnProperty(prefix = "hazelcast.toolkit.hibernate.l2", name = "enabled", havingValue = "true")

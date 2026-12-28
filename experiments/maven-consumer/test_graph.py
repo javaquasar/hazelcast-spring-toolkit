@@ -132,10 +132,23 @@ class GraphTests(unittest.TestCase):
     def verify_stage(self, version=VERSION):
         return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
 
-    def verify_graph(self, *, with_core=True, l2=False, jcache=True, transitive_api=False):
+    def verify_graph(self, *, with_core=True, l2=False, jcache=True, transitive_api=False, adapter=False):
         return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
                             self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2, jcache=jcache,
-                            transitive_api=transitive_api)
+                            transitive_api=transitive_api, adapter=adapter)
+
+    def test_paired_adapter_is_explicit_and_spring_aligned(self):
+        self.select_profile("3")
+        self.dependency("org.springframework", "spring-context", "6.2.12")
+        with self.assertRaisesRegex(ValueError, "direct Boot 3"):
+            self.verify_graph(adapter=True)
+        support = self.dependency("org.springframework", "spring-context-support", "6.2.12")
+        self.verify_graph(adapter=True)
+        with self.assertRaisesRegex(ValueError, "Unexpected Spring JCache adapter"):
+            self.verify_graph()
+        support["version"] = "6.2.0"
+        with self.assertRaisesRegex(ValueError, "expected 6.2.12"):
+            self.verify_graph(adapter=True)
 
     def test_boot3_default_requires_transitive_runtime_only_api(self):
         self.select_profile("3", with_core=False)

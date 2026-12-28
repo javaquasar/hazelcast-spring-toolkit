@@ -14,13 +14,11 @@ import io.micrometer.core.instrument.Tags;
 import org.springframework.util.PatternMatchUtils;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -28,18 +26,37 @@ import java.util.function.ToLongFunction;
 
 /** Shared discovery and ownership. Optional cache types stay in the combined binder. */
 class NearCacheMeters {
-    private static final String METRIC_PREFIX = "hazelcast.toolkit.near.cache";
+    private static final String METRIC_PREFIX = "hazelcast.toolkit.near.cache.";
+    private record Instrument(String suffix, Meter.Type type, ToLongFunction<NearCacheStats> read) {}
+    private static final List<Instrument> INSTRUMENTS = List.of(
+            new Instrument("enabled", Meter.Type.GAUGE, ignored -> 1),
+            new Instrument("hits", Meter.Type.COUNTER, NearCacheStats::getHits),
+            new Instrument("misses", Meter.Type.COUNTER, NearCacheStats::getMisses),
+            new Instrument("invalidations", Meter.Type.COUNTER, NearCacheStats::getInvalidations),
+            new Instrument("evictions", Meter.Type.COUNTER, NearCacheStats::getEvictions),
+            new Instrument("expirations", Meter.Type.COUNTER, NearCacheStats::getExpirations),
+            new Instrument("owned.entries", Meter.Type.GAUGE, NearCacheStats::getOwnedEntryCount),
+            new Instrument("owned.entry.memory.bytes", Meter.Type.GAUGE, NearCacheStats::getOwnedEntryMemoryCost));
 
     private final HazelcastInstance hazelcastInstance;
+    private final String clientAlias;
     private final Predicate<String> nameFilter;
-    private final Set<MeterRegistry> registries = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<MeterRegistry, NearCacheRegistry> registries = new IdentityHashMap<>();
     private final Map<Key, Target> targets = new HashMap<>();
     private UUID listenerId;
     private DistributedObjectListener listener;
     private boolean closed;
 
-    NearCacheMeters(HazelcastInstance hazelcastInstance, List<String> include, List<String> exclude) {
+    static String validateAlias(String alias) {
+        if (alias == null || !alias.matches("[a-z][a-z0-9-]{0,31}")) {
+            throw new IllegalArgumentException("Near Cache client alias must match [a-z][a-z0-9-]{0,31}");
+        }
+        return alias;
+    }
+
+    NearCacheMeters(HazelcastInstance hazelcastInstance, List<String> include, List<String> exclude, String clientAlias) {
         this.hazelcastInstance = hazelcastInstance;
+        this.clientAlias = clientAlias;
         String[] included = include.toArray(String[]::new);
         String[] excluded = exclude.toArray(String[]::new);
         this.nameFilter = name -> (included.length == 0 || PatternMatchUtils.simpleMatch(included, name))
@@ -53,26 +70,31 @@ class NearCacheMeters {
                 if (closed) {
                     return;
                 }
-                if (registries.contains(registry)) {
+                if (registries.containsKey(registry)) {
                     // Retry only targets that failed during a dynamic creation event.
                     targets.forEach((key, target) -> {
                         if (!target.meters.containsKey(registry)) {
-                            target.bind(key, registry, existingMeters(registry));
+                            target.bind(key, registry);
                         }
                     });
                     return;
                 }
+                var reservation = NearCacheRegistry.reserve(registry, clientAlias);
                 try {
+                    checkExistingSchema(registry);
                     if (listenerId == null) {
                         discover();
                     }
-                    Set<Meter> existing = existingMeters(registry);
-                    targets.forEach((key, target) -> target.bind(key, registry, existing));
-                    registries.add(registry);
-                } catch (RuntimeException failure) {
-                    for (Target target : targets.values()) {
+                    targets.forEach((key, target) -> target.bind(key, registry));
+                    if (closed) {
+                        throw new IllegalStateException("Near Cache binder closed during discovery");
+                    }
+                    registries.put(registry, reservation);
+                } catch (RuntimeException | Error failure) {
+                    for (Target target : List.copyOf(targets.values())) {
                         target.removeFrom(registry, failure);
                     }
+                    reservation.release(clientAlias);
                     if (registries.isEmpty()) {
                         failedListener = listenerId;
                         listenerId = null;
@@ -82,12 +104,32 @@ class NearCacheMeters {
                     throw failure;
                 }
             }
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | Error failure) {
             if (failedListener != null) {
                 detach(failedListener, failure);
             }
             throw failure;
         }
+    }
+
+    private void checkExistingSchema(MeterRegistry registry) {
+        registry.forEachMeter(meter -> {
+            Meter.Id id = meter.getId();
+            if (!id.getName().startsWith(METRIC_PREFIX) || id.getTag("cache") == null || id.getTag("kind") == null) {
+                return;
+            }
+            String suffix = id.getName().substring(METRIC_PREFIX.length());
+            if (INSTRUMENTS.stream().noneMatch(instrument -> instrument.suffix.equals(suffix))) {
+                return;
+            }
+            String existing = id.getTag("client");
+            if ((existing == null) != (clientAlias == null)) {
+                throw new IllegalStateException("Cannot mix tagged and untagged Near Cache meters in one registry");
+            }
+            if (existing != null && existing.equals(clientAlias)) {
+                throw new IllegalStateException("Near Cache meters already exist for client: " + clientAlias);
+            }
+        });
     }
 
     private void discover() {
@@ -111,6 +153,10 @@ class NearCacheMeters {
             }
         };
         listenerId = hazelcastInstance.addDistributedObjectListener(listener);
+        if (closed) {
+            // A reentrant destroy could not detach the ID until registration returned.
+            throw new IllegalStateException("Near Cache binder closed during listener installation");
+        }
         for (DistributedObject object : hazelcastInstance.getDistributedObjects()) {
             register(object);
         }
@@ -131,16 +177,6 @@ class NearCacheMeters {
 
     final void installCache(String name, String service, String wireName, Object source, Supplier<NearCacheStats> stats) {
         install(new Key("jcache", name), new Target(service, wireName, source, stats));
-    }
-
-    private static Set<Meter> existingMeters(MeterRegistry registry) {
-        Set<Meter> existing = Collections.newSetFromMap(new IdentityHashMap<>());
-        registry.forEachMeter(meter -> {
-            if (meter.getId().getName().startsWith(METRIC_PREFIX + ".")) {
-                existing.add(meter);
-            }
-        });
-        return existing;
     }
 
     private void register(DistributedObject object) {
@@ -167,17 +203,15 @@ class NearCacheMeters {
             target.replaced = true;
             previous.remove();
         }
-        RuntimeException failure = null;
-        for (MeterRegistry registry : registries) {
+        Throwable failure = null;
+        for (MeterRegistry registry : registries.keySet()) {
             try {
-                target.bind(key, registry, existingMeters(registry));
+                target.bind(key, registry);
             } catch (RuntimeException conflict) {
                 failure = accumulate(failure, conflict);
             }
         }
-        if (failure != null) {
-            throw failure;
-        }
+        rethrow(failure);
     }
 
     private void unregister(String service, String objectName) {
@@ -207,8 +241,11 @@ class NearCacheMeters {
 
     void destroy() {
         UUID id;
-        RuntimeException failure = null;
+        Throwable failure = null;
         synchronized (this) {
+            if (closed) {
+                return;
+            }
             closed = true;
             id = listenerId;
             listenerId = null;
@@ -217,26 +254,25 @@ class NearCacheMeters {
                 failure = target.removeAll(failure);
             }
             targets.clear();
+            registries.values().forEach(reservation -> reservation.release(clientAlias));
             registries.clear();
         }
         if (id != null) {
             failure = detach(id, failure);
         }
-        if (failure != null) {
-            throw failure;
-        }
+        rethrow(failure);
     }
 
-    private RuntimeException detach(UUID id, RuntimeException failure) {
+    private Throwable detach(UUID id, Throwable failure) {
         try {
             hazelcastInstance.removeDistributedObjectListener(id);
             return failure;
-        } catch (RuntimeException cleanup) {
+        } catch (RuntimeException | Error cleanup) {
             return accumulate(failure, cleanup);
         }
     }
 
-    private static RuntimeException accumulate(RuntimeException failure, RuntimeException next) {
+    private static Throwable accumulate(Throwable failure, Throwable next) {
         if (failure == null) {
             return next;
         }
@@ -246,9 +282,18 @@ class NearCacheMeters {
         return failure;
     }
 
+    private static void rethrow(Throwable failure) {
+        if (failure instanceof Error error) {
+            throw error;
+        }
+        if (failure != null) {
+            throw (RuntimeException) failure;
+        }
+    }
+
     private record Key(String kind, String name) {}
 
-    private static final class Target {
+    private final class Target {
         private final String service;
         private final String wireName;
         private final Object source;
@@ -277,64 +322,53 @@ class NearCacheMeters {
             }
         }
 
-        void bind(Key key, MeterRegistry registry, Set<Meter> existing) {
-            Tags tags = Tags.of("cache", key.name, "kind", key.kind);
-            List<Meter> owned = new ArrayList<>(8);
+        void bind(Key key, MeterRegistry registry) {
+            Tags base = Tags.of("cache", key.name, "kind", key.kind);
+            Tags tags = clientAlias == null ? base : base.and("client", clientAlias);
+            List<Meter> owned = new ArrayList<>(INSTRUMENTS.size());
             try {
-                owned.add(gauge(registry, tags, "enabled", ignored -> 1));
-                owned.add(counter(registry, tags, "hits", NearCacheStats::getHits));
-                owned.add(counter(registry, tags, "misses", NearCacheStats::getMisses));
-                owned.add(counter(registry, tags, "invalidations", NearCacheStats::getInvalidations));
-                owned.add(counter(registry, tags, "evictions", NearCacheStats::getEvictions));
-                owned.add(counter(registry, tags, "expirations", NearCacheStats::getExpirations));
-                owned.add(gauge(registry, tags, "owned.entries", NearCacheStats::getOwnedEntryCount));
-                owned.add(gauge(registry, tags, "owned.entry.memory.bytes", NearCacheStats::getOwnedEntryMemoryCost));
-            } catch (RuntimeException failure) {
-                owned.removeIf(existing::contains);
+                for (Instrument instrument : INSTRUMENTS) {
+                    String name = METRIC_PREFIX + instrument.suffix;
+                    Meter meter = NearCacheRegistry.registerNew(registry, () -> instrument.type == Meter.Type.GAUGE
+                            ? Gauge.builder(name, this, t -> t.read(instrument.read)).tags(tags).register(registry)
+                            : FunctionCounter.builder(name, this, t -> t.read(instrument.read)).tags(tags).register(registry));
+                    if (meter != null) {
+                        owned.add(meter);
+                    }
+                    if (clientAlias != null && (meter == null || !name.equals(meter.getId().getName())
+                            || tags.stream().anyMatch(tag -> !tag.getValue().equals(meter.getId().getTag(tag.getKey()))))) {
+                        throw new IllegalStateException("Near Cache meter already exists or was filtered: " + name);
+                    }
+                    if (closed || targets.get(key) != this) {
+                        throw new IllegalStateException("Near Cache target detached during registration");
+                    }
+                }
+            } catch (RuntimeException | Error failure) {
                 meters.put(registry, owned);
                 removeFrom(registry, failure);
                 throw failure;
             }
-            owned.removeIf(existing::contains);
             meters.put(registry, owned);
         }
 
-        private Meter gauge(MeterRegistry registry, Tags tags, String suffix, ToLongFunction<NearCacheStats> read) {
-            return Gauge.builder(METRIC_PREFIX + "." + suffix, this, target -> target.read(read))
-                    .tags(tags).register(registry);
-        }
-
-        private Meter counter(MeterRegistry registry, Tags tags, String suffix, ToLongFunction<NearCacheStats> read) {
-            return FunctionCounter.builder(METRIC_PREFIX + "." + suffix, this, target -> target.read(read))
-                    .tags(tags).register(registry);
-        }
-
         void remove() {
-            RuntimeException failure = removeAll(null);
-            if (failure != null) {
-                throw failure;
-            }
+            rethrow(removeAll(null));
         }
 
-        RuntimeException removeAll(RuntimeException failure) {
+        Throwable removeAll(Throwable failure) {
             for (MeterRegistry registry : List.copyOf(meters.keySet())) {
                 failure = removeFrom(registry, failure);
             }
             return failure;
         }
 
-        RuntimeException removeFrom(MeterRegistry registry, RuntimeException failure) {
+        Throwable removeFrom(MeterRegistry registry, Throwable failure) {
             List<Meter> owned = meters.remove(registry);
             if (owned != null) {
                 for (Meter meter : owned) {
                     try {
-                        // Micrometer removes by ID. An earlier callback may have replaced this meter.
-                        registry.forEachMeter(current -> {
-                            if (current == meter) {
-                                registry.remove(meter);
-                            }
-                        });
-                    } catch (RuntimeException cleanup) {
+                        NearCacheRegistry.removeIfOwned(registry, meter);
+                    } catch (RuntimeException | Error cleanup) {
                         failure = accumulate(failure, cleanup);
                     }
                 }

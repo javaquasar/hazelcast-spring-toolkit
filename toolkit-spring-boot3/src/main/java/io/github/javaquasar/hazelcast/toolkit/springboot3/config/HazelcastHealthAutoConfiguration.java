@@ -18,6 +18,7 @@ import org.springframework.core.env.Environment;
 import java.util.Optional;
 
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter(HazelcastToolkitAutoConfiguration.class)
 @ConditionalOnClass(HealthIndicator.class)
 @ConditionalOnBean(HazelcastInstance.class)

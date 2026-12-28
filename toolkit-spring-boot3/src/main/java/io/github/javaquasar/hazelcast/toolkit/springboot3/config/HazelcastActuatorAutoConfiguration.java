@@ -42,6 +42,7 @@ import org.springframework.context.annotation.Bean;
  * @since 0.2.0
  */
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter({HazelcastToolkitAutoConfiguration.class, HibernateJpaAutoConfiguration.class})
 @ConditionalOnClass({Endpoint.class, EntityManagerFactory.class})
 @ConditionalOnProperty(

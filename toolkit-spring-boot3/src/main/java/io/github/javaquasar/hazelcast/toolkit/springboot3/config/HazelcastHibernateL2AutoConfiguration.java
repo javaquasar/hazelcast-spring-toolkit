@@ -52,6 +52,7 @@ import jakarta.persistence.EntityManagerFactory;
  * @see HzToolkitProperties.Hibernate.L2
  */
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter({HazelcastToolkitAutoConfiguration.class, HazelcastJCacheAutoConfiguration.class})
 @ConditionalOnClass({HibernatePropertiesCustomizer.class, MeterRegistry.class, EntityManagerFactory.class, CacheManager.class})
 @ConditionalOnProperty(prefix = "hazelcast.toolkit.hibernate.l2", name = "enabled", havingValue = "true")

@@ -33,6 +33,24 @@ override under the standard bean name prevents duplicate registration.
 Use explicit filters to limit cardinality. The binder is off by default
 and is not created in member mode.
 
+## Two-client meters
+
+In the [Boot 3 experiment](multi-cluster-decision.md#0350-experiment),
+the `multiClientNearCacheMetrics` binder adds `client` to `cache` and
+`kind`. Bind through Boot Actuator or call `bindTo` on this binder
+with one shared registry. One included IMap per client yields 16 IDs,
+including two independent hit counters. Exclusions win over includes.
+Do not use mutable endpoint details or tenant data as client IDs.
+
+Both public Near Cache binder types also accept a trailing logical ID
+after the include and exclude lists. Existing constructors keep the
+two-tag schema. Do not mix schemas in one registry or reuse an active
+ID, even before maps exist. Filters must preserve the three identifying
+tags and meter names. Reserve these IDs for the binder. Cleanup skips
+already replaced meters and serializes toolkit changes per registry.
+Micrometer removes by ID, not atomically by instrument identity: external
+code must not concurrently remove and recreate the same ID during cleanup.
+
 ## What is protected
 
 - [Client startup](../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/metrics/test/ClientMetricsContract.java)

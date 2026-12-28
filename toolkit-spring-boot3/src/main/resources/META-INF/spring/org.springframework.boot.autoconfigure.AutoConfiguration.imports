@@ -8,3 +8,4 @@ io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHibernateL2Wi
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHealthAutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitEndpointAutoConfiguration
 io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastActuatorAutoConfiguration
+io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientAutoConfiguration

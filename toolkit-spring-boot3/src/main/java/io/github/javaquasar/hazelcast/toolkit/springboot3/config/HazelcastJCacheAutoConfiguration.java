@@ -31,6 +31,7 @@ import javax.cache.CacheManager;
  * @see HazelcastHibernateL2AutoConfiguration
  */
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter(HazelcastToolkitAutoConfiguration.class)
 @AutoConfigureBefore(CacheAutoConfiguration.class)
 @ConditionalOnClass(CacheManager.class)

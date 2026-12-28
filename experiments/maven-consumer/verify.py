@@ -21,6 +21,10 @@ from upgrade import execute, git
 
 NO_CORE = ("no-core-default", "no-core-false", "no-core-true", "adapter-default")
 IMAP = ("imap-free", "imap-api")
+PAIRED = ("pair-free", "pair-api", "pair-adapter")
+SELECTION = ("legacy-plain", "legacy-named", "legacy-primary", "pair-invalid")
+PAIR_FIELDS = ("ordersBefore", "ordersAfter", "catalogBefore", "catalogAfter",
+               "ordersEvents", "catalogEvents", "outages", "afterDetach", "afterClose")
 L2_NO_CORE = ("l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")
 L2_MODES = (*L2_NO_CORE, "l2-with-core")
 NO_CACHE = ("nocache-default", "nocache-native", "nocache-backoff", "nocache-excluded",
@@ -39,6 +43,7 @@ class Variant:
     l2: bool = False
     jcache: bool = True
     transitive_api: bool = False
+    adapter: bool = False
 
 
 VARIANTS = {
@@ -55,8 +60,25 @@ VARIANTS = {
 
 def variants_for(boot):
     if boot == "3":
-        return {**VARIANTS, "transitive-api": Variant(("adapter-default",), with_core=False, transitive_api=True)}
+        return {
+            **VARIANTS,
+            "with-core": Variant((*VARIANTS["with-core"].modes, *SELECTION, "pair-api"), with_core=True),
+            "nocache-with-core": Variant((*VARIANTS["nocache-with-core"].modes, *SELECTION, "pair-free"),
+                                         with_core=True, jcache=False),
+            "transitive-api": Variant(("adapter-default",), with_core=False, transitive_api=True),
+            "paired-adapter": Variant(("pair-adapter",), with_core=True, adapter=True),
+        }
     return VARIANTS
+
+
+def valid_pair(mode, proof):
+    return (isinstance(proof, dict) and proof.keys() == set(PAIR_FIELDS)
+            and all(type(n) is int and n >= 0 for n in proof.values())
+            and proof["ordersAfter"] - proof["ordersBefore"] == 3
+            and proof["catalogAfter"] - proof["catalogBefore"] == 7
+            and proof["ordersEvents"] == proof["catalogEvents"] == 1
+            and proof["outages"] == (2 if mode == "pair-free" else 0)
+            and proof["afterDetach"] == 8 and proof["afterClose"] == 0)
 
 
 def valid_hits(proof):
@@ -94,7 +116,9 @@ def check_reports(reports, profiles, identity):
                     or not lane.get("artifacts") or set(results) != set(modes)):
                 raise ValueError(f"Incomplete or stale Maven variant: {name}")
             for mode in modes:
-                if mode in IMAP:
+                if mode in PAIRED:
+                    valid = valid_pair(mode, results[mode])
+                elif mode in IMAP:
                     valid = valid_hits(results[mode])
                 elif mode in ("normal", "empty"):
                     valid = results[mode].get("events") == int(mode == "normal")
@@ -122,6 +146,19 @@ def check_child(proc, boot, nonce, mode):
             raise ValueError(f"{mode} control did not fail as expected")
         return "rejected"
     proc.check_returncode()
+    if mode in PAIRED or mode in SELECTION:
+        lines = [line for line in proc.stdout.splitlines() if line.startswith("PAIR_OK ")]
+        prefix = f"PAIR_OK 3 {nonce} {mode}"
+        if boot != "3" or len(lines) != 1 or lines[0].split()[:4] != prefix.split():
+            raise ValueError("Missing, duplicate or stale paired proof")
+        if mode in SELECTION:
+            if lines != [prefix]:
+                raise ValueError("Invalid selection control")
+            return "passed"
+        proof = dict(zip(PAIR_FIELDS, map(int, lines[0].split()[4:]), strict=True))
+        if not valid_pair(mode, proof):
+            raise ValueError("Invalid paired isolation proof")
+        return proof
     if mode in STARTUP_MODES:
         results = [s for s in proc.stdout.splitlines() if s.startswith("STARTER_OK ")]
         suffix = "" if mode == "startup" else " " + mode
@@ -155,7 +192,7 @@ def maven(work, args, env):
     return proc.stdout
 
 
-def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache, transitive_api=False):
+def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache, transitive_api=False, adapter=False):
     tools = maven(work, ["-version"], env)
     if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
         raise ValueError("Expected Maven 3.9.11 running on JDK 17")
@@ -163,6 +200,14 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcac
     settings.write_text("<settings/>", encoding="utf-8")
     shutil.copyfile(HERE / "pom.xml", work / "pom.xml")
     shutil.copytree(HERE / "src", work / "src")
+    if boot == "3" and with_core and not l2:
+        sources = ["PairProbe", "SelectionProbe"]
+        if jcache:
+            sources.append("PairManagers")
+        if adapter:
+            sources.append("PairCache")
+        for name in sources:
+            shutil.copyfile(HERE / f"paired/{name}.java", work / f"src/main/java/smoke/{name}.java")
     for name in ("ExcludedApplication", "ExcludedL2Application"):
         template = (HERE / f"{name}.java.in").read_text(encoding="utf-8")
         (work / f"src/main/java/smoke/{name}.java").write_text(
@@ -179,7 +224,8 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcac
         "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
         "-Dhz.version=" + properties["hazelcastVersion"],
         "-Pboot" + boot + (",with-micrometer" if with_core else "") + (",l2-boot" + boot if l2 else "")
-        + ("" if transitive_api else ",with-jcache" if jcache else ",without-jcache"),
+        + ("" if transitive_api else ",with-jcache" if jcache else ",without-jcache")
+        + (",with-spring-cache" if adapter else ""),
         "process-classes",
     ], env)
 
@@ -188,6 +234,8 @@ def probe(work, boot, origins, runtime, env, mode):
     nonce = uuid.uuid4().hex
     starter = mode == "disabled" or mode in STARTUP_MODES
     main = "smoke.StarterProbe" if starter else "logging.LoggingProbe"
+    if mode in PAIRED or mode in SELECTION:
+        main = "smoke.PairProbe" if mode in PAIRED else "smoke.SelectionProbe"
     if mode == "nocache-missing-spring":
         # A negative runtime control only; the two no-JCache builds never compile against JCache.
         runtime = [p for p in runtime if p != origins["hazelcast-spring"]]
@@ -227,7 +275,7 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
     variant = variants_for(boot)[report["variant"]]
     build(work, cache, repo, version, boot, properties, env, variant.with_core, variant.l2, variant.jcache,
-          variant.transitive_api)
+          variant.transitive_api, variant.adapter)
     target = work / "target"
     tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
@@ -240,7 +288,8 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
     runtime = classpath("runtime")
     origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
                                       tree, classpath("compile"), runtime, with_core=variant.with_core,
-                                      l2=variant.l2, jcache=variant.jcache, transitive_api=variant.transitive_api)
+                                      l2=variant.l2, jcache=variant.jcache, transitive_api=variant.transitive_api,
+                                      adapter=variant.adapter)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
     failed = []

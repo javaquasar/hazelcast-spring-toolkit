@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Bean;
 
 /** Passive diagnostics are independent of JPA, the health indicator and the active probe. */
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter(HazelcastToolkitAutoConfiguration.class)
 @ConditionalOnClass(Endpoint.class)
 @ConditionalOnBean(HazelcastInstance.class)

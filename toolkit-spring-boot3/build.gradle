@@ -26,6 +26,7 @@ dependencies {
 
     testImplementation testFixtures(project(':toolkit-spring-common'))
     testImplementation "org.springframework.boot:spring-boot-actuator:${springBoot3Version}"
+    testRuntimeOnly "org.springframework.boot:spring-boot-actuator-autoconfigure:${springBoot3Version}"
     testImplementation project(':toolkit-testcontainers')
     testImplementation "org.springframework.boot:spring-boot-starter-test:${springBoot3Version}"
     testImplementation 'io.micrometer:micrometer-core:1.12.13'

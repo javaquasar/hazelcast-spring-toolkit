@@ -446,7 +446,7 @@ public final class StarterProbe {
         return manager;
     }
 
-    private static HazelcastInstance startMember(String clusterName) {
+    static HazelcastInstance startMember(String clusterName) {
         var config = new Config().setClusterName(clusterName);
         config.setProperty("hazelcast.shutdownhook.enabled", "false");
         config.setProperty("hazelcast.socket.server.bind.any", "false");

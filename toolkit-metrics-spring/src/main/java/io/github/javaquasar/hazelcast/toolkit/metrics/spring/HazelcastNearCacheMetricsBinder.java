@@ -22,6 +22,10 @@ import java.util.Locale;
  * and listens for new distributed objects so runtime-created maps and caches are
  * instrumented automatically.
  *
+ * <p>Cleanup preserves meters already replaced by the application. Do not replace a
+ * meter with the same ID concurrently with cleanup: Micrometer removes by ID and
+ * cannot atomically check identity and remove the meter.
+ *
  * <p>The exported metrics are intentionally primitive counters and gauges rather than
  * precomputed ratios:
  * <ul>
@@ -39,6 +43,7 @@ import java.util.Locale;
  * <ul>
  *   <li>{@code cache}</li>
  *   <li>{@code kind} = {@code imap} or {@code jcache}</li>
+ *   <li>{@code client} only when a logical client ID is supplied</li>
  * </ul>
  */
 public class HazelcastNearCacheMetricsBinder implements MeterBinder, DisposableBean {
@@ -51,14 +56,25 @@ public class HazelcastNearCacheMetricsBinder implements MeterBinder, DisposableB
 
     public HazelcastNearCacheMetricsBinder(CacheManager cacheManager, HazelcastInstance hazelcastInstance,
                                            List<String> include, List<String> exclude) {
-        meters = new CombinedMeters(hazelcastInstance, include, exclude, cacheManager);
+        meters = new CombinedMeters(hazelcastInstance, include, exclude, cacheManager, null);
+    }
+
+    /**
+     * Adds the {@code client} tag. The logical ID must match {@code [a-z][a-z0-9-]{0,31}}
+     * and be unique among Near Cache bindings in each registry.
+     */
+    public HazelcastNearCacheMetricsBinder(CacheManager cacheManager, HazelcastInstance hazelcastInstance,
+                                           List<String> include, List<String> exclude, String clientAlias) {
+        meters = new CombinedMeters(hazelcastInstance, include, exclude, cacheManager,
+                NearCacheMeters.validateAlias(clientAlias));
     }
 
     private static final class CombinedMeters extends NearCacheMeters {
         private final CacheManager manager;
 
-        CombinedMeters(HazelcastInstance instance, List<String> include, List<String> exclude, CacheManager manager) {
-            super(instance, include, exclude);
+        CombinedMeters(HazelcastInstance instance, List<String> include, List<String> exclude, CacheManager manager,
+                       String clientAlias) {
+            super(instance, include, exclude, clientAlias);
             this.manager = manager;
         }
 

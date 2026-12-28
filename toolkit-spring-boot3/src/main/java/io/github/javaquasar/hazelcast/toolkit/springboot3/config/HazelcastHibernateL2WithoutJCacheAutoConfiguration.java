@@ -20,6 +20,7 @@ import jakarta.persistence.EntityManagerFactory;
 
 /** Spring resolves generic bean parameters even when a provider is never queried. */
 @AutoConfiguration
+@SingleClient
 @AutoConfigureAfter(value = HazelcastToolkitWithoutJCacheAutoConfiguration.class,
         name = "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration")
 @ConditionalOnClass(HibernatePropertiesCustomizer.class)
