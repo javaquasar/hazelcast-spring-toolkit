@@ -22,6 +22,7 @@ on:
       - "toolkit-*/**"
       - "example-*/**"
       - "experiments/boot4-aot/**"
+      - "experiments/fenced-lock/**"
       - "experiments/upgrade/**"
       - "experiments/maven-consumer/**"
 
@@ -29,6 +30,34 @@ permissions:
   contents: read
 
 jobs:
+  fenced-lock:
+    name: Fenced lock experiment (Community)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Verify callbacks, conditional writes and Community refusal
+        run: |
+          chmod +x ./gradlew
+          ./gradlew -p experiments/fenced-lock clean test
+          for hz in 5.5.0 5.6.0 5.7.0; do
+            ./gradlew -p experiments/fenced-lock communityTest "-PhazelcastVersion=$hz" --rerun-tasks
+          done
+          ./gradlew -p experiments/fenced-lock verifyExperiment
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fenced-lock-results
+          path: experiments/fenced-lock/build/test-results/**/TEST-*.xml
+          if-no-files-found: error
+
   stage:
     runs-on: ubuntu-latest
     timeout-minutes: 20

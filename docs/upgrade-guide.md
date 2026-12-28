@@ -1003,3 +1003,84 @@ clean stage. All 174 Gradle consumer tests passed again against this
 single stage. The affected Boot 4 Maven profile passed all 8 builds
 and 40 outcomes again. Boot 4 JVM, AOT JVM, negative controls and
 image inputs passed. Native Linux execution remains a CI check.
+
+### CI confirmation for 0.36.0
+
+[PR #41](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/41)
+merged as `84887cdbd253664ccc61df1d53ba2e4a89113530` without a release.
+Its tree matches the tested head `6c70c1d82d6cfdab4c4e959b72f927c033244912`.
+Keep new samples outside the frozen example sources: the first head
+failed Boot 3 upgrade verification because the extra YAML changed the
+0.17.0 inventory. Moving the [profile](../example-spring-boot3/samples/application-map-limits.yml)
+to `samples/` restored the original inputs without changing any pins.
+
+All 24 checks passed on the corrected head. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52347384273)
+and [all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52347409096)
+passed on attempt 1 with matching mapped-port container proofs.
+The [CI stage](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/41#issuecomment-8158777597)
+contained 350 files, manifest SHA-256
+`c18f4ddf7d72fe36fa35cbef53ec2320e5cc9f4424520bcd823c7b97ddb00389`.
+All 174 Gradle consumer tests, 78 HTTP tests, 26 Maven builds with
+132 expected outcomes, three frozen upgrades and both logging checks
+passed. The API and metadata findings matched local review. Boot 4
+completed two native exchanges on Linux.
+
+## Fenced lock decision in 0.37.0
+
+**No application change.** There is no new starter bean, annotation,
+property or published lock API. Do not rely on the presence of the
+`FencedLock` interface: both the member and the matching Java client
+reject `getCPSubsystem().getLock("job")` with `UnsupportedOperationException`
+on Community 5.5.0, 5.6.0 and 5.7.0. No user action runs on refusal.
+Do not substitute a local lock or a map key lock.
+
+The [standalone Java 17 build](../experiments/fenced-lock/build.gradle)
+is not part of the published Gradle graph. Follow the
+[reproduction steps](plan-0.37.0.md#verification-and-stop-conditions)
+in order. Inspect `experiments/fenced-lock/build/test-results/`:
+
+| Evidence | What it establishes |
+|---|---|
+| 17 scripted tests | Input validation, synchronous token delivery, no retries, cancellation and ownership failure handling on doubles |
+| 1 [Spring context](../experiments/fenced-lock/src/test/java/io/github/javaquasar/experiment/lock/SpringLockTest.java) | Explicit selection of one of two borrowed instances, no eager lookup or lifecycle ownership |
+| 3 [H2 tests](../experiments/fenced-lock/src/test/java/io/github/javaquasar/experiment/lock/FencedWriteTest.java) | Older and equal tokens rejected even after reopening the database; an unguarded write overwrites newer data |
+| 6 [Community cases](../experiments/fenced-lock/src/communityTest/java/io/github/javaquasar/experiment/lock/CommunityLockTest.java) | Actual runtime JAR, member and client, direct and wrapped refusal at lookup on each line |
+
+The [prototype](../experiments/fenced-lock/src/main/java/io/github/javaquasar/experiment/lock/HazelcastFencedLockTemplate.java)
+passes a token to a synchronous action. An acquisition wait is neither
+a lease nor an end-to-end deadline. The store, not the Java callback,
+must [compare and update atomically](plan-0.37.0.md#the-store-enforces-fencing).
+Keep one durable high-water mark per resource in the same lock lineage.
+This rejects stale writes after a newer commit; it does not undo side
+effects or prevent an expired runner from executing. A release failure
+does not imply a failed commit. Do not automatically replay the action.
+
+**Public API deferred.** No authorized Enterprise fixture was available.
+Neither mocks nor Community refusal prove CP safety. Before reconsidering,
+require a verified CP mode, a three-member majority-backed group,
+matching licensed clients, and [live ownership tests](plan-0.37.0.md#4-exercise-live-ownership-transitions)
+for contention, loss of quorum, forced session loss, stale writes and
+the successor's continued ownership. Revisit the compatibility matrix
+separately. No Enterprise support or live CP behavior is claimed.
+
+### 0.37.0 local review
+
+Java 17 passed the 27 experiment cases above. In a separate copy of
+the reports, substituting 5.5.0 XML for 5.6.0 correctly failed
+`verifyExperiment`. The unguarded H2 reproducer and a JVM callback
+throwing a checked exception both exposed failures before their fixes.
+The callback failure now stays primary if release also fails.
+
+Use an empty stage: an existing 0.34.0 repository failed the ten-JAR
+inventory check. The isolated 0.37.0-SNAPSHOT stage had 350 files and
+ten main JARs, manifest SHA-256
+`20843c9ee32df2d3ac56ae5f465c3d8b7398e8b24bd17dcd658e2072e572a25d`.
+All nine staged consumer cells passed (17/25/16 per Hazelcast line,
+174 total). API and metadata findings matched PR #41.
+
+The first Boot 4 HTTP run timed out in
+`visibleComponentsRedactDetailsWhenNever`. A single-worker build with
+unchanged timeouts and `HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0`
+passed all 867 module tests (including 78 HTTP), 18 example tests and
+the mapped-port container proof, without skips. This is local evidence,
+not confirmation of Maven, frozen upgrades, AOT, native or GitHub CI.

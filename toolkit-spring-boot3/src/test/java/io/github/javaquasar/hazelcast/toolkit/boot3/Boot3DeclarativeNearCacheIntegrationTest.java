@@ -23,6 +23,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import javax.cache.CacheManager;
 import javax.cache.configuration.MutableConfiguration;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +35,7 @@ class Boot3DeclarativeNearCacheIntegrationTest {
     private static final String TTL_MAP = "near-cache-ttl";
     private static final String IDLE_MAP = "near-cache-idle";
     private static final String LOCAL_ONLY_MAP = "near-cache-local-only";
+    private static final List<String> POLICY_MAPS = List.of("policy-lfu", "policy-none", "policy-random");
     private static final String KEY = "key";
     private static final String ACTIVE_KEY = "active";
     private static final String ORIGINAL = "original";
@@ -58,6 +60,10 @@ class Boot3DeclarativeNearCacheIntegrationTest {
                 writer.getMap(IDLE_MAP).put(ACTIVE_KEY, ORIGINAL);
                 IMap<String, String> uncachedMap = writer.getMap(LOCAL_ONLY_MAP);
                 uncachedMap.put(KEY, ORIGINAL);
+                // Seed before the reader subscribes: a late invalidation can evict the first read.
+                for (String name : POLICY_MAPS) {
+                    writer.getMap(name).put(KEY, ORIGINAL);
+                }
 
                 contextRunner(clusterName, address).run(context -> {
                     assertThat(context).hasSingleBean(HazelcastInstance.class);
@@ -70,8 +76,7 @@ class Boot3DeclarativeNearCacheIntegrationTest {
                     assertIdleExpiration(reader.getMap(IDLE_MAP), writer.getMap(IDLE_MAP));
                     assertLocalOnlyExpiration(reader.getMap(LOCAL_ONLY_MAP), uncachedMap, member);
                     assertSharedNameMatching(context.getBean(CacheManager.class));
-                    for (String name : new String[]{"policy-lfu", "policy-none", "policy-random"}) {
-                        writer.getMap(name).put(KEY, ORIGINAL);
+                    for (String name : POLICY_MAPS) {
                         warm(reader.getMap(name), KEY);
                     }
                 });

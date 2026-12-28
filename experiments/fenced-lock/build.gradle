@@ -1,0 +1,125 @@
+import java.time.Instant
+
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+def baseline = '5.7.0'
+def versions = ['5.5.0', '5.6.0', baseline]
+def communityVersion = providers.gradleProperty('hazelcastVersion').getOrElse(baseline)
+if (!(communityVersion in versions)) {
+    throw new GradleException("Unsupported Community test version: $communityVersion")
+}
+
+// Use the same template bytecode for every runtime, without inheriting test dependencies.
+sourceSets {
+    communityTest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+dependencies {
+    compileOnly "com.hazelcast:hazelcast:$baseline"
+    testImplementation "com.hazelcast:hazelcast:$baseline"
+    testImplementation 'org.springframework:spring-context:5.3.34'
+    testImplementation 'org.mockito:mockito-core:5.17.0'
+    testRuntimeOnly 'com.h2database:h2:2.2.224'
+    communityTestImplementation "com.hazelcast:hazelcast:$communityVersion"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    communityTestImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    communityTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    timeout = Duration.ofMinutes(2)
+}
+
+tasks.register('communityTest', Test) {
+    group = 'verification'
+    description = 'Verify the Community lock boundary on a member and client.'
+    testClassesDirs = sourceSets.communityTest.output.classesDirs
+    classpath = sourceSets.communityTest.runtimeClasspath
+    systemProperty 'hazelcastVersion', communityVersion
+    reports.junitXml.outputLocation = layout.buildDirectory.dir("test-results/communityTest/$communityVersion")
+    reports.html.outputLocation = layout.buildDirectory.dir("reports/tests/communityTest/$communityVersion")
+    binaryResultsDirectory = layout.buildDirectory.dir("test-results/communityTest/$communityVersion/binary")
+}
+
+// The unit suite starts a new evidence set. Never mix older Community results into it.
+def marker = layout.buildDirectory.file('test-results/started')
+tasks.named('test') {
+    doFirst {
+        marker.get().asFile.parentFile.mkdirs()
+        marker.get().asFile.text = Instant.now().toString()
+    }
+}
+
+tasks.register('verifyExperiment') {
+    group = 'verification'
+    doLast {
+        def start = Instant.parse(marker.get().asFile.text).truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+        def verifySuite = { String folder, String suite, List names ->
+            def file = layout.buildDirectory.file("test-results/$folder/TEST-io.github.javaquasar.experiment.lock.${suite}.xml").get().asFile
+            def xml = new groovy.xml.XmlSlurper().parse(file)
+            def cases = xml.testcase.collect { it.@name.text() }
+            if (Instant.parse(xml.@timestamp.text()).isBefore(start) ||
+                    xml.@skipped != '0' || xml.@errors != '0' || xml.@failures != '0' ||
+                    !cases.containsAll(names) || cases.size() != cases.toSet().size()) {
+                throw new GradleException("Incomplete $folder/$suite: $cases")
+            }
+            logger.lifecycle("$folder / $suite: ${cases.size()} passed")
+            return xml
+        }
+        verifySuite('test', 'HazelcastFencedLockTemplateTest', [
+            'rejectsInvalidAllowlistConfigurationWithoutContactingHazelcast()',
+            'rejectsInvalidCallsWithoutContactingHazelcast()', 'snapshotsTheAllowlist()',
+            'runsTheImmediateActionOnceBetweenAcquisitionAndReleaseOnTheCallingThread()',
+            'forwardsTheLargestWholeMillisecondTimeoutAndReturnsNull()',
+            'propagatesCommunityLookupRefusalWithoutFallback()',
+            'mapsContentionWithoutRunningTheActionOrUnlocking()',
+            'propagatesIndeterminateAcquisitionWithoutRetryingOrUnlocking()',
+            'rejectsANegativeTokenWithoutRunningTheActionOrUnlocking()',
+            'rejectsAnInterruptedCallerBeforeLookupAndPreservesTheFlag()',
+            'releasesAGrantWhenInterruptedBeforeTheActionAndPreservesTheFlag()',
+            'rejectsNestedCallsWithoutClearingTheOuterGuard()',
+            'releasesAfterAnActionFailureAndPropagatesTheSameFailure()',
+            'propagatesOwnershipLossAfterASuccessfulActionWithoutRetryingRelease()',
+            'preservesAnActionErrorAndSuppressesTheDistinctReleaseFailure()',
+            'preservesCheckedFailuresFromOtherJvmLanguages()',
+            'doesNotSuppressAFailureOntoItself()'
+        ])
+        verifySuite('test', 'SpringLockTest', [
+            'usesOnlyTheExplicitlyQualifiedBorrowedInstanceAndDoesNotOwnItsLifecycle()'
+        ])
+        verifySuite('test', 'FencedWriteTest', [
+            'rejectsResumedAndDuplicateWritersAcrossConnections()',
+            'retainsTheFenceAfterAllConnectionsClose(Path)',
+            'withoutComparisonTheResumedWriterOverwritesTheSuccessor()'
+        ])
+        versions.each { version ->
+            def result = verifySuite("communityTest/$version", 'CommunityLockTest',
+                    ['memberRefusesLockLookup()', 'clientRefusesLockLookup()'])
+            def evidence = result.'system-out'.text().readLines().findAll { it.startsWith('endpoint=') }
+            def expected = ['member', 'client'].collectMany { endpoint ->
+                ['raw', 'template'].collect { path ->
+                    "endpoint=$endpoint version=$version classOrigin=hazelcast-${version}.jar phase=lookup path=$path exception=java.lang.UnsupportedOperationException".toString()
+                }
+            }
+            if (evidence.sort() != expected.sort()) {
+                throw new GradleException("Missing, duplicate or mismatched Community evidence for $version")
+            }
+        }
+    }
+}

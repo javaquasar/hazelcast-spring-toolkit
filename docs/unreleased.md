@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.37.0 milestone (in development)
+
+The [fenced lock experiment](plan-0.37.0.md) checks Community lock
+refusal and demonstrates conditional writes with fencing tokens.
+No new starter behavior, published dependency or CP support is added.
+
 ## 0.36.0 milestone (in development)
 
 [Member map configuration](plan-0.36.0.md) adds opt-in expiration and
