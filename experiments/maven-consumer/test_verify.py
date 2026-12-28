@@ -33,7 +33,31 @@ class EvidenceTest(unittest.TestCase):
             ):
                 variants[name] = dict(run="unique", profile=profile, variant=name, phase="complete",
                                       results=results, artifacts=[{"gav": "test:artifact:1"}])
+            variants["no-core"]["results"]["adapter-default"] = "passed"
+            if profile == "boot3":
+                variants["transitive-api"] = dict(variants["no-core"], variant="transitive-api",
+                                                  results={"adapter-default": "passed"})
+            for name, mode in (("with-core", "imap-api"), ("nocache-with-core", "imap-free")):
+                variants[name]["results"][mode] = dict(before=1, after=6, counterBefore=1.0, counterAfter=6.0)
             self.reports.append(dict(**self.identity, profile=profile, status="passed", variants=variants))
+
+    def test_live_imap_proof(self):
+        startup = "STARTER_OK 2 run imap-free\n"
+        sample = "IMAP_OK 2 run imap-free orders imap FUNCTION_COUNTER 1 6 1.0 6.0\n"
+
+        def verify(line):
+            return check_child(CompletedProcess([], 0, startup + line, ""), "2", "run", "imap-free")
+
+        self.assertEqual(dict(before=1, after=6, counterBefore=1.0, counterAfter=6.0), verify(sample))
+        for bad in ("", sample * 2, sample.replace("run", "old"), sample.replace("orders", "other"),
+                    sample.replace("imap-free", "imap-api"), sample.replace(" imap ", " jcache "),
+                    sample.replace("FUNCTION_COUNTER", "COUNTER"), sample.replace("6.0", "7.0"),
+                    sample.replace("1.0", "0.0"), sample.replace("6", "1")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(bad)
+        self.reports[1]["variants"]["with-core"]["results"]["imap-api"] = "passed"
+        with self.assertRaises(ValueError):
+            check_reports(self.reports, self.profiles, self.identity)
 
     def test_require_variants_and_all_settings(self):
         variants = self.reports[0]["variants"]
@@ -95,6 +119,8 @@ class EvidenceTest(unittest.TestCase):
         for variant in ("nocache-no-core", "nocache-with-core", "l2free-no-core", "l2free-with-core"):
             results = variants[variant]["results"]
             for mode in list(results):
+                if mode == "imap-free":
+                    continue
                 marker = "STARTER_OK 2 run " + mode
                 self.assertEqual("passed", check_child(CompletedProcess([], 0, marker, ""), "2", "run", mode))
                 for bad in (marker.replace("run", "old"), marker + "\n" + marker, "STARTER_OK 2 run no-core-default"):

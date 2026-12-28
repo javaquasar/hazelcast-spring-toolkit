@@ -17,8 +17,8 @@ Java 17 or newer.
 
 ## Application Logging
 
-The 0.33.0 development candidate checks these default logging stacks
-with Gradle and [Maven 3.9.11](plan-0.33.0.md#delivery-and-verification).
+The 0.34.0 development candidate checks these default logging stacks
+with Gradle and [Maven 3.9.11](plan-0.34.0.md#delivery-and-verification).
 Maven covers Hazelcast 5.7.0 only; the older runtime checks use Gradle.
 The application selects and configures the backend. No toolkit artifact
 adds a logging provider. These are exact checks, not supported version ranges.
@@ -41,8 +41,14 @@ startup on each Boot line with and without `micrometer-core`. The no-core
 case retains the JCache API and any Boot-managed observation libraries.
 With core missing, no Near Cache binder is created, even on explicit
 opt-in. With core present, the [meter contract](micrometer-compatibility.md)
-and application-provided binder precedence still apply. This check
-does not cover a missing JCache API.
+and application-provided binder precedence still apply.
+
+The [0.34.0 checks](plan-0.34.0.md#consumer-evidence) compare a real
+client's IMap hit counter with Near Cache statistics on all three Boot
+lines with and without the JCache API, using native Spring Cache on
+Hazelcast 5.7.0. A separate startup probe retains the API without
+Spring's JCache adapter or Micrometer core. Boot 3 also runs with its
+transitive runtime-only API, without a direct Maven dependency.
 
 Separate [Hibernate L2 probes](plan-0.31.0.md#reproduction-on-0300)
 on Boot 2.7.18, 3.5.7 and 4.0.0 check the customizer with and without

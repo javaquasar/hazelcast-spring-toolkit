@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.33.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.34.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.33.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.34.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -402,6 +402,19 @@ import of the typed configuration, when running without core.
 
 ## Optional JCache
 
+On 0.34.0-SNAPSHOT distinguish the JCache API from Spring's adapter.
+For Spring annotations backed by JCache, supply both `javax.cache:cache-api`
+and Boot-aligned `org.springframework:spring-context-support`. Without
+the adapter, default and explicit `jcache` skip the toolkit Spring wrapper
+but retain the underlying JCache manager when the API is present.
+This does not select native mode. On 0.33.0-SNAPSHOT the same setup
+could prevent startup on Boot 2 or 3. See the
+[reproduction and workarounds](plan-0.34.0.md#baseline-experiment).
+
+If you excluded the API and already enabled metrics, check your dashboards
+and [map filters](micrometer-compatibility.md#imap-without-jcache):
+the missing IMap series will now appear when bound to a registry.
+
 On 0.31.0-SNAPSHOT, keep `javax.cache:cache-api:1.1.1` on Boot 2 and
 do not exclude it on Boot 3. Spring can otherwise fail to inspect the
 public diagnostic factory even with diagnostics off. Adding Micrometer
@@ -763,3 +776,71 @@ Boot 4 checks (138 total). The no-JCache Maven checks use 5.7.0 only.
 The three frozen upgrade pairs, module and POM-only logging checks,
 Boot 4 JVM, AOT JVM, negative controls and image inputs passed. These
 are not GitHub Actions or Linux native executable results.
+
+### CI confirmation for 0.33.0
+
+[PR #38](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/38)
+merged as `8c7df0a0e8b6769b7b05c6f1b72bcc79823d61d1` without a release.
+Its tree matches the tested head `910aed36658408a670cff6dcbb0a034a0ef2d341`.
+All 24 PR checks passed without skips.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52270344034)
+and the separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52270369858)
+passed on attempt 1. Both container reports confirmed mapped-port
+routing on `hazelcast/hazelcast:5.7.0`.
+
+The [17 consumer reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/38#issuecomment-8146699836)
+shared one 350-file stage, manifest SHA-256
+`2aa8b1346662210e91a618e9fd1de05b9356da15500a4069776d2ffdf78e92c0`.
+All 138 staged Gradle tests and 78 HTTP tests passed. The 24 Maven builds
+produced 111 expected JVM outcomes, including 36 no-JCache L2 cases.
+API and metadata findings matched local review. The Boot 4 Linux native
+client completed both exchanges on distinct ports 33091 and 39919.
+The [next investigation](plan-0.34.0.md#baseline-experiment) uses that
+stage for cases outside the 0.33 suite.
+
+## 0.34.0 local review
+
+The [ten new JVM probes](plan-0.34.0.md#consumer-evidence) first ran
+against the verified 0.33 CI artifacts. Six failed: default adapter
+startup on Boot 2 and 3, the additional transitive Boot 3 case and
+IMap metrics without the API on all three lines. The Boot 4 adapter
+control and three combined binder controls passed. Before updating
+the starters, 13 of the 36 new Spring tests failed.
+
+Do not mix snapshots in the development repository. A first local
+stage rejected multiple versions. A subsequent incremental Boot 4
+build omitted `management.endpoint.hazelcast-near-cache.cache.time-to-live`
+from the generated IDE metadata. It passed Maven runtime checks but
+failed the metadata gate. A clean rebuild restored the key without
+changing the baseline or suppressing findings. Use `clean stageCompatibility`
+for qualification. The clean Windows stage on Java 17 has manifest SHA-256
+`d45c45c86fc062c97cecbc758db8006dfd084cf843d7883c068ccecfa7ef7526`.
+
+Three callers compiled against 0.33 used both existing Near Cache
+binder constructors, bound a registry and destroyed the binder on
+0.34 without recompilation. Against published 0.17, the Java report
+showed no binary or source risks. The four additions are the IMap-only
+binder, its constructor and two lifecycle methods. Boot 2 and 3 now
+guard the existing Spring wrapper factory without changing its descriptor.
+The clean metadata comparison found no blocking changes.
+
+The 350-file stage passed both online and offline API and metadata
+checks. All 25 Maven builds and 121 JVM outcomes passed on the clean
+stage using the profile verifier with separate private caches and
+reports (Boot 2: 40, Boot 3: 41, Boot 4: 40). In all six live IMap
+probes the client's hit count and the Micrometer function counter
+both increased from 0 to 5. These probes used Hazelcast 5.7.0.
+Of 41 Maven verifier tests, 40 passed and one Windows symlink test
+was skipped.
+
+All nine staged Gradle combinations passed without skips, 13 Boot 2,
+21 Boot 3 and 12 Boot 4 tests per Hazelcast version (5.7.0, 5.6.0 and
+5.5.0). The three frozen application upgrades from 0.17 passed. Both
+logging checks retained the [Boot 2 limitation](#boot-2-logging).
+Boot 4 JVM, AOT JVM, negative controls and image inputs passed.
+
+The Docker-enabled Gradle run passed 547 toolkit tests, 18 example
+tests and 78 HTTP tests without skips. The meter verifier confirmed
+143 tests, including 36 starter regressions. The fresh test kit report
+confirmed the mapped-port case on `hazelcast/hazelcast:5.7.0`.
+This is local evidence, not Linux native execution, CI or publication.

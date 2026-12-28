@@ -8,6 +8,7 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberConfigCus
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberFactory;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
+import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheMetricsBinder;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
@@ -187,7 +188,8 @@ public class HazelcastToolkitAutoConfiguration extends HazelcastToolkitBeans {
 
         @Bean
         @ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics", name = "enabled", havingValue = "true")
-        @ConditionalOnMissingBean
+        @ConditionalOnMissingBean(value = {HazelcastNearCacheMetricsBinder.class, HazelcastIMapNearCacheMetricsBinder.class},
+                name = "hazelcastNearCacheMetricsBinder")
         HazelcastNearCacheMetricsBinder hazelcastNearCacheMetricsBinder(
                 CacheManager cacheManager,
                 HazelcastInstance hazelcastInstance, HzToolkitProperties properties) {

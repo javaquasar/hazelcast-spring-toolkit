@@ -132,9 +132,28 @@ class GraphTests(unittest.TestCase):
     def verify_stage(self, version=VERSION):
         return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
 
-    def verify_graph(self, *, with_core=True, l2=False, jcache=True):
+    def verify_graph(self, *, with_core=True, l2=False, jcache=True, transitive_api=False):
         return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
-                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2, jcache=jcache)
+                            self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2, jcache=jcache,
+                            transitive_api=transitive_api)
+
+    def test_boot3_default_requires_transitive_runtime_only_api(self):
+        self.select_profile("3", with_core=False)
+        children = self.tree["children"]
+        api = next(node for node in children if node["artifactId"] == "cache-api")
+        children.remove(api)
+        children[0]["children"].append(api)
+        with self.assertRaisesRegex(ValueError, "runtime"):
+            self.verify_graph(with_core=False, transitive_api=True)
+        api["scope"] = "runtime"
+        self.compile_cp.remove(self.paths["cache-api"])
+        self.verify_graph(with_core=False, transitive_api=True)
+        with self.assertRaisesRegex(ValueError, "compile"):
+            self.verify_graph(with_core=False)
+        children[0]["children"].remove(api)
+        children.append(api)
+        with self.assertRaisesRegex(ValueError, "transitive"):
+            self.verify_graph(with_core=False, transitive_api=True)
 
     def test_jcache_boundary_in_both_core_variants(self):
         for boot in ("2", "3", "4"):

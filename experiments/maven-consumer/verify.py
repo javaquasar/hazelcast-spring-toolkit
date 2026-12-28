@@ -19,7 +19,8 @@ sys.path.insert(0, str(HERE.parent / "upgrade"))
 from logging_checks import PROBE, ROOT, STACK, check_output, environment
 from upgrade import execute, git
 
-NO_CORE = ("no-core-default", "no-core-false", "no-core-true")
+NO_CORE = ("no-core-default", "no-core-false", "no-core-true", "adapter-default")
+IMAP = ("imap-free", "imap-api")
 L2_NO_CORE = ("l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")
 L2_MODES = (*L2_NO_CORE, "l2-with-core")
 NO_CACHE = ("nocache-default", "nocache-native", "nocache-backoff", "nocache-excluded",
@@ -28,7 +29,7 @@ NO_CACHE_CORE = ("nocache-core-default", "nocache-core-native")
 L2_FREE_CASES = ("off", "minimal", "extended", "excluded", "annotation-excluded", "backoff")
 L2_FREE = tuple("l2free-" + case for case in L2_FREE_CASES)
 L2_FREE_CORE = tuple("l2free-core-" + case for case in L2_FREE_CASES)
-STARTUP_MODES = ("startup", *NO_CORE, *L2_MODES, *NO_CACHE, *NO_CACHE_CORE, *L2_FREE, *L2_FREE_CORE)
+STARTUP_MODES = ("startup", *NO_CORE, *L2_MODES, *NO_CACHE, *NO_CACHE_CORE, *L2_FREE, *L2_FREE_CORE, *IMAP)
 
 
 @dataclass(frozen=True)
@@ -37,18 +38,34 @@ class Variant:
     with_core: bool
     l2: bool = False
     jcache: bool = True
+    transitive_api: bool = False
 
 
 VARIANTS = {
     "no-core": Variant(NO_CORE, with_core=False),
-    "with-core": Variant(("startup", "disabled", "normal", "empty", "suppressed"), with_core=True),
+    "with-core": Variant(("startup", "disabled", "normal", "empty", "suppressed", "imap-api"), with_core=True),
     "l2-with-core": Variant(("l2-with-core",), with_core=True, l2=True),
     "l2-no-core": Variant(L2_NO_CORE, with_core=False, l2=True),
-    "nocache-with-core": Variant(NO_CACHE_CORE, with_core=True, jcache=False),
+    "nocache-with-core": Variant((*NO_CACHE_CORE, "imap-free"), with_core=True, jcache=False),
     "nocache-no-core": Variant(NO_CACHE, with_core=False, jcache=False),
     "l2free-with-core": Variant(L2_FREE_CORE, with_core=True, l2=True, jcache=False),
     "l2free-no-core": Variant(L2_FREE, with_core=False, l2=True, jcache=False),
 }
+
+
+def variants_for(boot):
+    if boot == "3":
+        return {**VARIANTS, "transitive-api": Variant(("adapter-default",), with_core=False, transitive_api=True)}
+    return VARIANTS
+
+
+def valid_hits(proof):
+    if not isinstance(proof, dict) or proof.keys() != {"before", "after", "counterBefore", "counterAfter"}:
+        return False
+    before, after = proof["before"], proof["after"]
+    return (type(before) is int and type(after) is int and 0 <= before < after
+            and type(proof["counterBefore"]) is float and proof["counterBefore"] == before
+            and type(proof["counterAfter"]) is float and proof["counterAfter"] == after)
 
 
 def read_report(raw, verified):
@@ -65,9 +82,10 @@ def check_reports(reports, profiles, identity):
         if report.get("status") != "passed" or any(report.get(k) != v for k, v in identity.items()):
             raise ValueError("Failed or stale Maven evidence")
         variants = report.get("variants", {})
-        if variants.keys() != VARIANTS.keys():
+        expected = variants_for(report["profile"][-1])
+        if variants.keys() != expected.keys():
             raise ValueError("Missing or unexpected Maven variant")
-        for name, variant in VARIANTS.items():
+        for name, variant in expected.items():
             modes = variant.modes
             lane = variants[name]
             results = lane.get("results", {})
@@ -76,7 +94,9 @@ def check_reports(reports, profiles, identity):
                     or not lane.get("artifacts") or set(results) != set(modes)):
                 raise ValueError(f"Incomplete or stale Maven variant: {name}")
             for mode in modes:
-                if mode in ("normal", "empty"):
+                if mode in IMAP:
+                    valid = valid_hits(results[mode])
+                elif mode in ("normal", "empty"):
                     valid = results[mode].get("events") == int(mode == "normal")
                 else:
                     valid = results[mode] == ("rejected" if mode in ("disabled", "suppressed") else "passed")
@@ -107,6 +127,16 @@ def check_child(proc, boot, nonce, mode):
         suffix = "" if mode == "startup" else " " + mode
         if results != [f"STARTER_OK {boot} {nonce}{suffix}"]:
             raise ValueError("Missing or stale startup proof")
+        if mode in IMAP:
+            lines = [line for line in proc.stdout.splitlines() if line.startswith("IMAP_OK ")]
+            prefix = f"IMAP_OK {boot} {nonce} {mode} orders imap FUNCTION_COUNTER "
+            if len(lines) != 1 or not lines[0].startswith(prefix):
+                raise ValueError("Missing, duplicate or stale IMap proof")
+            before, after, first, last = lines[0][len(prefix):].split()
+            proof = dict(before=int(before), after=int(after), counterBefore=float(first), counterAfter=float(last))
+            if not valid_hits(proof):
+                raise ValueError("IMap hits do not match live statistics")
+            return proof
         return "passed"
     return check_output(proc.stdout, nonce, mode)
 
@@ -125,7 +155,7 @@ def maven(work, args, env):
     return proc.stdout
 
 
-def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache):
+def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache, transitive_api=False):
     tools = maven(work, ["-version"], env)
     if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
         raise ValueError("Expected Maven 3.9.11 running on JDK 17")
@@ -149,7 +179,7 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcac
         "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
         "-Dhz.version=" + properties["hazelcastVersion"],
         "-Pboot" + boot + (",with-micrometer" if with_core else "") + (",l2-boot" + boot if l2 else "")
-        + (",with-jcache" if jcache else ",without-jcache"),
+        + ("" if transitive_api else ",with-jcache" if jcache else ",without-jcache"),
         "process-classes",
     ], env)
 
@@ -163,7 +193,9 @@ def probe(work, boot, origins, runtime, env, mode):
         runtime = [p for p in runtime if p != origins["hazelcast-spring"]]
         origins = {k: v for k, v in origins.items() if k != "hazelcast-spring"}
     args = [f"-Dorigin.{name}={path}" for name, path in origins.items()]
-    if mode in ("nocache-native", "nocache-core-native", "nocache-backoff", "nocache-live", "nocache-missing-spring"):
+    if mode in IMAP:
+        args.extend(["-Dhazelcast.toolkit.metrics.enabled=true", "-Dhazelcast.toolkit.metrics.near-cache-include[0]=orders"])
+    if mode in (*IMAP, "nocache-native", "nocache-core-native", "nocache-backoff", "nocache-live", "nocache-missing-spring"):
         args.append("-Dhazelcast.toolkit.spring-cache.mode=native")
     if mode == "nocache-diagnostics":
         args.append("-Dhazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
@@ -193,8 +225,9 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
         if not javac:
             raise ValueError("Expected JAVA_HOME or javac on PATH")
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
-    variant = VARIANTS[report["variant"]]
-    build(work, cache, repo, version, boot, properties, env, variant.with_core, variant.l2, variant.jcache)
+    variant = variants_for(boot)[report["variant"]]
+    build(work, cache, repo, version, boot, properties, env, variant.with_core, variant.l2, variant.jcache,
+          variant.transitive_api)
     target = work / "target"
     tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
@@ -207,7 +240,7 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
     runtime = classpath("runtime")
     origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
                                       tree, classpath("compile"), runtime, with_core=variant.with_core,
-                                      l2=variant.l2, jcache=variant.jcache)
+                                      l2=variant.l2, jcache=variant.jcache, transitive_api=variant.transitive_api)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
     failed = []
@@ -229,7 +262,7 @@ def verify_profile(root, repo, inventory, version, boot, properties, report):
     # Share only the private repository; never share build output between variants.
     report["variants"] = {}
     failures = []
-    for name in VARIANTS:
+    for name, variant in variants_for(boot).items():
         work = root / name
         work.mkdir()
         start = time.monotonic()
@@ -238,7 +271,7 @@ def verify_profile(root, repo, inventory, version, boot, properties, report):
         try:
             verify_variant(work, root / "cache", repo, inventory, version, boot, properties, lane)
         except ValueError as error:
-            if lane["phase"] not in VARIANTS[name].modes:
+            if lane["phase"] not in variant.modes:
                 raise
             failures.append(f"{name}: {error}")
         finally:
