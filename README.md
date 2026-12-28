@@ -401,10 +401,30 @@ with `MessageListener<T>` or `@HzReliableTopicListener(topic = "orders")` with
 The name is a trimmed, nonblank literal. Property placeholders and SpEL
 are rejected. Invalid declarations fail startup.
 
+For the sending side, declare an application bean and inject it into
+your service. The [runnable order example](example-spring-boot3/samples/topic-events/README.md)
+provides `OrderEventPublisher`, `OrderPlaced` and the following binding:
+
+```java
+@Bean
+OrderEventPublisher orderPublisher(@Qualifier("ordersClient") HazelcastInstance client) {
+    return OrderEventPublisher.ordinary(() -> client);
+}
+```
+
+Use the matching `reliable` factory and reliable listener for a
+ringbuffer-backed stream. An ordinary and a reliable topic with the
+same name are **different** streams. Register the same Compact serializer
+at both ends: a receiver without it can get a `GenericRecord` instead
+of the application type. The sample checks the payload before updating
+its projection. A successful publish is not a processing acknowledgement.
+
+The following listener shows the corresponding application boundary:
+
 ```java
 @Component
 @HzTopicListener(topic = "orders")
-class OrderEvents implements MessageListener<OrderEvent> {
+class OrderEvents implements MessageListener<OrderPlaced> {
     private final OrderProjection projection;
 
     OrderEvents(OrderProjection projection) {
@@ -412,14 +432,14 @@ class OrderEvents implements MessageListener<OrderEvent> {
     }
 
     @Override
-    public void onMessage(Message<OrderEvent> message) {
-        OrderEvent event = message.getMessageObject();
-        projection.applyOnce(event.id(), event);
+    public void onMessage(Message<OrderPlaced> message) {
+        projection.accept(message.getMessageObject());
     }
 }
 ```
 
-Implement `applyOnce` in a transactional service: insert the event ID into a
+For production, validate the type and apply each event once in a
+transactional service: insert the event ID into a
 table with a unique key using `INSERT ... ON CONFLICT DO NOTHING`. Update
 the projection only if the insert affected one row. Commit both writes in
 one transaction so a rollback also releases the ID. Keep callbacks short;

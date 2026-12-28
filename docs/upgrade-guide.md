@@ -1084,3 +1084,88 @@ unchanged timeouts and `HZ_TOOLKIT_TEST_IMAGE=hazelcast/hazelcast:5.7.0`
 passed all 867 module tests (including 78 HTTP), 18 example tests and
 the mapped-port container proof, without skips. This is local evidence,
 not confirmation of Maven, frozen upgrades, AOT, native or GitHub CI.
+
+### CI confirmation for 0.37.0
+
+[PR #42](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/42)
+merged as `818edfb17056590cb64c7a1797087f81f38a3e86` without a release.
+Its tree matches `a4d060b24ec0fa1a284b6fb933034c91510f96db`. The first
+head missed a Near Cache hit on Boot 3. Seeding policy maps before the
+reader subscribes removed a possible invalidation race without relaxing
+the assertion. The focused test passed twice locally.
+
+All 25 checks passed on the updated head. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52379668020)
+and [all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52379677885)
+passed on attempt 1. Both mapped-port proofs match the tested head.
+The [CI stage](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/42#issuecomment-8163674660)
+contained 350 files and ten main JARs, manifest SHA-256
+`02360434240f3b2134371529399be0058b195e16beb02d55604d03247ff77843`.
+All 27 experiment tests, 174 staged consumer tests, 78 HTTP cases,
+26 Maven builds with 132 expected outcomes, three frozen upgrades and
+two logging checks passed. API and metadata findings matched local
+review. Boot 4 completed two native exchanges. The [CP decision](#fenced-lock-decision-in-0370)
+is unchanged.
+
+## Typed topic events in 0.38.0
+
+**No migration required.** The [order example](../example-spring-boot3/samples/topic-events/README.md)
+is test-only application code. It does not install a publisher in your
+context or change existing listeners. Use a qualified instance, a
+literal topic name and the matching transport. A normal topic and
+a reliable topic named `orders` are independent.
+
+Before deploying either endpoint, check its Compact type name, field
+names and serializer registration. With an explicit writer but no
+matching reader, the consumer can get a `GenericRecord` even though
+publication returned normally. The sample rejects that representation
+before changing state. A writer failure is a different case: the
+publisher propagates the exception and makes no second attempt.
+For uncertain outcomes use a stable event ID and durable deduplication,
+not blind retries. The sample's local projection is not a durable inbox.
+
+Let Hazelcast restore subscriptions on reconnect. A connected client
+is not proof that the next message will be observed. Ordinary topics
+do not replay missed messages; reliable topics depend on ringbuffer
+retention and the application's resume and loss policies. Check
+[listener semantics](../README.md#topic-listeners) before selecting one.
+For paired Boot 3 clients look up the binding for every send. Detach
+rejects later sends but does not revoke a handle already handed out,
+cancel in-flight work or close a borrowed client.
+
+The [staged cases](../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/TopicEventCompatibilityTest.java)
+exercise the same sample code with a separate member and client in one
+JVM. [Boot 3 lifecycle tests](../toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3TopicListenerIntegrationTest.java)
+cover client-originated sends, context replacement and reconnect.
+[Paired routes](../toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3PairedTopicTest.java)
+remain a Boot 3 experiment. These tests do not extend native support
+or guarantee exactly-once processing.
+
+### 0.38.0 local review
+
+The initial missing-codec probe failed a typed assertion with a
+`GenericRecord`. The staged negative control now observes the actual
+listener rejection and verifies the wire fields on both transports.
+The Boot 3 lifecycle and paired-client cases passed on three fresh
+fixtures. A deliberately duplicated topic XML report failed qualification.
+
+The isolated snapshot stage had ten main JARs and 350 files, manifest
+SHA-256 `b11ae642aa29e03087f2bf086110a1bc027389641d5dac2544cbc7f38dd42b7d`.
+No sample classes were packaged. All nine consumer cells and their
+logging probes passed: 21 / 29 / 20 tests per Hazelcast line, 210 total
+including 36 topic cases. A reused Boot 3 / Hazelcast 5.7.0 output
+directory contained obsolete nested test classes. The same sources
+passed in a fresh directory. Use clean test outputs after changing
+fixture classes; keep the staged repository unchanged.
+
+The Java 17 build passed with 872 module tests (including 78 HTTP)
+and 18 example tests, none skipped. Gradle reused the test kit output
+on the first pass. A forced rerun passed all five tests and confirmed
+mapped-port routing with `hazelcast/hazelcast:5.7.0`. Java API and Spring
+metadata findings matched the [PR #42 reports](#ci-confirmation-for-0370).
+All 27 fenced-lock cases passed and the 28 frozen example files were
+unchanged.
+
+All eight upgrade verifier tests passed. The Maven verifier passed 42
+of 43 tests, with one Windows symlink case skipped. These are checks of
+the verifiers, not the Maven builds or upgrade rehearsals. Those runs,
+Boot 4 AOT, Linux native and GitHub Actions remain pending for the PR.

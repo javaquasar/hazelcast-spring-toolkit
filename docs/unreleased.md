@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.38.0 milestone (in development)
+
+The [typed topic sample](../example-spring-boot3/samples/topic-events/README.md)
+pairs application-owned Spring publishers with existing ordinary and
+reliable listeners. It demonstrates explicit Compact serialization and
+duplicate handling. No new starter API, dependency or configuration
+change is required. See the [verification scope](plan-0.38.0.md).
+
 ## 0.37.0 milestone (in development)
 
 The [fenced lock experiment](plan-0.37.0.md) checks Community lock

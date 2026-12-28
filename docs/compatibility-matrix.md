@@ -215,6 +215,13 @@ each starter. A runtime test exchanges reflective and explicitly serialized
 values between two JVMs. Boot 3 exercises the shared listener registrar with
 real topics, including reconnect, restart and reliable-topic sequence loss.
 
+The [typed topic sample](../example-spring-boot3/samples/topic-events/README.md)
+uses application beans, not new starter defaults. The staged JVM matrix
+checks ordinary and reliable Compact events, missing reader codecs and
+writer failure on all nine Boot/Hazelcast pairs. Each case uses a separate
+member and Java client in the same process. Typed client reconnect and
+paired-client detach are Boot 3 tests, not native-image guarantees.
+
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared
 toolkit alias; provider-specific underscore keys remain internal compatibility
