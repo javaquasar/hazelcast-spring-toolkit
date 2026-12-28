@@ -14,6 +14,11 @@ class MeterChecksTest(unittest.TestCase):
         suites = {call.args[1]: call.args[2:] for call in check.call_args_list}
         for boot in (2, 3, 4):
             with self.subTest(boot=boot):
+                optional = suites[f"Boot{boot}OptionalCacheMetricsTest"]
+                self.assertIn("missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback", optional)
+                self.assertIn("defaultClientExposesLiveIMapMetricsWithoutJCache", optional)
+                self.assertIn("nativeModeExposesLiveMetricsWithAndWithoutJCache", optional)
+                self.assertIn("backsOffByConcreteTypeUnderAnotherNameWithOrWithoutApi", optional)
                 methods = suites[f"Boot{boot}AutoConfigurationConditionTest"]
                 for method in ("clientModeStartsWithoutMicrometerCore",
                                "diagnosticControllerWorksWithoutMicrometerCore",

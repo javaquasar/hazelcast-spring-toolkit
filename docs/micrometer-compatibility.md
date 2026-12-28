@@ -6,6 +6,33 @@ IDs each, and a single Hibernate factory contributes seven. The tests
 use separate isolated registries for the two families. Do not expect
 23 IDs in a real application with arbitrary regions or other binders.
 
+## IMap without JCache
+
+From 0.34.0-SNAPSHOT, a client application with Micrometer core and
+no JCache API can use the same settings, for example:
+
+```properties
+hazelcast.toolkit.metrics.enabled=true
+hazelcast.toolkit.metrics.near-cache-include[0]=orders
+```
+
+Configure the client Near Cache separately. These properties select
+what to observe; they do not enable caching. Bind the resulting
+`hazelcastNearCacheMetricsBinder` to a registry through Boot's metrics
+infrastructure or explicitly through `MeterBinder.bindTo`. A registry
+bean is not required for binder creation. Check
+`hazelcast.toolkit.near.cache.hits` with `cache=orders` and `kind=imap`
+against the client's local statistics after repeated reads.
+
+Without the API the starter uses `HazelcastIMapNearCacheMetricsBinder`.
+With the API it still uses the combined binder, which needs a JCache
+manager even if the Spring adapter is absent. Excluding the JCache
+configuration is not the same as removing the API. Supply your own
+manager in that case. An application-provided IMap-only binder or an
+override under the standard bean name prevents duplicate registration.
+Use explicit filters to limit cardinality. The binder is off by default
+and is not created in member mode.
+
 ## What is protected
 
 - [Client startup](../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/metrics/test/ClientMetricsContract.java)

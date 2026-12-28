@@ -94,7 +94,7 @@ implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:<version>'
 
 Set `toolkit.version` to an available release. For a local snapshot, use
 the [Maven consumer fixture](experiments/maven-consumer/pom.xml) and
-[verification commands](docs/plan-0.33.0.md#delivery-and-verification).
+[verification commands](docs/plan-0.34.0.md#delivery-and-verification).
 The fixture manages both Hazelcast versions explicitly so an imported
 Boot BOM cannot select an older pair. It leaves the logging stack to Boot.
 The example assumes the optional Near Cache metrics behavior introduced
@@ -152,6 +152,9 @@ Add these explicitly when your application layout requires them:
 - `com.hazelcast:hazelcast-spring`
   Needed only when `hazelcast.toolkit.spring-cache.mode=native` is used. The
   toolkit starters do not expose it transitively for default `jcache` users.
+- `org.springframework:spring-context-support`
+  Provides the Spring JCache adapter. From 0.34.0-SNAPSHOT, omitting it
+  skips only that adapter, not the underlying Hazelcast JCache manager.
 - `javax.cache:cache-api`
   Keep this when using a JCache provider or extended JCACHE wiring. From the
   0.32.0 development milestone, starter discovery for client startup or
@@ -581,9 +584,10 @@ Treat those numbers as engineering guidance, not as a universal benchmark.
 
 ### Spring Cache Mode
 
-By default, the toolkit keeps its original Spring Cache behavior: it creates a
-Hazelcast-backed `javax.cache.CacheManager` and exposes it through Spring's
-`JCacheCacheManager`. The JCache manager uses the client provider for a live
+With the JCache API present, the toolkit creates a Hazelcast-backed
+`javax.cache.CacheManager`. In default mode it exposes the manager through
+Spring's `JCacheCacheManager` if that adapter is available. The JCache
+manager uses the client provider for a live
 Hazelcast client and the server provider for a live member.
 
 ```yaml
@@ -597,7 +601,7 @@ Available modes:
 
 | Mode | Behavior | Use when |
 |---|---|---|
-| `jcache` | Creates `javax.cache.CacheManager` and Spring `JCacheCacheManager` | Default; good for new apps and JCache / Hibernate-oriented setups |
+| `jcache` | Uses the JCache API and, when available, Spring's JCache adapter | Default; good for new apps and JCache / Hibernate-oriented setups |
 | `native` | Creates Spring `com.hazelcast.spring.cache.HazelcastCacheManager` around the toolkit-managed `HazelcastInstance` | Legacy apps migrating from Hazelcast member mode that previously used Hazelcast's native Spring cache manager |
 | `none` | Does not auto-configure a Spring `CacheManager` | The application wants full control or provides its own cache manager bean |
 
@@ -985,7 +989,7 @@ Examples:
 | `compact.base-package` | _(empty)_ | Root package to scan for `@HzCompact` classes |
 | `compact.base-packages` | _(empty)_ | Additional scan roots in list order, after the single root |
 | `spring-cache.mode` | `JCACHE` | Spring Cache manager mode: `JCACHE` \| `NATIVE` \| `NONE` |
-| `metrics.enabled` | `false` | Enable Hibernate L2 metrics and client near-cache metrics; the near-cache binder is omitted in member mode |
+| `metrics.enabled` | `false` | Enable Hibernate L2 metrics and client Near Cache metrics; [IMap metrics](docs/micrometer-compatibility.md#imap-without-jcache) also work without the JCache API from 0.34.0-SNAPSHOT. No Near Cache binder in member mode. |
 | `metrics.near-cache-include` | `[]` | Include map and cache names matching any wildcard pattern. Empty includes all names. |
 | `metrics.near-cache-exclude` | `[]` | Exclude matching names even when included. Use `*` for any sequence of characters. |
 | `metrics.diagnostic-endpoint.enabled` | `false` | Enable the optional `/hz-toolkit/...` diagnostic controller separately from metrics publishing |

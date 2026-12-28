@@ -64,6 +64,132 @@ class HazelcastNearCacheMetricsBinderTest {
     }
 
     @Test
+    void mapOnlyBinderIgnoresOtherObjectsAndOwnsItsListener() {
+        var listener = new AtomicReference<DistributedObjectListener>();
+        var first = newRegistry();
+        var second = newRegistry();
+        var map = distributedMap("app-orders", 12);
+        var instance = hazelcastInstance(listener, List.of(map, distributedTarget("jcache", "app-users", 1),
+                distributedMap("app-hidden", 1), distributedMap("other", 2)));
+        var binder = new HazelcastIMapNearCacheMetricsBinder(instance, List.of("app-*"), List.of("*hidden"));
+        binder.bindTo(first);
+        binder.bindTo(first);
+        binder.bindTo(second);
+        var events = listener.get();
+        for (var registry : List.of(first, second)) {
+            assertInventory(registry, "app-orders", null, null);
+            assertEquals(12, meter(registry, "app-orders", "imap", "hits").functionCounter().count());
+        }
+        events.distributedObjectDestroyed(destroyedEvent(map));
+        events.distributedObjectCreated(createdEvent(distributedMap("app-new", 5)));
+        events.distributedObjectCreated(createdEvent(distributedTarget("jcache", "app-new", 1)));
+        assertInventory(first, "app-new", null, null);
+        assertInventory(second, "app-new", null, null);
+        binder.destroy();
+        binder.destroy();
+        assertNull(listener.get());
+        assertInventory(first, null, null, null);
+        assertInventory(second, null, null, null);
+    }
+
+    @Test
+    void ignoresStaleCallbacksAfterRetryAndRollsBackFailedDynamicRegistration() {
+        var listener = new AtomicReference<DistributedObjectListener>();
+        var stale = new AtomicReference<DistributedObjectListener>();
+        var instance = hazelcastInstance(listener, () -> {
+            if (stale.compareAndSet(null, listener.get())) {
+                throw new IllegalStateException("scan failed");
+            }
+            return List.of();
+        });
+        var binder = new HazelcastIMapNearCacheMetricsBinder(instance, List.of(), List.of());
+        var registry = newRegistry();
+        assertThrows(IllegalStateException.class, () -> binder.bindTo(registry));
+        binder.bindTo(registry);
+        var map = distributedMap(MAP_NAME, 3);
+        stale.get().distributedObjectCreated(createdEvent(map));
+        assertInventory(registry, null, null, null);
+        var healthy = newRegistry();
+        binder.bindTo(healthy);
+        var conflict = registry.counter(PREFIX + "hits", "cache", MAP_NAME, "kind", "imap");
+        assertThrows(IllegalArgumentException.class, () -> listener.get().distributedObjectCreated(createdEvent(map)));
+        assertOnlyMeter(registry, conflict);
+        assertInventory(healthy, MAP_NAME, null, null);
+        registry.remove(conflict);
+        binder.bindTo(registry);
+        stale.get().distributedObjectDestroyed(destroyedEvent(map));
+        assertInventory(registry, MAP_NAME, null, null);
+        binder.destroy();
+    }
+
+    @Test
+    void failingRemovalCallbackDoesNotStrandListenerOrHideOriginalFailure() {
+        var listener = new AtomicReference<DistributedObjectListener>();
+        var instance = hazelcastInstance(listener, List.of(distributedMap(MAP_NAME, 3)));
+        var binder = new HazelcastIMapNearCacheMetricsBinder(instance, List.of(), List.of());
+        var registry = newRegistry();
+        var conflict = registry.counter(PREFIX + "hits", "cache", MAP_NAME, "kind", "imap");
+        registry.config().onMeterRemoved(meter -> {
+            if (METRIC_NAME.equals(meter.getId().getName())) {
+                throw new IllegalStateException("application callback failed");
+            }
+        });
+        var error = assertThrows(IllegalArgumentException.class, () -> binder.bindTo(registry));
+        assertEquals(1, error.getSuppressed().length);
+        assertOnlyMeter(registry, conflict);
+        assertNull(listener.get());
+        registry.remove(conflict);
+        binder.bindTo(registry);
+        assertThrows(IllegalStateException.class, binder::destroy);
+        assertNull(listener.get());
+        assertInventory(registry, null, null, null);
+        binder.destroy();
+    }
+
+    @Test
+    void replacementDuringShutdownBelongsToApplication() {
+        var instance = hazelcastInstance(new AtomicReference<>(), List.of(distributedMap(MAP_NAME, 3)));
+        var binder = new HazelcastIMapNearCacheMetricsBinder(instance, List.of(), List.of());
+        var registry = newRegistry();
+        binder.bindTo(registry);
+        var entries = meter(registry, MAP_NAME, "imap", "owned.entries").gauge();
+        var replacement = new AtomicReference<Gauge>();
+        registry.config().onMeterRemoved(meter -> {
+            if (METRIC_NAME.equals(meter.getId().getName())) {
+                registry.remove(entries);
+                replacement.set(Gauge.builder(PREFIX + "owned.entries", () -> 9)
+                        .tags("cache", MAP_NAME, "kind", "imap").register(registry));
+            }
+        });
+        binder.destroy();
+        assertOnlyMeter(registry, replacement.get());
+    }
+
+    @Test
+    void failedRegistryBindingRollsBackOnlyNewMetersAndCanRetry() {
+        var listener = new AtomicReference<DistributedObjectListener>();
+        var instance = hazelcastInstance(listener, List.of(distributedMap(MAP_NAME, 3)));
+        var binder = new HazelcastIMapNearCacheMetricsBinder(instance, List.of(), List.of());
+        var registry = newRegistry();
+        var conflict = registry.counter(PREFIX + "misses", "cache", MAP_NAME, "kind", "imap");
+        assertThrows(IllegalArgumentException.class, () -> binder.bindTo(registry));
+        assertOnlyMeter(registry, conflict);
+        assertNull(listener.get());
+        registry.remove(conflict);
+        binder.bindTo(registry);
+        assertInventory(registry, MAP_NAME, null, null);
+        var other = newRegistry();
+        var external = other.counter(PREFIX + "hits", "cache", MAP_NAME, "kind", "imap");
+        assertThrows(IllegalArgumentException.class, () -> binder.bindTo(other));
+        assertOnlyMeter(other, external);
+        assertNotNull(listener.get());
+        assertInventory(registry, MAP_NAME, null, null);
+        binder.destroy();
+        assertNull(listener.get());
+        assertOnlyMeter(other, external);
+    }
+
+    @Test
     void reportsExactInventoryAndLiveReadingsForBothKinds() {
         var mapInitial = new Readings(11, 13, 17, 19, 23, 29, 3071);
         var cacheInitial = new Readings(31, 37, 41, 43, 47, 53, 6113);

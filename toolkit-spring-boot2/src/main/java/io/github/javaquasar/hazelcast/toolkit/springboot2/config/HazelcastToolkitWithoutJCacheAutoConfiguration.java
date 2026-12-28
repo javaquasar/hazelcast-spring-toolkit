@@ -1,11 +1,16 @@
 package io.github.javaquasar.hazelcast.toolkit.springboot2.config;
 
+import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
+import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ConditionContext;
@@ -37,6 +42,21 @@ class HazelcastToolkitWithoutJCacheAutoConfiguration extends HazelcastToolkitBea
     @ConfigurationProperties(prefix = "hazelcast.toolkit")
     private HzToolkitProperties hzToolkitProperties() {
         return new HzToolkitProperties();
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({HazelcastIMapNearCacheMetricsBinder.class, MeterRegistry.class})
+    @ConditionalOnProperty(prefix = "hazelcast.toolkit.instance", name = "mode", havingValue = "client", matchIfMissing = true)
+    static class IMapNearCacheMetricsConfiguration {
+        @Bean
+        @ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics", name = "enabled", havingValue = "true")
+        @ConditionalOnMissingBean(value = HazelcastIMapNearCacheMetricsBinder.class, name = "hazelcastNearCacheMetricsBinder")
+        HazelcastIMapNearCacheMetricsBinder hazelcastNearCacheMetricsBinder(
+                HazelcastInstance instance, HzToolkitProperties properties) {
+            var metrics = properties.getMetrics();
+            return new HazelcastIMapNearCacheMetricsBinder(instance,
+                    metrics.getNearCacheInclude(), metrics.getNearCacheExclude());
+        }
     }
 
     static final class NotExcluded implements ConfigurationCondition {

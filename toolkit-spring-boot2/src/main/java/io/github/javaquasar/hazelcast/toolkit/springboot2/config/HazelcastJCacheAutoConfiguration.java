@@ -33,6 +33,7 @@ public class HazelcastJCacheAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnClass(JCacheCacheManager.class)
     @ConditionalOnMissingBean(org.springframework.cache.CacheManager.class)
     @ConditionalOnProperty(
             prefix = "hazelcast.toolkit.spring-cache",

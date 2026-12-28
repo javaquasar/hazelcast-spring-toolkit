@@ -36,6 +36,7 @@ to ship one of them without including later work.
 | [0.31.0](plan-0.31.0.md) | Hibernate L2 startup and Boot 2 IDE metadata | Protect the public L2 configuration contract and require five client property definitions on Boot 2 |
 | [0.32.0](plan-0.32.0.md) | Start without JCache and verify Docker test execution | Default and native Spring Cache startup on three Boot lines without the JCache API; reject skipped test kit container checks in CI |
 | [0.33.0](plan-0.33.0.md) | Configure minimal Hibernate L2 without the JCache API | Test all three Boot lines with and without Micrometer; preserve application settings and require a manager for extended JCACHE |
+| [0.34.0](plan-0.34.0.md) | Separate Spring Cache and IMap metrics from optional JCache types | Start without the Spring JCache adapter and prove live IMap hits without the JCache API |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -408,7 +409,49 @@ customizer. Isolate that dependency on Boot 2, 3 and 4 while keeping
 the public factories, binder conditions and application overrides.
 Test the missing-manager error for extended JCACHE independently.
 A property map is not evidence of a live cache hit. See the
-[local results](upgrade-guide.md#0330-local-review).
+[local results](upgrade-guide.md#0330-local-review) and
+[CI confirmation](upgrade-guide.md#ci-confirmation-for-0330).
+
+## 0.34.0 | Optional Spring adapter and IMap metrics
+
+The [0.33 baseline](plan-0.34.0.md#baseline-experiment) exposed two
+different classpath problems. First, let Boot 2 and 3 start with a
+JCache manager but without Spring's JCache adapter, as Boot 4 does.
+Then prove that explicitly enabled IMap Near Cache metrics track a live
+client even when the JCache API itself is absent. Preserve the existing
+manager, meter identities, exclusions and application overrides. Review
+each change independently; neither requires a new runtime dependency.
+
+## Proposed work after 0.34.0
+
+These are planning slots, not promised releases or support commitments.
+Before accepting each topic, reproduce a consumer need, check existing
+Hazelcast and Spring capabilities and choose the smallest useful addition.
+Prioritize data integrity and startup failures over feature work. Each
+milestone needs regression tests, an example, an upgrade note and a
+decision on public API and compatibility. Reorder or defer a slot if
+its prerequisites are not met.
+
+| Target | Consumer goal | Evidence required before declaring support |
+|---|---|---|
+| 0.35.0 | Connect to multiple clusters from one application | Reopen [C2](multi-cluster-decision.md#conditions-to-reopen) only with explicit client selection, isolated same-name metrics and independent shutdown. Preserve single-client behavior. |
+| 0.36.0 | Configure maps declaratively in YAML | Distinguish member-owned map configuration from client Near Cache settings. Validate names, precedence and invalid settings before connecting; demonstrate actual expiration and eviction. |
+| 0.37.0 | Use distributed locks from Spring | Specify CP prerequisites, fencing, timeouts and ownership. Exercise contention, session loss and failure paths without unlocking another owner's lock. |
+| 0.38.0 | Publish and consume distributed events declaratively | Extend existing topic listeners only where needed. Test serialization, registration, reconnection and cleanup; state delivery and ordering limits. |
+| 0.39.0 | Bound retries and timeouts | Build on existing reconnect settings. Define one time budget, cancellation and safe retry rules; never replay ambiguous non-idempotent writes automatically. |
+| 0.40.0 | Simplify advanced caching with annotations | Compare with standard Spring Cache first. Prove a missing use case, proxy semantics, eviction and precedence on native and JCache paths. |
+| 0.41.0 | Trace operations with OpenTelemetry and improve diagnostics | Keep telemetry optional. Check context propagation, bounded labels, redaction and overhead; preserve existing meter and HTTP contracts. |
+| 0.42.0 | Measure and improve performance with JMH | Publish reproducible baselines, JVM settings, forks and allocation results. Separate local overhead from cluster latency and verify correctness after optimization. |
+| 0.43.0 | Define a supported Native Image scenario | Revisit [C3](aot-native-decision.md) with reproducible builds and live consumer tests. State supported combinations and retain a JVM fallback. |
+| 0.44.0 | Reduce setup and configuration troubleshooting | Verify minimal Maven and Gradle applications, IDE metadata and actionable errors for common mistakes on each supported Boot line. |
+| 1.0.0 | Stabilize the public contract | Meet the [release criteria](#100--release-criteria); publish a migration path and explicitly exclude unfinished experiments. |
+
+Use 50% features, 25% reliability, 15% architecture and performance,
+and 10% documentation and tooling as a rough planning guide across
+milestones, not a quota. Testing is part of every change. Consider a
+combined release after 0.34 only after reviewing all unpublished notes,
+the Boot 2 logging migration and the release checklist. Publication
+requires a separate decision.
 
 ## Compatibility decisions before 1.0
 

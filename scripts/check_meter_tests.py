@@ -29,6 +29,11 @@ def main():
                   "liveTargetRejectsAnExtraKindAndInvalidGauge",
                   "ignoresOrderButRejectsChangedTagsAndMultiplicity", "distinguishesGaugesAndBothKindsOfCounter")
     require_suite(metrics, "HazelcastNearCacheMetricsBinderTest",
+                  "mapOnlyBinderIgnoresOtherObjectsAndOwnsItsListener",
+                  "failedRegistryBindingRollsBackOnlyNewMetersAndCanRetry",
+                  "ignoresStaleCallbacksAfterRetryAndRollsBackFailedDynamicRegistration",
+                  "failingRemovalCallbackDoesNotStrandListenerOrHideOriginalFailure",
+                  "replacementDuringShutdownBelongsToApplication",
                   "reportsExactInventoryAndLiveReadingsForBothKinds",
                   "swappingHitAndMissReadingsKeepsInventoryButFailsReadingContract",
                   "removesDestroyedObjectsAndReadsFreshCountersOnRecreation",
@@ -40,6 +45,11 @@ def main():
                   "ownership[jcache/true]", "ownership[jcache/false]")
     for boot in (2, 3, 4):
         module = root / f"toolkit-spring-boot{boot}"
+        require_suite(module, f"Boot{boot}OptionalCacheMetricsTest",
+                      "missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback",
+                      "defaultClientExposesLiveIMapMetricsWithoutJCache",
+                      "nativeModeExposesLiveMetricsWithAndWithoutJCache",
+                      "backsOffByConcreteTypeUnderAnotherNameWithOrWithoutApi")
         require_suite(module, f"Boot{boot}HibernateMetricsContractTest",
                       "reflectiveStatisticsMetersPreserveInventoryAndReadings")
         require_suite(module, f"Boot{boot}MetricsIntegrationTest",

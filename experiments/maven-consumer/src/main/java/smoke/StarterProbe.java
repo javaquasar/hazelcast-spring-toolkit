@@ -1,6 +1,9 @@
 package smoke;
 
+import com.hazelcast.client.HazelcastClient;
+import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.config.Config;
+import com.hazelcast.config.NearCacheConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientFactory;
@@ -23,12 +26,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 public final class StarterProbe {
     private static final String RUNTIME = "hazelcast-toolkit-runtime";
     private static final String METRICS_ENABLED = "hazelcast.toolkit.metrics.enabled";
+    private static final String INCLUDE = "hazelcast.toolkit.metrics.near-cache-include[0]";
     private static final String L2_ENABLED = "hazelcast.toolkit.hibernate.l2.enabled";
     private static final String L2_EXTENDED = "hazelcast.toolkit.hibernate.l2.extended-config";
     private static final String L2_CUSTOMIZER = "hazelcastHibernateL2PropertiesCustomizer";
@@ -38,8 +43,8 @@ public final class StarterProbe {
     private static final String MISSING_L2_MANAGER_MESSAGE = L2_EXTENDED + "=true with region-factory=JCACHE "
             + "requires a javax.cache.CacheManager bean. "
             + "Ensure HazelcastJCacheAutoConfiguration is active and javax.cache is on the classpath.";
-    private static final String REGISTRY = "io.micrometer.core.instrument.MeterRegistry";
-    private static final String BINDER = "io.micrometer.core.instrument.binder.MeterBinder";
+    static final String REGISTRY = "io.micrometer.core.instrument.MeterRegistry";
+    static final String BINDER = "io.micrometer.core.instrument.binder.MeterBinder";
     private static final String CACHE_MODE = "hazelcast.toolkit.spring-cache.mode";
     private static final String DIAGNOSTICS_ENABLED = "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled";
     private static final String NATIVE_MANAGER = "com.hazelcast.spring.cache.HazelcastCacheManager";
@@ -54,6 +59,7 @@ public final class StarterProbe {
     public static void main(String[] args) throws Exception {
         require(args.length == 3 && args[0].matches("[234]") && args[1].matches("[^\\s\\p{Cntrl}]+")
                         && args[2].matches("normal|disabled|no-core-(default|false|true)"
+                                + "|adapter-default|imap-(free|api)"
                                 + "|l2-(off|default|false|true|with-core|excluded|backoff)"
                                 + "|l2free-(core-)?(off|minimal|extended|excluded|annotation-excluded|backoff)"
                                 + "|nocache-(default|native|core-default|core-native|backoff|excluded|annotation-excluded"
@@ -158,6 +164,17 @@ public final class StarterProbe {
         app.setBannerMode(Banner.Mode.OFF);
         app.setLogStartupInfo(false);
 
+        String clusterName = "maven-starter-" + nonce;
+        if (mode.equals("adapter-default") || mode.startsWith("imap-")) {
+            String identity = boot + " " + nonce + " " + mode;
+            String samples = probeClient(app, clusterName, starter, configPackage, mode);
+            if (samples != null) {
+                System.out.println("IMAP_OK " + identity + " " + samples);
+            }
+            System.out.println("STARTER_OK " + identity);
+            return;
+        }
+
         var options = new ArrayList<String>();
         String l2FreeExclusion = l2FreeCase.equals("excluded") ? originalL2Config : null;
         if (cacheExcluded && !annotationExcluded) {
@@ -175,7 +192,6 @@ public final class StarterProbe {
             }
             options.add("--spring.autoconfigure.exclude=" + exclusions);
         }
-        String clusterName = "maven-starter-" + nonce;
         options.add("--hazelcast.toolkit.cluster-name=" + clusterName);
         options.add("--logging.level.root=" + (l2Probe || l2Free || noCache ? "ERROR" : "OFF"));
         boolean live = mode.equals("nocache-live");
@@ -274,6 +290,111 @@ public final class StarterProbe {
         require(Objects.equals(expected, System.getProperty(name)), "Wrong system property " + name + " for " + mode);
     }
 
+    private static String probeClient(SpringApplication app, String clusterName, String starter,
+                                      String configPackage, String mode) throws Exception {
+        boolean api = !mode.equals("imap-free");
+        boolean imap = !mode.equals("adapter-default");
+        requireAbsent("org.springframework.cache.jcache.JCacheCacheManager");
+        if (api) {
+            verifyOrigin("cache-api", loadClass("javax.cache.Cache"), loadClass("javax.cache.CacheManager"));
+        } else {
+            requireAbsent("javax.cache.Cache");
+            requireAbsent("javax.cache.CacheManager");
+        }
+        if (imap) {
+            verifyOrigin("micrometer-core", loadClass(REGISTRY), loadClass(BINDER));
+            verifyOrigin("hazelcast-spring", loadClass(NATIVE_MANAGER));
+        } else {
+            requireAbsent(REGISTRY);
+            requireAbsent(BINDER);
+        }
+        requireProperty(CACHE_MODE, imap ? "native" : null, mode);
+        requireProperty(METRICS_ENABLED, imap ? "true" : null, mode);
+        requireProperty(INCLUDE, imap ? IMapProbe.MAP : null, mode);
+        requireProperty(L2_ENABLED, null, mode);
+
+        var member = startMember(clusterName);
+        try {
+            var local = member.getCluster().getLocalMember();
+            require(local.getAddress().getInetAddress().isLoopbackAddress(), "Expected loopback member");
+            var config = new ClientConfig().setClusterName(clusterName);
+            config.getNetworkConfig().addAddress("127.0.0.1:" + local.getAddress().getPort());
+            if (imap) {
+                member.getMap(IMapProbe.MAP).put("key", "value");
+                config.addNearCacheConfig(new NearCacheConfig().setName(IMapProbe.MAP));
+            }
+            var client = HazelcastClient.newHazelcastClient(config);
+            try {
+                verifyOrigin("hazelcast", HazelcastClient.class, member.getClass(), client.getClass());
+                var members = client.getCluster().getMembers();
+                require(members.size() == 1 && members.iterator().next().getUuid().equals(local.getUuid()),
+                        "Client did not connect to the isolated member");
+                var map = imap ? client.<String, String>getMap(IMapProbe.MAP) : null;
+                if (imap) {
+                    IMapProbe.read(map);
+                }
+                app.addInitializers(context -> ((GenericApplicationContext) context).registerBean(
+                        "probeHazelcastInstance", HazelcastInstance.class, () -> client, b -> b.setDestroyMethodName("")));
+                String samples = null;
+                try (var context = app.run("--hazelcast.toolkit.cluster-name=" + clusterName,
+                        "--logging.level.root=ERROR")) {
+                    verifyClient(context, client, clusterName, starter, configPackage, api, imap);
+                    if (imap) {
+                        samples = IMapProbe.measure(context, starter, api, map);
+                    }
+                }
+                require(client.getLifecycleService().isRunning(), "Spring shut down the supplied client");
+                require(client.getMap("after-close").isEmpty(), "Unexpected data in isolated cluster");
+                return samples;
+            } finally {
+                client.shutdown();
+            }
+        } finally {
+            member.shutdown();
+        }
+    }
+
+    private static void verifyClient(ConfigurableApplicationContext context, HazelcastInstance client,
+                                     String clusterName, String starter, String configPackage,
+                                     boolean api, boolean imap) throws Exception {
+        var env = context.getEnvironment();
+        require(env.getProperty("spring.autoconfigure.exclude") == null, "Unexpected auto-configuration exclusions");
+        require(context.getBean(HazelcastInstance.class) == client, "Expected the supplied client");
+        var properties = context.getBean(HzToolkitProperties.class);
+        verifyOrigin(RUNTIME, properties.getClass());
+        require(clusterName.equals(properties.getClusterName())
+                        && properties.getInstance().getMode() == HzToolkitProperties.Instance.Mode.CLIENT
+                        && !properties.getHibernate().getL2().isEnabled(),
+                "Wrong client or L2 settings");
+        var metrics = properties.getMetrics();
+        require(Objects.equals(env.getProperty(METRICS_ENABLED), imap ? "true" : null)
+                        && metrics.isEnabled() == imap
+                        && metrics.getNearCacheInclude().equals(imap ? List.of(IMapProbe.MAP) : List.of())
+                        && metrics.getNearCacheExclude().isEmpty(), "Wrong effective metrics settings");
+        var expected = imap ? HzToolkitProperties.SpringCache.Mode.NATIVE : HzToolkitProperties.SpringCache.Mode.JCACHE;
+        require(Objects.equals(env.getProperty(CACHE_MODE), imap ? "native" : null)
+                        && properties.getSpringCache().getMode() == expected, "Wrong effective Spring Cache mode");
+        require(!context.containsBean("springCacheManager"), "Unexpected toolkit Spring adapter");
+        if (api) {
+            Class<?> owner = loadClass(configPackage + "HazelcastJCacheAutoConfiguration");
+            verifyOrigin(starter, owner);
+            Object manager = toolkitBean(context, loadClass("javax.cache.CacheManager"), owner);
+            Class<?> hzManager = loadClass("com.hazelcast.cache.HazelcastCacheManager");
+            verifyOrigin("hazelcast", hzManager, manager.getClass());
+            require(manager == context.getBean("jCacheManager")
+                            && hzManager.getMethod("getHazelcastInstance").invoke(manager) == client,
+                    "Expected the toolkit JCache manager bound to the supplied client");
+        } else {
+            require(!context.containsBean("jCacheManager"), "Unexpected JCache manager");
+        }
+        if (imap) {
+            verifyNativeManager(context, starter, configPackage, client);
+        } else {
+            require(!context.containsBean(NATIVE_BEAN), "Unexpected native fallback");
+            require(!context.containsBean(IMapProbe.BEAN), "Unexpected binder without Micrometer core");
+        }
+    }
+
     private static void verifyNoCache(ConfigurableApplicationContext context, String starter, String configPackage,
                                       String exclusion, boolean nativeCache, CacheManager applicationManager,
                                       HazelcastInstance instance, boolean live, String nonce) throws Exception {
@@ -290,15 +411,7 @@ public final class StarterProbe {
             }
             return;
         }
-        Class<?> nativeType = loadClass(NATIVE_MANAGER);
-        Class<?> owner = loadClass(configPackage
-                + "HazelcastNativeSpringCacheAutoConfiguration$NativeSpringCacheConfiguration");
-        verifyOrigin(starter, owner);
-        CacheManager manager = toolkitBean(context, CacheManager.class, owner);
-        require(manager == context.getBean(NATIVE_BEAN) && manager.getClass() == nativeType,
-                "Expected the named native Hazelcast Spring Cache manager");
-        require(nativeType.getMethod("getHazelcastInstance").invoke(manager) == instance,
-                "Native Spring Cache manager did not use the supplied instance");
+        CacheManager manager = verifyNativeManager(context, starter, configPackage, instance);
         if (live) {
             var cluster = instance.getCluster();
             require(cluster.getMembers().size() == 1
@@ -317,6 +430,20 @@ public final class StarterProbe {
             cache.evict(key);
             require(cache.get(key) == null && !map.containsKey(key), "Native Spring Cache eviction did not reach the map");
         }
+    }
+
+    private static CacheManager verifyNativeManager(ConfigurableApplicationContext context, String starter,
+                                                    String configPackage, HazelcastInstance instance) throws Exception {
+        Class<?> nativeType = loadClass(NATIVE_MANAGER);
+        Class<?> owner = loadClass(configPackage
+                + "HazelcastNativeSpringCacheAutoConfiguration$NativeSpringCacheConfiguration");
+        verifyOrigin(starter, owner);
+        CacheManager manager = toolkitBean(context, CacheManager.class, owner);
+        require(manager == context.getBean(NATIVE_BEAN) && manager.getClass() == nativeType,
+                "Expected the named native Hazelcast Spring Cache manager");
+        require(nativeType.getMethod("getHazelcastInstance").invoke(manager) == instance,
+                "Native Spring Cache manager did not use the supplied instance");
+        return manager;
     }
 
     private static HazelcastInstance startMember(String clusterName) {
@@ -380,7 +507,7 @@ public final class StarterProbe {
             require(context.getBean(L2_CUSTOMIZER, type) == applicationCustomizer, "Application customizer replaced");
             return;
         }
-        verifyOrigin(starter, l2FactoryType(context));
+        verifyOrigin(starter, factoryType(context, L2_CUSTOMIZER));
 
         Object customizer = context.getBean(L2_CUSTOMIZER, type);
         var customize = type.getMethod("customize", Map.class);
@@ -420,7 +547,7 @@ public final class StarterProbe {
                     "Unexpected application L2 properties: " + defaults);
             return;
         }
-        Class<?> factoryType = l2FactoryType(context);
+        Class<?> factoryType = factoryType(context, L2_CUSTOMIZER);
         require(factoryType.getName().equals(configPackage + "HazelcastHibernateL2WithoutJCacheAutoConfiguration"),
                 "Wrong no-JCache L2 customizer factory: " + factoryType.getName());
         verifyOrigin(starter, factoryType);
@@ -447,17 +574,17 @@ public final class StarterProbe {
         require(supplied.equals(original), "Application L2 properties did not win: " + supplied);
     }
 
-    private static Class<?> l2FactoryType(ConfigurableApplicationContext context) throws ClassNotFoundException {
-        var definition = context.getBeanFactory().getBeanDefinition(L2_CUSTOMIZER);
+    static Class<?> factoryType(ConfigurableApplicationContext context, String bean) throws ClassNotFoundException {
+        var definition = context.getBeanFactory().getBeanDefinition(bean);
         String owner = definition.getFactoryBeanName();
         String beanClass = definition.getBeanClassName();
         Class<?> factoryType = owner != null ? context.getType(owner) : beanClass != null ? loadClass(beanClass) : null;
         require(factoryType != null && definition.getFactoryMethodName() != null,
-                "Missing Hibernate L2 customizer factory");
+                "Missing factory for " + bean);
         return factoryType;
     }
 
-    private static Class<?> loadClass(String name) throws ClassNotFoundException {
+    static Class<?> loadClass(String name) throws ClassNotFoundException {
         return Class.forName(name, false, StarterProbe.class.getClassLoader());
     }
 
@@ -479,7 +606,7 @@ public final class StarterProbe {
         return context.getBean(names[0], type);
     }
 
-    private static void verifyOrigin(String artifact, Class<?>... types) throws Exception {
+    static void verifyOrigin(String artifact, Class<?>... types) throws Exception {
         String key = "origin." + artifact;
         String value = System.getProperty(key);
         require(value != null && Path.of(value).isAbsolute(), "Expected absolute JAR path in " + key);
@@ -499,7 +626,7 @@ public final class StarterProbe {
         return path;
     }
 
-    private static void require(boolean condition, String message) {
+    static void require(boolean condition, String message) {
         if (!condition) {
             throw new IllegalStateException(message);
         }

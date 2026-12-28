@@ -4,6 +4,18 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.34.0 milestone (in development)
+
+Boot 2 and 3 now skip just the Spring JCache adapter when
+`spring-context-support` is missing, matching Boot 4. The underlying
+JCache manager remains available. No native fallback is selected.
+
+On all three Boot lines, clients opting into Near Cache metrics with
+Micrometer core but without the JCache API now get
+[IMap meters](micrometer-compatibility.md#imap-without-jcache). A new
+`HazelcastIMapNearCacheMetricsBinder` shares discovery and cleanup with
+the existing combined binder. No new required dependency or default.
+
 ## 0.33.0 milestone (in development)
 
 Fixed [minimal Hibernate L2 configuration](upgrade-guide.md#hibernate-l2-without-jcache)

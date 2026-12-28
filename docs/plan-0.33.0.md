@@ -1,6 +1,8 @@
 # 0.33.0 plan: Hibernate L2 configuration without the JCache API
 
-**Status: implemented locally, pending CI.** Base: [PR #37](upgrade-guide.md#ci-confirmation-for-0320),
+**Status: merged in PR #38, not released.** See the
+[CI results](upgrade-guide.md#ci-confirmation-for-0330).
+Base: [PR #37](upgrade-guide.md#ci-confirmation-for-0320),
 `9b0154078c2d07536ae710049cedc5571c6efc6d` on main. See the
 [local review](upgrade-guide.md#0330-local-review) for `0.33.0-SNAPSHOT`.
 This is a [development milestone](roadmap-to-1.0.md#0330--hibernate-l2-without-the-jcache-api),
@@ -190,7 +192,8 @@ solution. The 0.32 no-JCache probes left metrics unset. Before accepting
 this scope, reproduce explicit opt-in with a real client, warm a named
 IMap and compare the `kind=imap` hit series with live Near Cache stats.
 Review ownership, filtering, cleanup and public constructors separately.
-This is a source-based hypothesis, not a measured failure in this plan.
+This was a source-based hypothesis during 0.33 planning. The
+[0.34 investigation](plan-0.34.0.md#baseline-experiment) reproduced it.
 
 ## Delegation
 
