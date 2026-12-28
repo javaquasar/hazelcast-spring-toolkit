@@ -1,4 +1,4 @@
-# Combine with the member profile. Only use disposable data in these maps.
+# Load the samples directory alongside the member profile. Use disposable data only.
 # Hazelcast also applies base-name settings to names with an @partition suffix.
 hazelcast:
   toolkit:

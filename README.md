@@ -292,7 +292,7 @@ hit with H2 and JCache. The tests also connect a client, exercise native Spring
 Cache and check startup without optional integrations.
 
 On the 0.36 development branch, Boot 4 data members can use the same
-[member map YAML](example-spring-boot3/src/main/resources/application-map-limits.yml)
+[member map YAML](example-spring-boot3/samples/application-map-limits.yml)
 as Boot 2 and 3. Read the [retention and migration notes](docs/upgrade-guide.md#member-map-configuration-in-0360)
 before enabling expiration or eviction.
 

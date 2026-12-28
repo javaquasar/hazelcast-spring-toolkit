@@ -1,6 +1,6 @@
 # Spring Boot 2 Consumer Smoke
 
-The [0.36 member map example](../example-spring-boot3/src/main/resources/application-map-limits.yml)
+The [0.36 member map example](../example-spring-boot3/samples/application-map-limits.yml)
 also works in Boot 2 applications that start their own toolkit data member.
 Do not add it to a client. See the [upgrade guide](../docs/upgrade-guide.md#member-map-configuration-in-0360).
 

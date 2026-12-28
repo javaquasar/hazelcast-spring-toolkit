@@ -923,7 +923,7 @@ extend the single-client support matrix.
 No migration is required unless you already set properties under
 `hazelcast.toolkit.member.maps`. Previously ignored values may now
 fail startup or remove data. Review all profiles before upgrading.
-Use the [example YAML](../example-spring-boot3/src/main/resources/application-map-limits.yml)
+Use the [example YAML](../example-spring-boot3/samples/application-map-limits.yml)
 with `hazelcast.toolkit.instance.mode=MEMBER` on every toolkit-created
 data member. Apply identical settings before startup. Do not use this
 option to modify a running cluster. Test with disposable data first.
