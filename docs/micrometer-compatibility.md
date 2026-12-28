@@ -20,6 +20,10 @@ use separate isolated registries for the two families. Do not expect
   checks the minimal JCache property map and application precedence.
   With core, metrics opt-in and an entity manager factory, binder creation
   does not require a registry bean. Collecting meters still needs a registry.
+  The [0.33.0 tests](plan-0.33.0.md#b-starter-change-and-compatibility)
+  also check the L2 binder with JCache filtered out. Application overrides
+  for the binder and the Hibernate customizer are independent. This does
+  not enable IMap Near Cache meters without JCache.
 - [MeterContract](../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/metrics/test/MeterContract.java) compares names, exact tag pairs, ID
   types and instrument interfaces. Tag order and registration order do
   not matter. Ordinary counters cannot substitute for function counters.

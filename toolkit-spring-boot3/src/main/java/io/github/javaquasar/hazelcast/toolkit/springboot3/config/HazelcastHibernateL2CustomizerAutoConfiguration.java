@@ -26,11 +26,12 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.util.ClassUtils;
 
 import javax.cache.CacheManager;
+import java.util.function.Supplier;
 
 /** Keeps L2 independent of the public, Micrometer-typed factory. */
 @AutoConfiguration
 @AutoConfigureAfter({HazelcastToolkitAutoConfiguration.class, HazelcastJCacheAutoConfiguration.class})
-@ConditionalOnClass(HibernatePropertiesCustomizer.class)
+@ConditionalOnClass({HibernatePropertiesCustomizer.class, CacheManager.class})
 @ConditionalOnProperty(prefix = "hazelcast.toolkit.hibernate.l2", name = "enabled", havingValue = "true")
 @ConditionalOnMissingClass("io.micrometer.core.instrument.MeterRegistry")
 class HazelcastHibernateL2CustomizerAutoConfiguration {
@@ -54,7 +55,7 @@ class HazelcastHibernateL2CustomizerAutoConfiguration {
             ObjectProvider<CacheManager> cacheManagerProvider,
             HzToolkitProperties toolkitProperties) {
 
-        return createCustomizer(hazelcastInstance, cacheManagerProvider, toolkitProperties);
+        return createCustomizer(hazelcastInstance, () -> cacheManagerProvider.getIfAvailable(), toolkitProperties);
     }
 
     // Boot records both annotation and property exclusions before registering beans.
@@ -68,7 +69,7 @@ class HazelcastHibernateL2CustomizerAutoConfiguration {
 
     static HibernatePropertiesCustomizer createCustomizer(
             HazelcastInstance hazelcastInstance,
-            ObjectProvider<CacheManager> cacheManagerProvider,
+            Supplier<?> cacheManagerSupplier,
             HzToolkitProperties toolkitProperties) {
         L2 l2 = toolkitProperties.getHibernate().getL2();
         Mode instanceMode = toolkitProperties.getInstance().getMode();
@@ -79,7 +80,7 @@ class HazelcastHibernateL2CustomizerAutoConfiguration {
             properties.putIfAbsent("hibernate.cache.use_second_level_cache", true);
 
             if (l2.isExtendedConfig()) {
-                applyFullSet(properties, l2, hazelcastInstance, instanceMode, cacheManagerProvider);
+                applyFullSet(properties, l2, hazelcastInstance, instanceMode, cacheManagerSupplier);
             } else {
                 applyMinimumNativeSet(properties, l2, hazelcastInstance, instanceMode);
             }
@@ -96,12 +97,12 @@ class HazelcastHibernateL2CustomizerAutoConfiguration {
             L2 l2,
             HazelcastInstance hazelcastInstance,
             Mode instanceMode,
-            ObjectProvider<CacheManager> cacheManagerProvider) {
+            Supplier<?> cacheManagerSupplier) {
 
         warnIfRegionFactoryAlreadySet(properties);
 
         if (l2.getRegionFactory() == RegionFactoryType.JCACHE) {
-            CacheManager cacheManager = cacheManagerProvider.getIfAvailable();
+            Object cacheManager = cacheManagerSupplier.get();
             if (cacheManager == null) {
                 throw new IllegalStateException(
                         "hazelcast.toolkit.hibernate.l2.extended-config=true with region-factory=JCACHE " +

@@ -1,6 +1,9 @@
 # 0.32.0 plan: startup without JCache and proof of Docker execution
 
-**Status: implemented locally, pending CI.** Base: [PR #36](upgrade-guide.md#ci-confirmation-for-0310),
+**Status: merged in PR #37, not released.** See the
+[local review](upgrade-guide.md#0320-local-review) and
+[CI results](upgrade-guide.md#ci-confirmation-for-0320).
+Base: [PR #36](upgrade-guide.md#ci-confirmation-for-0310),
 `e5c90945c46b07fc1bc9db7601cfb6847ee344c4` on main. The candidate is
 `0.32.0-SNAPSHOT`. This is a [development milestone](roadmap-to-1.0.md#0320--optional-jcache-and-docker-evidence),
 not a release request.

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from subprocess import CompletedProcess
+from subprocess import CalledProcessError, CompletedProcess
 from unittest.mock import patch
 
 from verify import check_child, check_reports, maven, read_report, verify_variant
@@ -22,6 +22,10 @@ class EvidenceTest(unittest.TestCase):
                 ("l2-no-core", {mode: "passed" for mode in (
                     "l2-off", "l2-default", "l2-false", "l2-true", "l2-excluded", "l2-backoff")}),
                 ("l2-with-core", {"l2-with-core": "passed"}),
+                ("l2free-no-core", {"l2free-" + case: "passed" for case in (
+                    "off", "minimal", "extended", "excluded", "annotation-excluded", "backoff")}),
+                ("l2free-with-core", {"l2free-core-" + case: "passed" for case in (
+                    "off", "minimal", "extended", "excluded", "annotation-excluded", "backoff")}),
                 ("nocache-with-core", {"nocache-core-default": "passed", "nocache-core-native": "passed"}),
                 ("nocache-no-core", {"nocache-" + mode: "passed" for mode in (
                     "default", "native", "backoff", "excluded", "annotation-excluded",
@@ -88,7 +92,7 @@ class EvidenceTest(unittest.TestCase):
     def test_no_jcache_proofs_are_bound_to_the_mode_and_run(self):
         check_reports(self.reports, self.profiles, self.identity)
         variants = self.reports[0]["variants"]
-        for variant in ("nocache-no-core", "nocache-with-core"):
+        for variant in ("nocache-no-core", "nocache-with-core", "l2free-no-core", "l2free-with-core"):
             results = variants[variant]["results"]
             for mode in list(results):
                 marker = "STARTER_OK 2 run " + mode
@@ -100,6 +104,18 @@ class EvidenceTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "variant"):
                     check_reports(self.reports, self.profiles, self.identity)
                 results[mode] = "passed"
+
+    def test_extended_jcache_requires_exact_child_proof(self):
+        variants = self.reports[0]["variants"]
+        for mode, other in (("l2free-extended", "l2free-core-extended"),
+                            ("l2free-core-extended", "l2free-extended")):
+            with self.assertRaises(CalledProcessError):
+                check_child(CompletedProcess([], 1, "", "IllegalStateException: unrelated"), "2", "run", mode)
+            with self.assertRaisesRegex(ValueError, "startup"):
+                check_child(CompletedProcess([], 0, "STARTER_OK 2 run " + other, ""), "2", "run", mode)
+        variants["l2free-no-core"]["results"] = variants["l2free-with-core"]["results"]
+        with self.assertRaisesRegex(ValueError, "variant"):
+            check_reports(self.reports, self.profiles, self.identity)
 
     def test_require_exact_profiles(self):
         check_reports(self.reports, self.profiles, self.identity)

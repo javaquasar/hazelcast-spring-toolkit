@@ -17,8 +17,8 @@ Java 17 or newer.
 
 ## Application Logging
 
-The 0.32.0 development candidate checks these default logging stacks
-with Gradle and [Maven 3.9.11](plan-0.32.0.md#delivery-and-verification).
+The 0.33.0 development candidate checks these default logging stacks
+with Gradle and [Maven 3.9.11](plan-0.33.0.md#delivery-and-verification).
 Maven covers Hazelcast 5.7.0 only; the older runtime checks use Gradle.
 The application selects and configures the backend. No toolkit artifact
 adds a logging provider. These are exact checks, not supported version ranges.
@@ -59,6 +59,14 @@ Hazelcast 5.7.0. Boot 3 requires a deliberate exclusion for this test.
 The live native check uses a supplied loopback member and verifies the
 backing IMap, not a remote client connection. See the [upgrade guide](upgrade-guide.md#optional-jcache)
 for classpath requirements.
+
+The [0.33.0 persistence probes](plan-0.33.0.md#a-permanent-consumer-regression)
+also omit JCache on all three lines, with and without Micrometer core.
+They verify minimal L2 customization, the extended JCACHE error,
+application backoff and both forms of exclusion. Boot 2 and 3 supply
+the corresponding persistence API; Boot 4 adds the Hibernate module
+and ORM. These checks do not prove live L2 hits without JCache or
+extend native Hibernate provider support.
 
 ## Hazelcast Version Policy
 
