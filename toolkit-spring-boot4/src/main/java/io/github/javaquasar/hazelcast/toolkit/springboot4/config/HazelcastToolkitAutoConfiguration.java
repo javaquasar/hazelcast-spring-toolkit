@@ -17,10 +17,12 @@ import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheM
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.scan.reflections.ReflectionsClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.spring.compact.SpringCompactSerializerResolver;
+import io.github.javaquasar.hazelcast.toolkit.spring.config.MemberMapConfiguration;
 import io.github.javaquasar.hazelcast.toolkit.spring.listener.HzListenersAutoRegistrar;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -40,6 +42,12 @@ import javax.cache.CacheManager;
 public class HazelcastToolkitAutoConfiguration {
 
     private static final String HAZELCAST_LOGGING_TYPE = "hazelcast.logging.type";
+
+    // Generated AOT definitions can run in a separate class loader.
+    @Bean
+    public static BeanFactoryPostProcessor checkMemberMapSettings(Environment environment) {
+        return MemberMapConfiguration.check(environment, HazelcastToolkitAutoConfiguration.class, true);
+    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -90,7 +98,8 @@ public class HazelcastToolkitAutoConfiguration {
                                                 ObjectProvider<HazelcastMemberConfigCustomizer> customizers) {
         var compact = new CompactClientConfigSupport(scanner, properties.getCompact().getBasePackages(),
                 new SpringCompactSerializerResolver(beans));
-        return new HazelcastMemberFactory(compact, customizers.orderedStream().toList());
+        return HazelcastMemberFactory.withMaps(compact, customizers.orderedStream().toList(),
+                properties.getMember().getMaps());
     }
 
     @Bean

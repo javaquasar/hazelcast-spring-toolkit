@@ -15,6 +15,7 @@ class ReportTest(unittest.TestCase):
     def setUp(self):
         self.graph = {RUNTIME: {}, "bridge": {RUNTIME: set()}, **{s: {"bridge": set()} for s in STARTERS}}
         self.contract = {"runtime": {"shared": {"flag": False, "empty": None}},
+                         "candidateRuntimeTypes": {},
                          "legacyClient": {"network.smart-routing": True},
                          "legacyClientTypes": {"network.smart-routing": "java.lang.Boolean"},
                          "previousGaps": {BASELINE: {BOOT2: ["network.smart-routing"]}}}
@@ -45,6 +46,16 @@ class ReportTest(unittest.TestCase):
         self.assertEqual({"missing-client-key"}, self.blocking("previous", "0.18.0"))
         for version in (CANDIDATE, BASELINE):
             self.assertEqual({"missing-resource", "missing-client-key"}, self.blocking("candidate", version))
+
+    def test_member_maps_required_only_in_candidate(self):
+        self.contract["candidateRuntimeTypes"]["member.maps"] = "java.util.List<Settings>"
+        self.assertEqual([], self.check("previous"))
+        self.assertEqual({"missing-runtime-key"}, self.blocking())
+        key = "hazelcast.toolkit.member.maps"
+        self.runtime[key] = {"type": "java.util.Map"}
+        self.assertEqual({"unexpected-runtime-type"}, self.blocking())
+        self.runtime[key]["type"] = "java.util.List<Settings>"
+        self.assertEqual([], self.check())
 
     def test_candidate_owns_final_definitions(self):
         self.assertEqual([], self.check())

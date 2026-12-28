@@ -896,3 +896,110 @@ the Docker-enabled Gradle run passed with 599 toolkit, 18 example and
 78 HTTP tests, no failures or skips. The meter and HTTP report validators
 passed. The fresh test kit report confirmed mapped-port routing on
 `hazelcast/hazelcast:5.7.0`. All 350 staged files still matched the manifest.
+
+### CI confirmation for 0.35.0
+
+[PR #40](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/40)
+merged as `6a0e5501235d136918e0a2737d1868519dc7cffe` without a release.
+Its tree matches the tested head `93335f69cce588aeed2afc0c3c42287d480c3b68`.
+All 24 checks passed. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52319913074)
+and [all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52319932484)
+passed on attempt 1. Both container proofs confirmed mapped-port routing
+on `hazelcast/hazelcast:5.7.0`.
+
+The [CI stage and reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/40#issuecomment-8154558027)
+used 350 files, manifest SHA-256
+`fe8e286eb2dfb31def091e6360e2d1d6cc9f53cc99353a1575a69c5d6ebaa831`.
+All 138 staged Gradle tests and 78 HTTP tests passed. The 26 Maven builds
+produced 132 expected JVM outcomes (40 / 52 / 40). The three paired Boot 3
+consumers on Hazelcast 5.7.0 recorded independent hit deltas of 3 and 7
+and 16 / 8 / 0 meters across detachments. Only the API-free pair exercised
+both member restarts. Two Boot 4 Linux native exchanges succeeded. API and
+metadata findings matched local review. The paired experiment does not
+extend the single-client support matrix.
+
+## Member map configuration in 0.36.0
+
+No migration is required unless you already set properties under
+`hazelcast.toolkit.member.maps`. Previously ignored values may now
+fail startup or remove data. Review all profiles before upgrading.
+Use the [example YAML](../example-spring-boot3/src/main/resources/application-map-limits.yml)
+with `hazelcast.toolkit.instance.mode=MEMBER` on every toolkit-created
+data member. Apply identical settings before startup. Do not use this
+option to modify a running cluster. Test with disposable data first.
+
+- Use a **list** of records, not a map keyed by name. Quote numeric or
+  boolean-looking names. Names are unique and case sensitive; start
+  with an ASCII letter or digit and use only letters, digits, dot,
+  underscore or hyphen. No wildcards, partition suffixes or `default`.
+  A higher-priority profile replaces the whole list. Use `maps: []`
+  to clear it. Do not use empty objects: Boot 3 and 4 can drop them
+  before binding and represent an empty list as an empty string.
+  In particular, `maps: {}` or `maps: [{}]` in a profile can leave
+  lower-priority removal rules active. Only the effective Spring
+  properties are validated. Use `maps: []` and verify the resulting
+  member configuration when disabling retention.
+- **Names are Hazelcast base names.** A rule on `orders.eu` also applies
+  to `orders.eu@eu`: Hazelcast strips partition suffixes for config
+  lookup. Do not opt in if suffixed maps require different retention.
+- Set at least one limit. TTL counts seconds since the last write.
+  Reads refresh idle time, not TTL. The first limit reached wins.
+  Use zero to disable a timer; positive max idle must be at least two
+  seconds. Expiration is not a guaranteed physical deletion deadline.
+- For eviction specify a positive entry count and `LRU` or `LFU`.
+  Hazelcast applies `PER_NODE` capacity per partition. Neither exact
+  global size nor victim order is guaranteed. A client Near Cache
+  setting only affects local copies; member rules remove cluster data.
+- Omitted fields keep Hazelcast defaults. Ordered Java member
+  customizers run after the list and may change or replace a config.
+  A matching wildcard is not merged into the exact declaration.
+- Nonempty lists require a fresh, non-lite member with toolkit-managed
+  properties, factory and instance. Named collisions fail instead of
+  reusing a member with different rules. Without maps, existing reuse
+  behavior is unchanged. For application-owned members configure
+  Hazelcast directly.
+
+## 0.36.0 local review
+
+On Java 17, the local 0.36.0-SNAPSHOT development repository with
+manifest SHA-256
+`50b1d2b61a4dc1bc2bbf9ba80e00f7e82fba328c7c7f7759d77e8cbcf5bb24f2`
+passed all nine Gradle consumer combinations: Boot 2.7.18 / 3.5.7 /
+4.0.0 ran 17 / 25 / 16 tests on each of Hazelcast 5.5.0, 5.6.0 and
+5.7.0. All 174 passed, including 36 map cases. Each TTL test also
+confirmed expiration on a suffixed map. The same stage passed 26 Maven
+builds with 132 expected JVM outcomes (40 / 52 / 40). The original factory constructors
+and configuration overloads compiled against the 0.35 CI stage ran on
+the new runtime on all three Boot classpaths. The concurrent startup
+and conflicting TTL tests passed on all three Hazelcast runtimes.
+Compile the library against 5.7.0: the existing `ClientRouting` source
+uses `RoutingMode`, unavailable at compile time in 5.5.0.
+
+That incremental stage reproduced the 0.34 metadata issue:
+the generated Boot 4 endpoint cache TTL was missing. A fresh build into
+empty output directories restored it. All ten runtime JARs had identical
+contents across the two builds except for generated Spring configuration
+metadata in the Boot 3 and 4 starters. The clean manifest SHA-256 is
+`61054aee5ff8dfa1e79636258a2fafd10cd810fc7b84607ad3b1ed3502d19117`.
+Its offline metadata report had no blockers and the Java API comparison
+against published 0.17.0 reported no binary or source risks. These are
+local results, not release or reviewed-head CI evidence.
+
+The local module run covered 789 toolkit tests, 18 example tests
+and 78 HTTP tests. Boot 3 JPA L2 and map listener checks failed in a
+parallel run; both passed in the full 268-test Boot 3 suite with
+parallel Gradle execution disabled and four active processors, without
+changing timeouts. The final sequential verification had no failures
+or skips. The container proof on Hazelcast 5.7.0 and both HTTP and
+meter report checks passed. All three frozen application upgrades
+passed. Logging controls reproduced the [Boot 2 limitation](#boot-2-logging).
+
+An AOT test then exposed a class-loader access error in the new Boot 4
+post-processor factory. After making that factory method public, a fresh
+stage (manifest SHA-256
+`5448e69373e7b4c1cab21f80e705fed98c385718e6e85215ad4a97b9543c9390`)
+changed only Boot 4 auto-configuration classes relative to the preceding
+clean stage. All 174 Gradle consumer tests passed again against this
+single stage. The affected Boot 4 Maven profile passed all 8 builds
+and 40 outcomes again. Boot 4 JVM, AOT JVM, negative controls and
+image inputs passed. Native Linux execution remains a CI check.

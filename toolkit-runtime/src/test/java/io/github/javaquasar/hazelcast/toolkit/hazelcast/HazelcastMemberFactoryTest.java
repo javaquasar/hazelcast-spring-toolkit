@@ -2,6 +2,11 @@ package io.github.javaquasar.hazelcast.toolkit.hazelcast;
 
 import com.hazelcast.config.CompactSerializationConfig;
 import com.hazelcast.config.Config;
+import com.hazelcast.config.InvalidConfigurationException;
+import com.hazelcast.core.Hazelcast;
+import com.hazelcast.core.HazelcastInstance;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compacttest.TestHzCompactEntity;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compacttest.TestHzCompactExplicitEntity;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HazelcastClientProperties;
@@ -13,13 +18,84 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HazelcastMemberFactoryTest {
+
+    @Test
+    void memberMapSettingsAreAvailableBeforeTheFirstCustomizer() {
+        var properties = orders();
+        var factory = HazelcastMemberFactory.withMaps(new CompactClientConfigSupport(new ReflectionsClassScanner()),
+                List.of(config -> assertEquals(7, config.findMapConfig("orders.eu").getTimeToLiveSeconds())),
+                List.of(properties));
+        properties.setTimeToLiveSeconds(90);
+        Config first = factory.createMemberConfig("", "cluster", 0, false, "", false, false, List.of(), null);
+        first.getMapConfig("orders.eu").setTimeToLiveSeconds(80);
+        factory.createMemberConfig("", "cluster", 0, false, "", false, false, List.of(), null);
+    }
+
+    private static MemberMapProperties orders() {
+        var settings = new MemberMapProperties();
+        settings.setName("orders.eu");
+        settings.setTimeToLiveSeconds(7);
+        return settings;
+    }
+
+    @Test
+    void namedMemberWithMapsCannotBeAdoptedOrReplaced() throws Exception {
+        String name = "maps-" + UUID.randomUUID();
+        var scanner = new ReflectionsClassScanner();
+        var factory = HazelcastMemberFactory.withMaps(new CompactClientConfigSupport(scanner),
+                List.of(config -> config.setInstanceName(name)), List.of(orders()));
+        var barrier = new CyclicBarrier(2);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<HazelcastInstance> start = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return factory.createMember("", name, 0, false, "", false, false, List.of(), null);
+            };
+            var attempts = List.of(executor.submit(start), executor.submit(start));
+            int collisions = 0;
+            for (var attempt : attempts) {
+                try {
+                    attempt.get(40, TimeUnit.SECONDS);
+                } catch (ExecutionException ex) {
+                    assertTrue(ex.getCause() instanceof InvalidConfigurationException, ex::toString);
+                    collisions++;
+                }
+            }
+            assertEquals(1, collisions);
+            var existing = Hazelcast.getHazelcastInstanceByName(name);
+            existing.getMap("orders.eu").put("sentinel", "unchanged");
+            var other = orders();
+            other.setTimeToLiveSeconds(90);
+            var replacement = HazelcastMemberFactory.withMaps(new CompactClientConfigSupport(scanner),
+                    List.of(), List.of(other));
+            assertThrows(InvalidConfigurationException.class,
+                    () -> replacement.createMember(name, name, 0, false, "", false, false, List.of(), null));
+            assertSame(existing, new HazelcastMemberFactory(scanner)
+                    .createMember(name, name, 0, false, "", false, false, List.of(), null));
+            assertTrue(existing.getLifecycleService().isRunning());
+            assertEquals("unchanged", existing.getMap("orders.eu").get("sentinel"));
+            assertEquals(7, existing.getConfig().findMapConfig("orders.eu").getTimeToLiveSeconds());
+        } finally {
+            executor.shutdownNow();
+            boolean stopped = executor.awaitTermination(45, TimeUnit.SECONDS);
+            var member = Hazelcast.getHazelcastInstanceByName(name);
+            if (member != null) member.shutdown();
+            assertTrue(stopped, "Member start task did not terminate");
+        }
+    }
 
     @Test
     void invalidPortsAndSeedsFailDuringConfigCreationWithoutEchoingAddresses() {

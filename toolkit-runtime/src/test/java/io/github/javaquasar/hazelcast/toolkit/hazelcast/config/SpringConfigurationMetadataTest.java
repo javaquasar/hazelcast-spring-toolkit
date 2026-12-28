@@ -41,19 +41,27 @@ class SpringConfigurationMetadataTest {
             assertTrue(contract.required("legacyClient").equals(mapper.valueToTree(defaults)),
                     "Review legacy client defaults");
 
-            var fields = new HashSet<String>();
-            for (var type : List.of(NearCacheProperties.MapSettings.class, NearCacheProperties.Eviction.class)) {
-                String prefix = type == NearCacheProperties.Eviction.class ? "eviction." : "";
-                for (var property : Introspector.getBeanInfo(type, Object.class).getPropertyDescriptors()) {
-                    if (property.getWriteMethod() != null) {
-                        fields.add(prefix + property.getName().replaceAll("([A-Z])", "-$1")
-                                .toLowerCase(java.util.Locale.ROOT));
-                    }
+            assertEquals(Set.of(mapper.treeToValue(contract.required("mapEntryFields"), String[].class)),
+                    fieldsOf(NearCacheProperties.MapSettings.class, NearCacheProperties.Eviction.class));
+            assertEquals(Set.of(mapper.treeToValue(contract.required("memberMapEntryFields"), String[].class)),
+                    fieldsOf(MemberMapProperties.class, MemberMapProperties.Eviction.class));
+            assertEquals(contract.required("candidateRuntimeTypes").required("member.maps"),
+                    entries("properties").get("hazelcast.toolkit.member.maps").required("type"));
+        }
+    }
+
+    private static Set<String> fieldsOf(Class<?> entry, Class<?> eviction) throws Exception {
+        var fields = new HashSet<String>();
+        for (var type : List.of(entry, eviction)) {
+            String prefix = type == eviction ? "eviction." : "";
+            for (var property : Introspector.getBeanInfo(type, Object.class).getPropertyDescriptors()) {
+                if (property.getWriteMethod() != null) {
+                    fields.add(prefix + property.getName().replaceAll("([A-Z])", "-$1")
+                            .toLowerCase(java.util.Locale.ROOT));
                 }
             }
-            var expected = mapper.treeToValue(contract.required("mapEntryFields"), String[].class);
-            assertEquals(Set.of(expected), fields);
         }
+        return fields;
     }
 
     @Test
@@ -109,6 +117,7 @@ class SpringConfigurationMetadataTest {
                 "hazelcast.toolkit.member.instance-name",
                 "hazelcast.toolkit.member.cluster-name",
                 "hazelcast.toolkit.member.lite-member",
+                "hazelcast.toolkit.member.maps",
                 "hazelcast.toolkit.member.network.port",
                 "hazelcast.toolkit.member.network.port-auto-increment",
                 "hazelcast.toolkit.member.network.public-address",

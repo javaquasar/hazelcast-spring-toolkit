@@ -172,6 +172,11 @@
       "description": "Start member mode as a lite member that does not own primary or backup partitions."
     },
     {
+      "name": "hazelcast.toolkit.member.maps",
+      "type": "java.util.List<io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties>",
+      "description": "Exact named maps on a new data member. Each list item requires name and at least one of time-to-live-seconds, max-idle-seconds (0 or >=2), or eviction.size and eviction.policy (PER_NODE, LRU or LFU)."
+    },
+    {
       "name": "hazelcast.toolkit.member.network.port",
       "type": "java.lang.Integer",
       "defaultValue": 5701,

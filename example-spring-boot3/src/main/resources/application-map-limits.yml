@@ -1,0 +1,13 @@
+# Combine with the member profile. Only use disposable data in these maps.
+# Hazelcast also applies base-name settings to names with an @partition suffix.
+hazelcast:
+  toolkit:
+    member:
+      maps:
+        - name: orders.eu
+          time-to-live-seconds: 300
+          max-idle-seconds: 60
+        - name: lookup
+          eviction:
+            size: 10000
+            policy: LRU

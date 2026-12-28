@@ -15,9 +15,11 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperti
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.scan.reflections.ReflectionsClassScanner;
 import io.github.javaquasar.hazelcast.toolkit.spring.compact.SpringCompactSerializerResolver;
+import io.github.javaquasar.hazelcast.toolkit.spring.config.MemberMapConfiguration;
 import io.github.javaquasar.hazelcast.toolkit.spring.listener.HzListenersAutoRegistrar;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -31,6 +33,11 @@ import org.springframework.core.env.Environment;
 abstract class HazelcastToolkitBeans {
 
     private static final String HAZELCAST_LOGGING_TYPE = "hazelcast.logging.type";
+
+    @Bean
+    static BeanFactoryPostProcessor checkMemberMapSettings(Environment environment) {
+        return MemberMapConfiguration.check(environment, HazelcastToolkitBeans.class, true);
+    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -67,7 +74,8 @@ abstract class HazelcastToolkitBeans {
                                                 ObjectProvider<HazelcastMemberConfigCustomizer> customizers) {
         var compact = new CompactClientConfigSupport(scanner, properties.getCompact().getBasePackages(),
                 new SpringCompactSerializerResolver(beans));
-        return new HazelcastMemberFactory(compact, customizers.orderedStream().toList());
+        return HazelcastMemberFactory.withMaps(compact, customizers.orderedStream().toList(),
+                properties.getMember().getMaps());
     }
 
     @Bean

@@ -99,8 +99,9 @@ zero movement on the idle peer. The API-free test repeated the delta
 checks after each outage. The minimal Maven applications explicitly
 bind the discovered binder; the Boot 3 integration suite also exercises
 automatic binding through Actuator. Inspect `build/maven-consumer/boot3.json`
-for graph, stage, run and per-mode evidence. Retain the single-instance
-support matrix pending reviewed-head CI. External, concurrent same-ID
+for graph, stage, run and per-mode evidence. [Reviewed-head CI](upgrade-guide.md#ci-confirmation-for-0350)
+confirmed the narrow experiment. Retain the single-instance support
+matrix. External, concurrent same-ID
 meter replacement is [not covered](micrometer-compatibility.md#two-client-meters).
 
 On Java 17 the focused outage and ownership tests passed three times

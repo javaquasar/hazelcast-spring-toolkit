@@ -1,6 +1,6 @@
 # 0.35.0 plan: two explicitly bound Hazelcast clients
 
-**Status: implemented for local qualification, not released.** Base:
+**Status: [merged in PR #40](upgrade-guide.md#ci-confirmation-for-0350), not released.** Base:
 [PR #39](upgrade-guide.md#ci-confirmation-for-0340),
 `45a1dae5b61ae35693c80c217ccf7286bed4a68e` on main. The candidate is
 `0.35.0-SNAPSHOT`. This is a

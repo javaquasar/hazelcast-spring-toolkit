@@ -23,6 +23,8 @@ dependencies {
     compileOnly 'org.springframework:spring-beans:5.3.34'
     compileOnly 'org.springframework:spring-context:5.3.34'
     compileOnly 'org.springframework:spring-aop:5.3.34'
+    // Compile against the oldest Boot configuration-property source API. Supplied by each starter.
+    compileOnly("org.springframework.boot:spring-boot:${springBoot2Version}") { transitive = false }
     compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
     compileOnly 'org.hibernate.orm:hibernate-core:6.6.33.Final'
     compileOnly 'javax.cache:cache-api:1.1.1'

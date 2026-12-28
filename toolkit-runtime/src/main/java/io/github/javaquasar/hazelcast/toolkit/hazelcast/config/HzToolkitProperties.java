@@ -2,6 +2,8 @@ package io.github.javaquasar.hazelcast.toolkit.hazelcast.config;
 
 import com.hazelcast.client.config.ClientConnectionStrategyConfig.ReconnectMode;
 
+import java.util.List;
+
 /**
  * Configuration properties bound under the {@code hazelcast.toolkit} prefix.
  *
@@ -239,7 +241,17 @@ public class HzToolkitProperties {
         private String instanceName = "";
         private String clusterName = "dev";
         private boolean liteMember = false;
+        private List<MemberMapProperties> maps = List.of();
         private Network network = new Network();
+
+        /** Exact map names on a toolkit-created data member. Empty by default. */
+        public List<MemberMapProperties> getMaps() {
+            return maps;
+        }
+
+        public void setMaps(List<MemberMapProperties> maps) {
+            this.maps = maps;
+        }
 
         public String getInstanceName() {
             return instanceName;

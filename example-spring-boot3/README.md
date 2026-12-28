@@ -105,6 +105,16 @@ Embedded Hazelcast member profile:
 ./gradlew :example-spring-boot3:run --args="--spring.profiles.active=member"
 ```
 
+For disposable maps on a new member, add the [map-limits profile](src/main/resources/application-map-limits.yml)
+from the [0.36 development milestone](../docs/upgrade-guide.md#member-map-configuration-in-0360):
+
+```bash
+./gradlew :example-spring-boot3:run --args="--spring.profiles.active=member,map-limits"
+```
+
+Inspect `getConfig().findMapConfig("orders.eu")` on the member for
+TTL 300 and max idle 60. The separate `lookup` map uses LRU eviction.
+
 The `member` profile intentionally uses `HAZELCAST_LOCAL` for Hibernate L2 and
 disables the JCache-based Spring Cache, JCache diagnostics, and near-cache
 metrics path. That keeps the example aligned with embedded member topology: the
