@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.36.0 milestone (in development)
+
+[Member map configuration](plan-0.36.0.md) adds opt-in expiration and
+capacity eviction for toolkit-created data members. No configuration
+change is required for existing applications without member maps.
+
 ## 0.35.0 milestone (in development)
 
 Boot 3 experiment: [explicit bindings for two application-owned clients](plan-0.35.0.md).

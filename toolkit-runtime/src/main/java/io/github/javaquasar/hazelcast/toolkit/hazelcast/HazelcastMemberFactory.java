@@ -6,7 +6,9 @@ import com.hazelcast.config.NetworkConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.compact.CompactClientConfigSupport;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.HazelcastConnectionValidator;
+import io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings;
 import io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +26,7 @@ public class HazelcastMemberFactory {
 
     private final CompactClientConfigSupport compactSupport;
     private final List<HazelcastMemberConfigCustomizer> customizers;
+    private final List<MemberMapSettings> maps;
 
     public HazelcastMemberFactory(ClassScanner classScanner) {
         this(new CompactClientConfigSupport(classScanner), List.of());
@@ -36,8 +39,22 @@ public class HazelcastMemberFactory {
 
     public HazelcastMemberFactory(CompactClientConfigSupport compactSupport,
                                   List<HazelcastMemberConfigCustomizer> customizers) {
+        this(compactSupport, customizers, List.of());
+    }
+
+    /** Validate and snapshot map settings before any member is created. */
+    public static HazelcastMemberFactory withMaps(CompactClientConfigSupport compactSupport,
+                                                  List<HazelcastMemberConfigCustomizer> customizers,
+                                                  List<MemberMapProperties> maps) {
+        return new HazelcastMemberFactory(compactSupport, customizers, MemberMapSettings.validate(maps));
+    }
+
+    private HazelcastMemberFactory(CompactClientConfigSupport compactSupport,
+                                   List<HazelcastMemberConfigCustomizer> customizers,
+                                   List<MemberMapSettings> maps) {
         this.compactSupport = compactSupport;
         this.customizers = List.copyOf(customizers);
+        this.maps = maps;
     }
 
     public HazelcastInstance createMember(String instanceName,
@@ -153,7 +170,11 @@ public class HazelcastMemberFactory {
         }
 
         compactSupport.registerCompactTypes(config.getSerializationConfig(), compactBasePackage);
+        maps.forEach(map -> config.addMapConfig(map.toConfig()));
         customizers.forEach(customizer -> customizer.customize(config));
+        if (!maps.isEmpty() && (liteMember || config.isLiteMember())) {
+            throw new IllegalArgumentException(MemberMapSettings.PREFIX + " requires a non-lite data member");
+        }
         if (!config.getAdvancedNetworkConfig().isEnabled()) {
             validateNetwork(config.getNetworkConfig(), tcpIpMembers);
         }
@@ -179,7 +200,8 @@ public class HazelcastMemberFactory {
     }
 
     private HazelcastInstance startMember(Config config) {
-        HazelcastInstance instance = hasText(config.getInstanceName())
+        // Reusing a named member would silently discard the requested retention rules.
+        HazelcastInstance instance = maps.isEmpty() && hasText(config.getInstanceName())
                 ? Hazelcast.getOrCreateHazelcastInstance(config)
                 : Hazelcast.newHazelcastInstance(config);
         logger.info(

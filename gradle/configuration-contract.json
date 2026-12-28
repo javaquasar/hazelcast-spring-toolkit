@@ -49,6 +49,13 @@
       "hibernate.l2.use-statistics": false
     }
   },
+  "candidateRuntimeTypes": {
+    "member.maps": "java.util.List<io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties>"
+  },
+  "memberMapEntryFields": [
+    "name", "time-to-live-seconds", "max-idle-seconds", "eviction",
+    "eviction.size", "eviction.policy"
+  ],
   "legacyClient": {
     "cluster-name": "dev",
     "enterprise-license-key": "",

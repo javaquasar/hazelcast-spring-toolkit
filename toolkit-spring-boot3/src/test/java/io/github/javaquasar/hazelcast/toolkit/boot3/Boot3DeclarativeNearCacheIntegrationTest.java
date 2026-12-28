@@ -4,6 +4,7 @@ import com.hazelcast.cache.ICache;
 import com.hazelcast.client.HazelcastClient;
 import com.hazelcast.client.config.ClientConfig;
 import com.hazelcast.config.Config;
+import com.hazelcast.config.MapConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
@@ -32,6 +33,7 @@ class Boot3DeclarativeNearCacheIntegrationTest {
     private static final String INVALIDATION_MAP = "near-cache-invalidation";
     private static final String TTL_MAP = "near-cache-ttl";
     private static final String IDLE_MAP = "near-cache-idle";
+    private static final String LOCAL_ONLY_MAP = "near-cache-local-only";
     private static final String KEY = "key";
     private static final String ACTIVE_KEY = "active";
     private static final String ORIGINAL = "original";
@@ -54,6 +56,8 @@ class Boot3DeclarativeNearCacheIntegrationTest {
                 writer.getMap(TTL_MAP).put(KEY, ORIGINAL);
                 writer.getMap(IDLE_MAP).put(KEY, ORIGINAL);
                 writer.getMap(IDLE_MAP).put(ACTIVE_KEY, ORIGINAL);
+                IMap<String, String> uncachedMap = writer.getMap(LOCAL_ONLY_MAP);
+                uncachedMap.put(KEY, ORIGINAL);
 
                 contextRunner(clusterName, address).run(context -> {
                     assertThat(context).hasSingleBean(HazelcastInstance.class);
@@ -64,6 +68,7 @@ class Boot3DeclarativeNearCacheIntegrationTest {
                     assertHitsAndInvalidation(reader.getMap(INVALIDATION_MAP), writerMap, registry);
                     assertTtlExpiration(reader.getMap(TTL_MAP), writer.getMap(TTL_MAP));
                     assertIdleExpiration(reader.getMap(IDLE_MAP), writer.getMap(IDLE_MAP));
+                    assertLocalOnlyExpiration(reader.getMap(LOCAL_ONLY_MAP), uncachedMap, member);
                     assertSharedNameMatching(context.getBean(CacheManager.class));
                     for (String name : new String[]{"policy-lfu", "policy-none", "policy-random"}) {
                         writer.getMap(name).put(KEY, ORIGINAL);
@@ -105,7 +110,10 @@ class Boot3DeclarativeNearCacheIntegrationTest {
                         mapProperty(TTL_MAP, "max-idle-seconds=0"),
                         mapProperty(IDLE_MAP, "time-to-live-seconds=0"),
                         mapProperty(IDLE_MAP, "invalidate-on-change=false"),
-                        mapProperty(IDLE_MAP, "max-idle-seconds=3"));
+                        mapProperty(IDLE_MAP, "max-idle-seconds=3"),
+                        mapProperty(LOCAL_ONLY_MAP, "time-to-live-seconds=3"),
+                        mapProperty(LOCAL_ONLY_MAP, "max-idle-seconds=0"),
+                        mapProperty(LOCAL_ONLY_MAP, "invalidate-on-change=false"));
     }
 
     private static void assertSharedNameMatching(CacheManager manager) {
@@ -126,7 +134,8 @@ class Boot3DeclarativeNearCacheIntegrationTest {
     }
 
     private static HazelcastInstance startMember(String clusterName) {
-        Config config = new Config().setClusterName(clusterName);
+        Config config = new Config().setClusterName(clusterName).setInstanceName(clusterName);
+        config.addMapConfig(new MapConfig(LOCAL_ONLY_MAP).setTimeToLiveSeconds(0).setMaxIdleSeconds(0));
         // Send invalidations immediately so seed writes cannot leave a deferred batch.
         config.setProperty("hazelcast.map.invalidation.batch.enabled", "false");
         var network = config.getNetworkConfig().setPort(0);
@@ -184,6 +193,27 @@ class Boot3DeclarativeNearCacheIntegrationTest {
                 .untilAsserted(() -> assertThat(reader.get(ACTIVE_KEY)).isEqualTo(ORIGINAL));
         assertThat(reader.get(KEY)).isEqualTo(UPDATED);
         assertThat(stats.getExpirations()).isEqualTo(expirations + 1);
+    }
+
+    private static void assertLocalOnlyExpiration(IMap<String, String> cached, IMap<String, String> uncached,
+                                                  HazelcastInstance member) {
+        MapConfig before = member.getConfig().findMapConfig(LOCAL_ONLY_MAP);
+        assertThat(before.getTimeToLiveSeconds()).isZero();
+        assertThat(before.getMaxIdleSeconds()).isZero();
+        assertThat(uncached.get(KEY)).isEqualTo(ORIGINAL);
+        assertThat(uncached.getLocalMapStats().getNearCacheStats()).isNull();
+
+        NearCacheStats stats = warm(cached, KEY);
+        long expirations = stats.getExpirations();
+        // Expiration during a read increments expirations, not necessarily misses.
+        eventually("a local expiration forces a fresh read without expiring the member entry").untilAsserted(() -> {
+            assertThat(cached.get(KEY)).isEqualTo(ORIGINAL);
+            assertThat(stats.getExpirations()).isGreaterThan(expirations);
+        });
+
+        assertThat(member.<String, String>getMap(LOCAL_ONLY_MAP).get(KEY)).isEqualTo(ORIGINAL);
+        assertThat(uncached.get(KEY)).isEqualTo(ORIGINAL);
+        assertThat(member.getConfig().findMapConfig(LOCAL_ONLY_MAP)).isEqualTo(before);
     }
 
     private static NearCacheStats warm(IMap<String, String> reader, String key) {

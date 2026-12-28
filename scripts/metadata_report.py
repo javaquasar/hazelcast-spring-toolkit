@@ -51,6 +51,14 @@ def reviewed(inventory, graph, contract, side, version):
                 raise ValueError(f"Duplicate reviewed key: {key}")
             expected[key] = default
     runtime = inventory[RUNTIME].get(FINAL, {}).get("properties", {})
+    if side == "candidate":
+        for suffix, expected_type in contract["candidateRuntimeTypes"].items():
+            key = "hazelcast.toolkit." + suffix
+            if key in expected:
+                raise ValueError(f"Duplicate reviewed key: {key}")
+            expected[key] = None
+            if key in runtime and runtime[key].get("type") != expected_type:
+                record(RUNTIME, key, "unexpected-runtime-type")
     for key, default in expected.items():
         if key not in runtime:
             record(RUNTIME, key, "missing-runtime-key")

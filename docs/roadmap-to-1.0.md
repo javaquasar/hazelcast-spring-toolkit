@@ -38,6 +38,7 @@ to ship one of them without including later work.
 | [0.33.0](plan-0.33.0.md) | Configure minimal Hibernate L2 without the JCache API | Test all three Boot lines with and without Micrometer; preserve application settings and require a manager for extended JCACHE |
 | [0.34.0](plan-0.34.0.md) | Separate Spring Cache and IMap metrics from optional JCache types | Start without the Spring JCache adapter and prove live IMap hits without the JCache API |
 | [0.35.0](plan-0.35.0.md) | Explicitly bind two application-owned clients (C2) | Prove routing, 16 independent IMap meters, recovery and teardown in one Boot 3 context; preserve single-client defaults |
+| [0.36.0](plan-0.36.0.md) | Configure member maps in YAML | Validate exact map names and ownership before startup; prove expiration and size-based eviction independently of client Near Cache |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -427,11 +428,20 @@ each change independently; neither requires a new runtime dependency.
 
 The [0.34 baseline](multi-cluster-decision.md#0340-baseline) confirms
 the original selection and meter collisions. The [0.35 plan](plan-0.35.0.md)
-reopens C2 for [explicit bindings on Boot 3](multi-cluster-decision.md#0350-experiment). Require a real staged
-consumer before qualifying even that narrow scope. This is not a
+reopened C2 for [explicit bindings on Boot 3](multi-cluster-decision.md#0350-experiment).
+[Three staged consumers](upgrade-guide.md#ci-confirmation-for-0350)
+confirmed this experiment on Hazelcast 5.7.0 only. This is not a
 promise of automatic failover, dual Hibernate L2 or fleet-wide support.
 
-## Proposed work after 0.35.0
+## 0.36.0 | Member map configuration
+
+The [0.36 plan](plan-0.36.0.md) proposes an opt-in list of named maps
+for toolkit-created data members. Reject ambiguous settings before
+startup and preserve customizer precedence. Require live TTL, idle and
+capacity tests on all nine Boot and Hazelcast combinations. A client
+Near Cache miss is not evidence that the member removed a record.
+
+## Proposed work after 0.36.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -443,7 +453,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.36.0 | Configure maps declaratively in YAML | Distinguish member-owned map configuration from client Near Cache settings. Validate names, precedence and invalid settings before connecting; demonstrate actual expiration and eviction. |
 | 0.37.0 | Use distributed locks from Spring | Specify CP prerequisites, fencing, timeouts and ownership. Exercise contention, session loss and failure paths without unlocking another owner's lock. |
 | 0.38.0 | Publish and consume distributed events declaratively | Extend existing topic listeners only where needed. Test serialization, registration, reconnection and cleanup; state delivery and ordering limits. |
 | 0.39.0 | Bound retries and timeouts | Build on existing reconnect settings. Define one time budget, cancellation and safe retry rules; never replay ambiguous non-idempotent writes automatically. |

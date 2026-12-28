@@ -177,6 +177,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     break
             }
             def counts = [:].withDefault { 0 }
+            def mapCases = []
             example.tasks.withType(Test).each { suite ->
                 if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
                     throw new GradleException("Missing suite: ${suite.path}")
@@ -187,7 +188,16 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         throw new GradleException("Skipped or failed consumer test: $report")
                     }
                     counts[xml.@name.text().tokenize('.').last()] += xml.testcase.size()
+                    xml.testcase.each { test ->
+                        if (test.@classname.text() == 'io.github.javaquasar.hazelcast.toolkit.consumer.MemberMapCompatibilityTest') {
+                            mapCases.add(test.@name.text())
+                        }
+                    }
                 }
+            }
+            if (mapCases.sort() != ['lfuEvictsInsertedKey()', 'lruEvictsInsertedKey()',
+                                   'maxIdleExpiresOnlyInactiveKey()', 'ttlExpiresDespiteReads()']) {
+                throw new GradleException("Missing, duplicate or unexpected member map tests: $mapCases")
             }
             required.each { test, minimum ->
                 if (counts[test] < minimum) throw new GradleException("Expected $minimum tests in $test; ran ${counts[test]}")
