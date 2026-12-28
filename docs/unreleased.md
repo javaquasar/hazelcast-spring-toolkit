@@ -4,6 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.33.0 milestone (in development)
+
+Fixed [minimal Hibernate L2 configuration](upgrade-guide.md#hibernate-l2-without-jcache)
+on Boot 2, 3 and 4 when the JCache API is absent. Starter discovery now
+preserves application-owned settings with or without Micrometer core.
+Extended JCACHE still requires a `javax.cache.CacheManager` bean and now
+reports that requirement during customization instead of failing to load
+the manager type. No cache provider, runtime dependency or default changed.
+
 ## 0.32.0 milestone (in development)
 
 Fixed startup on Boot 2 and 3 when `javax.cache:cache-api` is absent.

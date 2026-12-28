@@ -174,6 +174,23 @@ class GraphTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unexpected persistence dependency"):
                     self.verify_graph(with_core=False)
 
+    def test_l2_without_jcache_rejects_transitive_api_and_wrong_namespace(self):
+        self.select_profile("3", with_core=False)
+        self.dependency("jakarta.persistence", "jakarta.persistence-api", "3.1.0")
+        children = self.tree["children"]
+        api = next(node for node in children if node["artifactId"] == "cache-api")
+        children.remove(api)
+        children[0].setdefault("children", []).append(api)
+        with self.assertRaisesRegex(ValueError, "Unexpected JCache"):
+            self.verify_graph(with_core=False, l2=True, jcache=False)
+        children[0]["children"].remove(api)
+        for cp in (self.compile_cp, self.runtime_cp):
+            cp.remove(self.paths["cache-api"])
+        self.verify_graph(with_core=False, l2=True, jcache=False)
+        self.dependency("javax.persistence", "javax.persistence-api", "2.2")
+        with self.assertRaisesRegex(ValueError, "Unexpected persistence"):
+            self.verify_graph(with_core=False, l2=True, jcache=False)
+
     def test_inventory_and_all_profiles(self):
         self.assertEqual(self.inventory, self.verify_stage())
         for boot in ("2", "3", "4"):

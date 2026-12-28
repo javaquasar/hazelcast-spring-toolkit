@@ -35,6 +35,7 @@ to ship one of them without including later work.
 | [0.30.0](plan-0.30.0.md) | Make Near Cache metrics optional at startup | Boot 2 and 3 client startup without Micrometer core, Boot 4 parity and positive binder controls |
 | [0.31.0](plan-0.31.0.md) | Hibernate L2 startup and Boot 2 IDE metadata | Protect the public L2 configuration contract and require five client property definitions on Boot 2 |
 | [0.32.0](plan-0.32.0.md) | Start without JCache and verify Docker test execution | Default and native Spring Cache startup on three Boot lines without the JCache API; reject skipped test kit container checks in CI |
+| [0.33.0](plan-0.33.0.md) | Configure minimal Hibernate L2 without the JCache API | Test all three Boot lines with and without Micrometer; preserve application settings and require a manager for extended JCACHE |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -397,7 +398,17 @@ Boot 2 and 3 startup without it, keeping the default cache mode and
 public diagnostic factory. Boot 4 remains the control. Docker-enabled
 confidence checks now require the test kit's mapped-port case to run.
 Ordinary local tests remain opt-in and historical builds are unchanged.
-See the [local results](upgrade-guide.md#0320-local-review).
+See the [CI results](upgrade-guide.md#ci-confirmation-for-0320).
+
+## 0.33.0 | Hibernate L2 without the JCache API
+
+The [0.32.0 reproduction](plan-0.33.0.md#reproduction-on-0320)
+shows that Spring resolves the manager type even for a minimal L2
+customizer. Isolate that dependency on Boot 2, 3 and 4 while keeping
+the public factories, binder conditions and application overrides.
+Test the missing-manager error for extended JCACHE independently.
+A property map is not evidence of a live cache hit. See the
+[local results](upgrade-guide.md#0330-local-review).
 
 ## Compatibility decisions before 1.0
 

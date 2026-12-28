@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.32.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.33.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.32.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.33.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -422,6 +422,30 @@ set `hazelcast.toolkit.spring-cache.mode=native` and supply the matching
 Keep the API and provider for actual JCache use. These checks do not
 qualify enabled Hibernate L2 without JCache.
 
+### Hibernate L2 without JCache
+
+On 0.32.0-SNAPSHOT,
+keep `javax.cache:cache-api:1.1.1` when enabling toolkit L2 even in
+minimal mode. Spring can resolve the missing manager type before
+customization. See the [reproduction](plan-0.33.0.md#reproduction-on-0320).
+
+On 0.33.0-SNAPSHOT, use starter discovery rather than importing a
+JCache-typed configuration directly. When your application supplies its
+own region factory, `hazelcast.toolkit.hibernate.l2.enabled=true` with
+the default settings only supplies the second-level cache flag. An
+explicit `false`, a configured factory and other application values win.
+This path needs neither JCache nor Micrometer core. Keep dependencies
+required by your actual provider. Boot 3 still includes the JCache API
+at runtime unless you exclude it.
+
+For `region-factory=JCACHE` and `extended-config=true`, keep the API
+and a `javax.cache.CacheManager` bean. Without the bean the customizer
+throws `IllegalStateException` when invoked. A native Spring Cache
+manager is not a substitute. To take ownership supply a bean named
+`hazelcastHibernateL2PropertiesCustomizer` or exclude the original
+`HazelcastHibernateL2AutoConfiguration`. A customizer override alone
+does not disable eligible Hibernate meters.
+
 ## 0.29.0 local review
 
 The [Maven fixture](../experiments/maven-consumer/pom.xml) ran on Windows
@@ -677,3 +701,65 @@ All nine staged Gradle combinations passed without skips: 13 Boot 2,
 and 5.5.0), 138 total. The 55 Python tooling tests and 29 Node tests
 passed, as did the historical registry check. The release fixtures
 exercised the proof command locally, not the signing or upload workflow.
+
+### CI confirmation for 0.32.0
+
+[PR #37](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/37)
+merged as `9b0154078c2d07536ae710049cedc5571c6efc6d` without a release.
+All 24 PR checks passed without skips on
+`7acdb4ce01b51da9b27283e3cc2ab443176fa1e4`.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52182372038)
+and the separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52182388399)
+both passed on attempt 1. Both container reports confirmed the mapped-port
+case on `hazelcast/hazelcast:5.7.0` for that candidate.
+
+The [17 consumer reports](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/37#issuecomment-8132439263)
+used one 350-file stage, manifest SHA-256
+`5e688317c3912835670441c4d9cae0e624d02cd58f9c2146dfcc901295460129`.
+All 138 staged Gradle tests and 78 HTTP tests passed. The 18 Maven builds
+produced all 75 expected outcomes, including 30 without JCache. Those
+30 left Hibernate L2 off. The Java and metadata findings matched local
+review. The Boot 4 Linux native client completed two exchanges on
+distinct ports 44859 and 40019.
+
+## 0.33.0 local review
+
+The new Maven probes first ran on the [0.32.0 CI stage](#ci-confirmation-for-0320).
+All six no-JCache persistence builds compiled. The 12 minimal and extended
+cases failed resolving `javax.cache.CacheManager`; the 24 controls passed.
+The [reproduction](plan-0.33.0.md#reproduction-on-0320) documents the
+dependency graphs. The failed extended cases never reached customization.
+
+The Windows candidate on Java 17 used one unsigned 0.33.0-SNAPSHOT
+stage based on `9b01540`, manifest SHA-256
+`1cc1b38f0e583eaac4a6c2342373b084f5ab8433fc3800fbcef8fbbd17f57ed7`.
+Three callers compiled against 0.32.0 invoked the public customizer and
+meter factories unchanged on the corresponding new starter. The new
+class-level condition checks for the manager type; public method
+signatures and annotations are unchanged. Against 0.17.0, the five API
+findings remained source and binary compatible. Normalized API and
+metadata findings matched the previous local review and repeated offline.
+
+On the first candidate run, Maven Central closed the download of
+`zstd-jni:1.5.6-3` early during Boot 2 dependency graph generation,
+before any probe ran. Boot 3 and 4 completed. A full rerun with fresh
+private caches and unchanged inputs passed all 24 builds and 111 JVM
+outcomes in one invocation: eight builds and 37 outcomes per Boot line.
+The times were 179.72, 188.32 and 230.32 seconds respectively.
+The 36 added cases included the six expected missing-manager errors at
+customization, not startup. Of 39 Maven verifier tests, 38 passed and
+one Windows symlink case was skipped.
+
+The Docker-enabled run passed 506 toolkit tests, 18 example tests and
+78 HTTP tests without skips. The 39 new starter tests include independent
+application overrides for the L2 customizer and binder. The meter check
+confirmed 102 tests and the container proof confirmed the mapped-port
+case on `hazelcast/hazelcast:5.7.0`.
+
+All nine staged Gradle combinations passed without skips. Each of
+Hazelcast 5.7.0, 5.6.0 and 5.5.0 ran 13 Boot 2, 21 Boot 3 and 12
+Boot 4 checks (138 total). The no-JCache Maven checks use 5.7.0 only.
+
+The three frozen upgrade pairs, module and POM-only logging checks,
+Boot 4 JVM, AOT JVM, negative controls and image inputs passed. These
+are not GitHub Actions or Linux native executable results.

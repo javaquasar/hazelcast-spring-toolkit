@@ -1,5 +1,6 @@
 """Build isolated Maven applications against the exact Gradle compatibility stage."""
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -24,14 +25,29 @@ L2_MODES = (*L2_NO_CORE, "l2-with-core")
 NO_CACHE = ("nocache-default", "nocache-native", "nocache-backoff", "nocache-excluded",
             "nocache-annotation-excluded", "nocache-diagnostics", "nocache-live", "nocache-missing-spring")
 NO_CACHE_CORE = ("nocache-core-default", "nocache-core-native")
-STARTUP_MODES = ("startup", *NO_CORE, *L2_MODES, *NO_CACHE, *NO_CACHE_CORE)
+L2_FREE_CASES = ("off", "minimal", "extended", "excluded", "annotation-excluded", "backoff")
+L2_FREE = tuple("l2free-" + case for case in L2_FREE_CASES)
+L2_FREE_CORE = tuple("l2free-core-" + case for case in L2_FREE_CASES)
+STARTUP_MODES = ("startup", *NO_CORE, *L2_MODES, *NO_CACHE, *NO_CACHE_CORE, *L2_FREE, *L2_FREE_CORE)
+
+
+@dataclass(frozen=True)
+class Variant:
+    modes: tuple[str, ...]
+    with_core: bool
+    l2: bool = False
+    jcache: bool = True
+
+
 VARIANTS = {
-    "no-core": NO_CORE,
-    "with-core": ("startup", "disabled", "normal", "empty", "suppressed"),
-    "l2-with-core": ("l2-with-core",),
-    "l2-no-core": L2_NO_CORE,
-    "nocache-with-core": NO_CACHE_CORE,
-    "nocache-no-core": NO_CACHE,
+    "no-core": Variant(NO_CORE, with_core=False),
+    "with-core": Variant(("startup", "disabled", "normal", "empty", "suppressed"), with_core=True),
+    "l2-with-core": Variant(("l2-with-core",), with_core=True, l2=True),
+    "l2-no-core": Variant(L2_NO_CORE, with_core=False, l2=True),
+    "nocache-with-core": Variant(NO_CACHE_CORE, with_core=True, jcache=False),
+    "nocache-no-core": Variant(NO_CACHE, with_core=False, jcache=False),
+    "l2free-with-core": Variant(L2_FREE_CORE, with_core=True, l2=True, jcache=False),
+    "l2free-no-core": Variant(L2_FREE, with_core=False, l2=True, jcache=False),
 }
 
 
@@ -51,7 +67,8 @@ def check_reports(reports, profiles, identity):
         variants = report.get("variants", {})
         if variants.keys() != VARIANTS.keys():
             raise ValueError("Missing or unexpected Maven variant")
-        for name, modes in VARIANTS.items():
+        for name, variant in VARIANTS.items():
+            modes = variant.modes
             lane = variants[name]
             results = lane.get("results", {})
             if (lane.get("run") != identity["run"] or lane.get("profile") != report["profile"]
@@ -116,9 +133,10 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcac
     settings.write_text("<settings/>", encoding="utf-8")
     shutil.copyfile(HERE / "pom.xml", work / "pom.xml")
     shutil.copytree(HERE / "src", work / "src")
-    template = (HERE / "ExcludedApplication.java.in").read_text(encoding="utf-8")
-    (work / "src/main/java/smoke/ExcludedApplication.java").write_text(
-        template.replace("@BOOT@", boot), encoding="utf-8")
+    for name in ("ExcludedApplication", "ExcludedL2Application"):
+        template = (HERE / f"{name}.java.in").read_text(encoding="utf-8")
+        (work / f"src/main/java/smoke/{name}.java").write_text(
+            template.replace("@BOOT@", boot), encoding="utf-8")
     source = work / "src/main/java/logging"
     source.mkdir()
     shutil.copyfile(PROBE, source / PROBE.name)
@@ -151,8 +169,10 @@ def probe(work, boot, origins, runtime, env, mode):
         args.append("-Dhazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
     if mode == "suppressed":
         args.append("-Dlogging.level.io.github.javaquasar.hazelcast.toolkit=OFF")
-    if mode in L2_MODES:
-        args.append("-Dhazelcast.toolkit.hibernate.l2.enabled=" + str(mode != "l2-off").lower())
+    if mode in L2_MODES or mode in L2_FREE or mode in L2_FREE_CORE:
+        args.append("-Dhazelcast.toolkit.hibernate.l2.enabled=" + str(not mode.endswith("-off")).lower())
+        if mode.endswith("-extended"):
+            args.append("-Dhazelcast.toolkit.hibernate.l2.extended-config=true")
     if mode in ("no-core-true", "no-core-false", "l2-false", "l2-true", "l2-with-core"):
         args.append("-Dhazelcast.toolkit.metrics.enabled=" + str(mode.endswith("-true")).lower())
     args.extend(["-cp", os.pathsep.join(map(str, [work / "target/classes", *runtime])),
@@ -173,10 +193,8 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
         if not javac:
             raise ValueError("Expected JAVA_HOME or javac on PATH")
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
-    with_core = report["variant"].endswith("with-core")
-    l2 = report["variant"].startswith("l2-")
-    jcache = not report["variant"].startswith("nocache-")
-    build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache)
+    variant = VARIANTS[report["variant"]]
+    build(work, cache, repo, version, boot, properties, env, variant.with_core, variant.l2, variant.jcache)
     target = work / "target"
     tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
@@ -188,11 +206,12 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
 
     runtime = classpath("runtime")
     origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
-                                      tree, classpath("compile"), runtime, with_core=with_core, l2=l2, jcache=jcache)
+                                      tree, classpath("compile"), runtime, with_core=variant.with_core,
+                                      l2=variant.l2, jcache=variant.jcache)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
     failed = []
-    for mode in VARIANTS[report["variant"]]:
+    for mode in variant.modes:
         report["phase"] = mode
         try:
             report["results"][mode] = probe(work, boot, origins, runtime, env, mode)
@@ -219,7 +238,7 @@ def verify_profile(root, repo, inventory, version, boot, properties, report):
         try:
             verify_variant(work, root / "cache", repo, inventory, version, boot, properties, lane)
         except ValueError as error:
-            if lane["phase"] not in VARIANTS[name]:
+            if lane["phase"] not in VARIANTS[name].modes:
                 raise
             failures.append(f"{name}: {error}")
         finally:

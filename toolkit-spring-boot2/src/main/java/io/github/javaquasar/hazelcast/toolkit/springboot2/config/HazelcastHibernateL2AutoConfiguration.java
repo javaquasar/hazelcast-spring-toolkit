@@ -45,7 +45,7 @@ import javax.persistence.EntityManagerFactory;
  */
 @Configuration(proxyBeanMethods = false)
 @AutoConfigureAfter({HazelcastToolkitAutoConfiguration.class, HazelcastJCacheAutoConfiguration.class})
-@ConditionalOnClass({HibernatePropertiesCustomizer.class, MeterRegistry.class, EntityManagerFactory.class})
+@ConditionalOnClass({HibernatePropertiesCustomizer.class, MeterRegistry.class, EntityManagerFactory.class, CacheManager.class})
 @ConditionalOnProperty(prefix = "hazelcast.toolkit.hibernate.l2", name = "enabled", havingValue = "true")
 public class HazelcastHibernateL2AutoConfiguration {
 
@@ -56,7 +56,7 @@ public class HazelcastHibernateL2AutoConfiguration {
             ObjectProvider<CacheManager> cacheManagerProvider,
             HzToolkitProperties toolkitProperties) {
         return HazelcastHibernateL2CustomizerAutoConfiguration.createCustomizer(
-                hazelcastInstance, cacheManagerProvider, toolkitProperties);
+                hazelcastInstance, () -> cacheManagerProvider.getIfAvailable(), toolkitProperties);
     }
 
     @Bean
