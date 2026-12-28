@@ -1,6 +1,6 @@
 # 0.37.0 plan: fenced locks for Spring applications
 
-**Status: [default experiment implemented](upgrade-guide.md#fenced-lock-decision-in-0370), not released.** Base:
+**Status: [default experiment merged in PR #42](upgrade-guide.md#ci-confirmation-for-0370), not released.** Base:
 [PR #41](upgrade-guide.md#ci-confirmation-for-0360), main
 `84887cdbd253664ccc61df1d53ba2e4a89113530`.
 [Roadmap](roadmap-to-1.0.md#0370--fenced-locks-for-spring-applications)

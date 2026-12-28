@@ -1,5 +1,8 @@
 def boot3TestRunId = providers.provider { Long.toString(System.currentTimeMillis()) }
 
+sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic-events/java'))
+sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic-events/test'))
+
 dependencies {
     api project(':toolkit-core')
     api project(':toolkit-runtime')
