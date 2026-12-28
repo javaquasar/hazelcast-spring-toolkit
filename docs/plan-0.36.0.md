@@ -1,6 +1,6 @@
 # 0.36.0 plan: configure member maps in YAML
 
-**Status: implemented and [locally tested](upgrade-guide.md#0360-local-review), not released.** Base:
+**Status: [merged in PR #41](upgrade-guide.md#ci-confirmation-for-0360), not released.** Base:
 [PR #40](upgrade-guide.md#ci-confirmation-for-0350), main
 `6a0e5501235d136918e0a2737d1868519dc7cffe`, `0.35.0-SNAPSHOT`.
 This [development milestone](roadmap-to-1.0.md#0360--member-map-configuration)

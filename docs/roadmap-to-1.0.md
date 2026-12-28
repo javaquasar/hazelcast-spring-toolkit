@@ -39,6 +39,7 @@ to ship one of them without including later work.
 | [0.34.0](plan-0.34.0.md) | Separate Spring Cache and IMap metrics from optional JCache types | Start without the Spring JCache adapter and prove live IMap hits without the JCache API |
 | [0.35.0](plan-0.35.0.md) | Explicitly bind two application-owned clients (C2) | Prove routing, 16 independent IMap meters, recovery and teardown in one Boot 3 context; preserve single-client defaults |
 | [0.36.0](plan-0.36.0.md) | Configure member maps in YAML | Validate exact map names and ownership before startup; prove expiration and size-based eviction independently of client Near Cache |
+| [0.37.0](plan-0.37.0.md) | Evaluate fenced locks for Spring applications | Verify Community refusal, then require licensed CP contention, session loss and stale-write rejection before a public API |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -435,13 +436,23 @@ promise of automatic failover, dual Hibernate L2 or fleet-wide support.
 
 ## 0.36.0 | Member map configuration
 
-The [0.36 plan](plan-0.36.0.md) proposes an opt-in list of named maps
-for toolkit-created data members. Reject ambiguous settings before
-startup and preserve customizer precedence. Require live TTL, idle and
-capacity tests on all nine Boot and Hazelcast combinations. A client
-Near Cache miss is not evidence that the member removed a record.
+The [0.36 implementation](plan-0.36.0.md) adds an opt-in list of named
+maps for toolkit-created data members. [PR #41](upgrade-guide.md#ci-confirmation-for-0360)
+verified TTL, idle and capacity on all nine Boot and Hazelcast combinations.
+Review the [base-name and profile rules](upgrade-guide.md#member-map-configuration-in-0360)
+before enabling removal.
 
-## Proposed work after 0.36.0
+## 0.37.0 | Fenced locks for Spring applications
+
+The [0.37 experiment](upgrade-guide.md#fenced-lock-decision-in-0370)
+tests synchronous callbacks and conditional writes in isolation.
+All three Community versions reject lock lookup.
+Keep the public starters unchanged unless a licensed, majority-backed
+CP group proves contention, ownership loss and rejection of stale writes.
+An unavailable Enterprise environment is a documented deferral, not
+permission to substitute a weaker lock.
+
+## Proposed work after 0.37.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -453,7 +464,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.37.0 | Use distributed locks from Spring | Specify CP prerequisites, fencing, timeouts and ownership. Exercise contention, session loss and failure paths without unlocking another owner's lock. |
 | 0.38.0 | Publish and consume distributed events declaratively | Extend existing topic listeners only where needed. Test serialization, registration, reconnection and cleanup; state delivery and ordering limits. |
 | 0.39.0 | Bound retries and timeouts | Build on existing reconnect settings. Define one time budget, cancellation and safe retry rules; never replay ambiguous non-idempotent writes automatically. |
 | 0.40.0 | Simplify advanced caching with annotations | Compare with standard Spring Cache first. Prove a missing use case, proxy semantics, eviction and precedence on native and JCache paths. |
