@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.43.0 milestone (in development)
+
+An [experimental Boot 4 catalog client](../experiments/boot4-native-client/README.md)
+exercises a managed Compact serializer and a map listener on the JVM
+and through generated initialization. Native Image qualification is
+limited to the [C3 evaluation](plan-0.43.0.md). No starter dependency,
+configuration key or public API change is required.
+
 ## 0.42.0 milestone (in development)
 
 The PR workflow now selects the full integration suite automatically.

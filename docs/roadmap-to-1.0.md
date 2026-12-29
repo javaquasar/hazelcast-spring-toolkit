@@ -45,6 +45,7 @@ to ship one of them without including later work.
 | [0.40.0](plan-0.40.0.md) | Simplify advanced caching with annotations | Verify standard Spring Cache reads, updates and targeted eviction on native maps and JCache, including proxy boundaries and manager precedence |
 | [0.41.0](plan-0.41.0.md) | Trace an asynchronous map lookup with optional OpenTelemetry | Verify parentage, thread reuse, safe diagnostics and measured cost without adding tracing to starter classpaths |
 | [0.42.0](plan-0.42.0.md) | Measure lookup cost with JMH and automate tracing checks | Separate local and loopback baselines, measure allocation, verify tracing on three Hazelcast lines, run all-tests automatically on PRs and retain tracing reports |
+| [0.43.0](plan-0.43.0.md) | Qualify a Boot 4 Native Image client recipe (C3) | Independent application, two clean builds, live Compact and map events, explicit JVM fallback and a scoped decision |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -502,7 +503,20 @@ run `all-tests` automatically on the PR head, and retain a dedicated
 tracing report even on success. Keep the nine ordinary JVM combinations
 free of tracing and benchmark dependencies.
 
-## Proposed work after 0.42.0
+[PR #47](upgrade-guide.md#ci-confirmation-for-0420) confirmed the CI
+changes. The controlled full JMH baseline is still outstanding. Schedule
+it on an idle host separately from Native Image compilation.
+
+## 0.43.0 | Boot 4 Native Image client
+
+The [catalog client recipe](../experiments/boot4-native-client/README.md)
+exercises a Compact lookup and map event without the internal probe and
+documents an ordinary JVM fallback. The [0.43 plan](plan-0.43.0.md)
+requires two independent Linux CI builds and their comparison before
+revisiting [C3](aot-native-decision.md#0420-evidence-and-0430-scope) for
+this recipe alone. Native Image remains experimental.
+
+## Proposed work after 0.43.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -514,7 +528,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.43.0 | Define a supported Native Image scenario | Revisit [C3](aot-native-decision.md) with reproducible builds and live consumer tests. State supported combinations and retain a JVM fallback. |
 | 0.44.0 | Reduce setup and configuration troubleshooting | Verify minimal Maven and Gradle applications, IDE metadata and actionable errors for common mistakes on each supported Boot line. |
 | 1.0.0 | Stabilize the public contract | Meet the [release criteria](#100--release-criteria); publish a migration path and explicitly exclude unfinished experiments. |
 
@@ -559,8 +572,9 @@ compatibility grid based on that wiring.
 
 The [0.21.0 client experiment](plan-0.21.0.md) passed for one fixture.
 [0.22.0](plan-0.22.0.md) verified listener lifecycle integration. Keep
-[C3 experimental](aot-native-decision.md#ci-confirmation-for-0220);
-the following work is conditional on reopening public integration.
+[C3 experimental](aot-native-decision.md#0420-evidence-and-0430-scope).
+[0.43.0](plan-0.43.0.md) evaluates a consumer-owned recipe first.
+The following starter-wide work is conditional on a separate decision.
 
 Inventory runtime scanning, reflective constructors, proxies and resource
 lookups. Prototype build-time Compact and listener registration plus runtime
