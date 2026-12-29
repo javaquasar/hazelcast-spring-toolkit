@@ -692,6 +692,28 @@ pre-created. `jcache` is the backward-compatible toolkit default, but it is not
 behaviorally equivalent for applications that expect arbitrary dynamic cache
 names to resolve automatically.
 
+#### Caching a method result
+
+The [Spring Cache catalog example](example-spring-boot3/samples/cache-annotations/README.md)
+uses the same service with native maps and JCache. The application
+enables caching with `@EnableCaching`. With JCache, provision both
+`titles` and `summaries` before calling the service.
+
+```java
+@Caching(
+    put = @CachePut(cacheNames = "titles", key = "#p0"),
+    evict = @CacheEvict(cacheNames = "summaries", key = "#p0"))
+public String rename(String id, String title) {
+    return store.rename(id, title);
+}
+```
+
+Invoke this method through an injected Spring bean. A call to
+`this.rename(...)` bypasses the proxy: the source changes but both
+cached values can remain stale. On normal return the proxy caches the
+returned title and evicts only that book's summary. Grouping operations
+does not make the store update and cache changes atomic.
+
 #### Spring Cache vs Hibernate L2 Cache
 
 Do not confuse Spring Cache mode with Hibernate L2 region-factory mode. They

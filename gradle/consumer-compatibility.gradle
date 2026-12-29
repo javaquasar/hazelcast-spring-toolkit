@@ -46,6 +46,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
     sourceSets.test.java.srcDir(rootProject.file('gradle/consumer-tests/java'))
     sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic-events/java'))
     sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bounded-reads/java'))
+    sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/java'))
     if (override) {
         configurations.configureEach {
             resolutionStrategy.force "com.hazelcast:hazelcast:$expected", "com.hazelcast:hazelcast-spring:$expected"
@@ -182,6 +183,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def mapCases = []
             def topicCases = []
             def budgetCases = []
+            def annotationCases = []
             example.tasks.withType(Test).each { suite ->
                 if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
                     throw new GradleException("Missing suite: ${suite.path}")
@@ -202,6 +204,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         if (test.@classname.text() == 'io.github.javaquasar.hazelcast.toolkit.consumer.OperationBudgetCompatibilityTest') {
                             budgetCases.add(test.@name.text())
                         }
+                        if (test.@classname.text() == 'io.github.javaquasar.hazelcast.toolkit.consumer.SpringCacheAnnotationCompatibilityTest') {
+                            annotationCases.add(test.@name.text())
+                        }
                     }
                 }
             }
@@ -215,6 +220,10 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             }
             if (budgetCases.sort() != ['boundedBookLookup()', 'lateIncrementIsNotReplayed()']) {
                 throw new GradleException("Missing, duplicate or unexpected operation budget tests: $budgetCases")
+            }
+            if (annotationCases.sort() != ['jcacheBookLifecycle()', 'jcacheManagerPrecedence()',
+                                           'nativeBookLifecycle()', 'nativeManagerPrecedence()']) {
+                throw new GradleException("Missing, duplicate or unexpected cache annotation tests: $annotationCases")
             }
             required.each { test, minimum ->
                 if (counts[test] < minimum) throw new GradleException("Expected $minimum tests in $test; ran ${counts[test]}")

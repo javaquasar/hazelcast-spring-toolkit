@@ -1238,3 +1238,73 @@ All 28 frozen example files were unchanged. Eight upgrade verifier tests
 passed. The Maven verifier passed 42 tests with one Windows symlink
 skip. The Maven builds, frozen upgrade rehearsals, Boot 4 AOT and Linux
 native checks remain for GitHub Actions on a reviewed PR.
+
+### CI confirmation for 0.39.0
+
+[PR #44](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/44)
+merged as `c142fb3a0b5fcd0e3281514e7444c7a686dc795d` without a release.
+Its tree matches `b9aaa26dc63e19e6cdf7d713b4f4210be0bddf67`. All 25 PR
+checks and the separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52475519918)
+passed on the first attempt. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52475487171)
+passed 19 jobs. Both mapped-port proofs matched the tested head.
+
+The CI stage contained 350 files and ten main JARs, manifest SHA-256
+`ab50d780041813cf21583c3eb095637b44022c7070e2f0b919682a9bcd9ef222`.
+All nine JVM cells passed 228 tests, including both budget controls
+in every cell. The 27 lock tests, 78 HTTP tests, 26 Maven builds with
+132 expected outcomes, three frozen upgrades and both logging checks
+passed. API and Spring metadata findings matched local review. Boot 4
+completed two native exchanges. These runs do not establish remote
+cancellation or any new starter retry policy.
+
+## Spring Cache annotations in 0.40.0
+
+**No migration required.** The [catalog example](../example-spring-boot3/samples/cache-annotations/README.md)
+is test-only application code. It does not enable caching automatically,
+change the default mode or add a new cache provider. Spring method
+caching is independent of JPA entity caching and Hibernate L2.
+
+Before switching adapters, inventory all cache names, including every
+name in a grouped eviction. On the JCache path, provision those names
+in the intended raw manager before invoking the service. On the native
+path, check map policies for the same names. Do not expect values to
+move between stores when switching adapters.
+
+For stale reads after a write, check the proxy boundary and the
+[selected manager](cache-modes-maturity.md#method-caching-and-manager-selection)
+before changing expiration. An internal method call can bypass advice.
+The [external command bean](../example-spring-boot3/samples/cache-annotations/java/sample/catalog/CatalogCommands.java)
+crosses the proxy so the renamed title replaces its cached value and
+the next summary read reloads from the source. A source exception before
+mutation preserves warm entries in this example. A failure after a
+successful mutation requires application-specific recovery.
+
+### 0.40.0 local review
+
+The initial self-invocation probe returned the old cached title after
+the source changed. The [Boot 3 controls](../example-spring-boot3/samples/cache-annotations/test/sample/catalog/SpringCacheAnnotationTest.java)
+retain that negative case and check the external call on a different
+book. All seven sample cases passed on the final sources, alongside
+eleven mode tests and two multi-cluster isolation tests.
+
+The local stage contained ten main JARs and 350 files, manifest SHA-256
+`5502190f0de998695ce42a663518bc05f10563b5c4a61fed5534527d1fbcaeb8`.
+No sample classes were packaged. All nine JVM cells passed 264 tests
+(27 / 35 / 26 per Hazelcast line) and their logging probes. The
+[annotation suite](../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/SpringCacheAnnotationCompatibilityTest.java)
+contributed 36 tests. A duplicate XML report in a separate directory
+failed qualification as intended. All 28 frozen inputs matched their
+0.17.0 hashes.
+
+The Java 17 build passed with 909 module tests (including 78 HTTP)
+and 18 example tests. The five test kit cases included fresh mapped-port
+proof for `hazelcast/hazelcast:5.7.0`. API and Spring metadata findings
+matched [PR #44](#ci-confirmation-for-0390).
+
+The separate fenced-lock suite initially failed to initialize Mockito
+on Windows: Byte Buddy could not attach to the test JVM. All 27 controls
+passed after loading the existing Mockito 5.17.0 JAR as a startup agent
+for the local unit task. The experiment and CI configuration are unchanged.
+All eight upgrade verifier tests passed. The Maven verifier passed 42
+tests with one Windows symlink skip. Actual Maven builds, frozen upgrades,
+Boot 4 AOT and Linux native checks remain for the PR.
