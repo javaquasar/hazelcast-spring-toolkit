@@ -41,6 +41,7 @@ to ship one of them without including later work.
 | [0.36.0](plan-0.36.0.md) | Configure member maps in YAML | Validate exact map names and ownership before startup; prove expiration and size-based eviction independently of client Near Cache |
 | [0.37.0](plan-0.37.0.md) | Evaluate fenced locks for Spring applications | Verify Community refusal, then require licensed CP contention, session loss and stale-write rejection before a public API |
 | [0.38.0](plan-0.38.0.md) | Publish and consume typed events declaratively | Pair application-defined Spring publishers with existing topic listeners; verify Compact payloads, reconnect, failure and cleanup |
+| [0.39.0](plan-0.39.0.md) | Bound a caller's wait for a map read | One deadline, explicit offline retry, cancellation and a late-write control; no new global retry policy |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -461,7 +462,15 @@ and reliable topic annotations. The [0.38 verification plan](plan-0.38.0.md)
 separates wire type, projection updates, reconnect and subscription
 ownership. No second registrar or automatic Spring event bridge is added.
 
-## Proposed work after 0.38.0
+## 0.39.0 | Bounded reads and safe retries
+
+The [bounded lookup](../example-spring-boot3/samples/bounded-reads/README.md)
+separates startup and reconnect settings from a caller's time budget.
+The [0.39 verification plan](plan-0.39.0.md) covers expiry before
+dispatch, an optional second offline read and a late increment after
+the caller stops waiting. Retry decisions remain outside the starters.
+
+## Proposed work after 0.39.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -473,7 +482,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.39.0 | Bound retries and timeouts | Build on existing reconnect settings. Define one time budget, cancellation and safe retry rules; never replay ambiguous non-idempotent writes automatically. |
 | 0.40.0 | Simplify advanced caching with annotations | Compare with standard Spring Cache first. Prove a missing use case, proxy semantics, eviction and precedence on native and JCache paths. |
 | 0.41.0 | Trace operations with OpenTelemetry and improve diagnostics | Keep telemetry optional. Check context propagation, bounded labels, redaction and overhead; preserve existing meter and HTTP contracts. |
 | 0.42.0 | Measure and improve performance with JMH | Publish reproducible baselines, JVM settings, forks and allocation results. Separate local overhead from cluster latency and verify correctness after optimization. |

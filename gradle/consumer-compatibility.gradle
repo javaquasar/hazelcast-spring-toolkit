@@ -45,6 +45,7 @@ if (inventory(repository) != manifest) throw new GradleException('Staged consume
 configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { example ->
     sourceSets.test.java.srcDir(rootProject.file('gradle/consumer-tests/java'))
     sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic-events/java'))
+    sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bounded-reads/java'))
     if (override) {
         configurations.configureEach {
             resolutionStrategy.force "com.hazelcast:hazelcast:$expected", "com.hazelcast:hazelcast-spring:$expected"
@@ -180,6 +181,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def counts = [:].withDefault { 0 }
             def mapCases = []
             def topicCases = []
+            def budgetCases = []
             example.tasks.withType(Test).each { suite ->
                 if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
                     throw new GradleException("Missing suite: ${suite.path}")
@@ -197,6 +199,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         if (test.@classname.text() == 'io.github.javaquasar.hazelcast.toolkit.consumer.TopicEventCompatibilityTest') {
                             topicCases.add(test.@name.text())
                         }
+                        if (test.@classname.text() == 'io.github.javaquasar.hazelcast.toolkit.consumer.OperationBudgetCompatibilityTest') {
+                            budgetCases.add(test.@name.text())
+                        }
                     }
                 }
             }
@@ -207,6 +212,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             if (topicCases.sort() != ['failedWriterDoesNotRetry()', 'missingReaderCodec()',
                                      'ordinaryCompactEvent()', 'reliableCompactEvent()']) {
                 throw new GradleException("Missing, duplicate or unexpected topic event tests: $topicCases")
+            }
+            if (budgetCases.sort() != ['boundedBookLookup()', 'lateIncrementIsNotReplayed()']) {
+                throw new GradleException("Missing, duplicate or unexpected operation budget tests: $budgetCases")
             }
             required.each { test, minimum ->
                 if (counts[test] < minimum) throw new GradleException("Expected $minimum tests in $test; ran ${counts[test]}")

@@ -222,7 +222,7 @@ class Boot3ClientResilienceIntegrationTest {
         }
     }
 
-    private static ApplicationContextRunner contextRunner(String clusterName, int port, ReconnectMode mode) {
+    static ApplicationContextRunner contextRunner(String clusterName, int port, ReconnectMode mode) {
         return contextRunner(clusterName, port, mode, 45_000);
     }
 
@@ -271,7 +271,7 @@ class Boot3ClientResilienceIntegrationTest {
                 .containsEntry("connected", false).containsEntry("reason", "CLIENT_DISCONNECTED");
     }
 
-    private static List<LifecycleState> trackLifecycle(HazelcastInstance client) {
+    static List<LifecycleState> trackLifecycle(HazelcastInstance client) {
         List<LifecycleState> transitions = new CopyOnWriteArrayList<>();
         client.getLifecycleService().addLifecycleListener(event -> {
             switch (event.getState()) {
@@ -283,12 +283,12 @@ class Boot3ClientResilienceIntegrationTest {
         return transitions;
     }
 
-    private static List<HazelcastInstance> newClients(Set<HazelcastInstance> existingClients) {
+    static List<HazelcastInstance> newClients(Set<HazelcastInstance> existingClients) {
         return HazelcastClient.getAllHazelcastClients().stream()
                 .filter(client -> !existingClients.contains(client)).toList();
     }
 
-    private static HazelcastInstance startMember(String clusterName, int port, int seedPort) {
+    static HazelcastInstance startMember(String clusterName, int port, int seedPort) {
         Config config = new Config().setClusterName(clusterName);
         config.setProperty("hazelcast.shutdownhook.enabled", "false");
         config.setProperty("hazelcast.graceful.shutdown.max.wait", "3");
@@ -306,7 +306,7 @@ class Boot3ClientResilienceIntegrationTest {
         return Hazelcast.newHazelcastInstance(config);
     }
 
-    private static int portOf(HazelcastInstance member) {
+    static int portOf(HazelcastInstance member) {
         return member.getCluster().getLocalMember().getAddress().getPort();
     }
 
@@ -314,7 +314,7 @@ class Boot3ClientResilienceIntegrationTest {
         return "127.0.0.1:" + port;
     }
 
-    private static ConditionFactory eventually(String alias) {
+    static ConditionFactory eventually(String alias) {
         return await(alias).pollInterval(Duration.ofMillis(100)).atMost(Duration.ofSeconds(20));
     }
 

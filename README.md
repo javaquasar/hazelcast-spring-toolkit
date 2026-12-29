@@ -934,6 +934,18 @@ validates the effective delay pair, including any inherited default, before
 running user customizers. These settings apply only to toolkit-managed clients,
 not member mode, external instances or a replacement client factory.
 
+### Bounding a single read
+
+A connection timeout is not a request deadline. The [bounded book lookup](example-spring-boot3/samples/bounded-reads/README.md)
+uses one caller budget for queueing, map access, waiting and optional
+backoff. A miss returns an empty result; an offline client is an error.
+Only a completed offline read can be retried, once and by explicit choice.
+The example is application code, not a starter setting.
+
+Stopping the wait does not stop the remote operation. A timed-out
+increment can still commit. Reconcile an unknown write outcome before
+issuing another command; never put the whole service behind a blind retry.
+
 ### Client Customization
 
 Register `HazelcastClientConfigCustomizer` beans to extend the default config (TLS, connection retry, labels, etc.):
