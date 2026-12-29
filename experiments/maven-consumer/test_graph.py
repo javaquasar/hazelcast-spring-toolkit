@@ -71,7 +71,7 @@ class GraphTests(unittest.TestCase):
         }
         self.manifest.write_text(json.dumps(self.inventory), encoding="utf-8")
 
-    def select_profile(self, boot, *, with_core=True):
+    def select_profile(self, boot, *, with_core=True, minimal=False):
         self.boot = boot
         self.tree = {"groupId": "fixture", "artifactId": "consumer", "version": "1",
                      "type": "jar", "scope": "", "classifier": "", "children": []}
@@ -88,21 +88,33 @@ class GraphTests(unittest.TestCase):
             "3": ("3.5.7", "2.0.17", "1.5.20"),
             "4": ("4.0.0", "2.0.17", "1.5.21"),
         }[boot]
-        for artifact in ("spring-boot", "spring-boot-autoconfigure", "spring-boot-starter"):
-            self.dependency("org.springframework.boot", artifact, boot_version)
-        for artifact in ("hazelcast", "hazelcast-spring"):
-            self.dependency("com.hazelcast", artifact, "5.7.0")
-        self.dependency("javax.cache", "cache-api", "1.1.1")
+        base = self.dependency("org.springframework.boot", "spring-boot-starter", boot_version)
+        for artifact in ("spring-boot", "spring-boot-autoconfigure"):
+            self.move_under(self.dependency("org.springframework.boot", artifact, boot_version), base)
+        self.dependency("com.hazelcast", "hazelcast", "5.7.0")
+        if not minimal:
+            self.dependency("com.hazelcast", "hazelcast-spring", "5.7.0")
+            self.dependency("javax.cache", "cache-api", "1.1.1")
+        elif boot == "3":
+            cache_api = self.dependency("javax.cache", "cache-api", "1.1.1", "runtime")
+            self.move_under(cache_api, starter)
         if with_core:
             self.dependency(MICROMETER, "micrometer-core", CORE_VERSIONS[boot])
         if boot != "2":
             for artifact in ("micrometer-observation", "micrometer-commons"):
-                self.dependency(MICROMETER, artifact, CORE_VERSIONS[boot])
-        self.dependency("org.slf4j", "slf4j-api", slf4j)
-        self.dependency("ch.qos.logback", "logback-core", logback)
-        self.dependency("ch.qos.logback", "logback-classic", logback, entries={
+                node = self.dependency(MICROMETER, artifact, CORE_VERSIONS[boot])
+                if minimal:
+                    self.move_under(node, base)
+        self.move_under(self.dependency("org.slf4j", "slf4j-api", slf4j), base)
+        self.move_under(self.dependency("ch.qos.logback", "logback-core", logback), base)
+        classic = self.dependency("ch.qos.logback", "logback-classic", logback, entries={
             BINDER if boot == "2" else PROVIDER: "expected"
         })
+        self.move_under(classic, base)
+
+    def move_under(self, node, parent):
+        self.tree["children"].remove(node)
+        parent.setdefault("children", []).append(node)
 
     def toolkit(self, suffix, scope="compile"):
         artifact = "hazelcast-toolkit-" + suffix
@@ -132,10 +144,90 @@ class GraphTests(unittest.TestCase):
     def verify_stage(self, version=VERSION):
         return verify_stage(self.repo, self.manifest, sha(self.manifest), version)
 
-    def verify_graph(self, *, with_core=True, l2=False, jcache=True, transitive_api=False, adapter=False):
+    def verify_graph(self, *, with_core=True, l2=False, jcache=True, transitive_api=False, adapter=False, minimal=False):
         return verify_graph(self.repo, self.inventory, self.cache, VERSION, self.boot,
                             self.tree, self.compile_cp, self.runtime_cp, with_core=with_core, l2=l2, jcache=jcache,
-                            transitive_api=transitive_api, adapter=adapter)
+                            transitive_api=transitive_api, adapter=adapter, minimal=minimal)
+
+    def test_minimal_boots_keep_only_boot3_runtime_jcache_and_reviewed_logging(self):
+        for boot in ("2", "3", "4"):
+            with self.subTest(boot=boot):
+                self.select_profile(boot, with_core=False, minimal=True)
+                origins, report = self.verify_graph(with_core=False, minimal=True)
+                self.assertNotIn("hazelcast-spring", origins)
+                self.assertEqual(boot == "3", "cache-api" in origins)
+                if boot == "3":
+                    self.assertIn(origins["cache-api"], self.runtime_cp)
+                    self.assertNotIn(origins["cache-api"], self.compile_cp)
+                    self.assertIn({"gav": "javax.cache:cache-api:1.1.1", "scope": "runtime",
+                                   "sha256": sha(origins["cache-api"])}, report)
+                jar(origins["logback-classic"], {PROVIDER if boot == "2" else BINDER: "wrong"})
+                with self.assertRaisesRegex(ValueError, "Unexpected SLF4J provider"):
+                    self.verify_graph(with_core=False, minimal=True)
+
+    def test_minimal_requires_boot3_jcache_to_be_transitive_at_runtime(self):
+        self.select_profile("3", with_core=False, minimal=True)
+        starter = self.tree["children"][0]
+        api = starter["children"].pop()
+        with self.assertRaisesRegex(ValueError, "Missing selected.*cache-api"):
+            self.verify_graph(with_core=False, minimal=True)
+        self.tree["children"].append(api)
+        with self.assertRaisesRegex(ValueError, "Expected transitive.*JCache"):
+            self.verify_graph(with_core=False, minimal=True)
+        self.move_under(api, starter)
+        api["scope"] = "compile"
+        with self.assertRaisesRegex(ValueError, r"cache-api.*expected 1\.1\.1 \(runtime\)"):
+            self.verify_graph(with_core=False, minimal=True)
+
+    def test_minimal_rejects_optional_or_injected_jar_on_either_graph(self):
+        for scope in ("compile", "runtime"):
+            for group, artifact in (("com.hazelcast", "hazelcast-spring"), ("example", "injected"),
+                                    ("org.springframework.boot", "spring-boot-actuator"),
+                                    ("org.springframework", "spring-web")):
+                with self.subTest(scope=scope, artifact=artifact):
+                    self.select_profile("4", with_core=False, minimal=True)
+                    node = self.dependency(group, artifact, "4.0.0", scope)
+                    with self.assertRaisesRegex(ValueError, "minimal Maven direct dependencies.*" + artifact):
+                        self.verify_graph(with_core=False, minimal=True)
+                    self.move_under(node, self.tree["children"][0])
+                    with self.assertRaisesRegex(ValueError, "minimal Maven dependencies.*" + artifact):
+                        self.verify_graph(with_core=False, minimal=True)
+        self.select_profile("3", with_core=False, minimal=True)
+        yaml = self.dependency("org.yaml", "snakeyaml", "2.4")
+        self.move_under(yaml, self.tree["children"][1])
+        yaml["optional"] = "true"
+        with self.assertRaisesRegex(ValueError, "snakeyaml.*unexpected optional Maven dependency"):
+            self.verify_graph(with_core=False, minimal=True)
+
+    def test_minimal_rejects_wrong_starter_mixed_stage_and_project_substitution(self):
+        self.select_profile("2", with_core=False, minimal=True)
+        other = self.toolkit("spring-boot3")
+        with self.assertRaisesRegex(ValueError, "spring-boot3.*unexpected toolkit module"):
+            self.verify_graph(with_core=False, minimal=True)
+        self.tree["children"].remove(other)
+        self.runtime_cp.pop()
+        self.compile_cp.pop()
+        path = self.paths["hazelcast-toolkit-core"]
+        index = self.runtime_cp.index(path)
+        self.runtime_cp[index] = self.cache.parent / "project/build/classes"
+        with self.assertRaisesRegex(ValueError, "runtime classpath: unexpected origin"):
+            self.verify_graph(with_core=False, minimal=True)
+        self.runtime_cp[index] = path
+        jar(path, {"payload": "same coordinate from another stage"})
+        with self.assertRaisesRegex(ValueError, "core.*differs from staged jar"):
+            self.verify_graph(with_core=False, minimal=True)
+
+    def test_minimal_rejects_hidden_classes_or_classpath_in_an_allowed_jar(self):
+        self.select_profile("3", with_core=False, minimal=True)
+        for entries, error in (
+            ({"META-INF/MANIFEST.MF": "Manifest-Version: 1.0\nClass-Path: surprise.jar\n"}, "manifest Class-Path"),
+            ({"META-INF/versions/17/jakarta/persistence/Entity.class": "embedded"}, "unexpected optional class"),
+            ({"javax/cache/CacheManager.class": "embedded"}, "Unexpected JCache class"),
+        ):
+            with self.subTest(entries=entries):
+                jar(self.paths["hazelcast"], entries)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.verify_graph(with_core=False, minimal=True)
 
     def test_paired_adapter_is_explicit_and_spring_aligned(self):
         self.select_profile("3")

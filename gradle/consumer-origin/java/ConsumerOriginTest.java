@@ -10,6 +10,10 @@ class ConsumerOriginTest {
     @Test
     void loadsVerifiedArtifactsOnly() throws Exception {
         verify("hazelcast", "com.hazelcast.core.Hazelcast");
+        if (System.getProperty("minimal.boot") != null) {
+            verify("spring-boot", "org.springframework.boot.SpringApplication");
+            verify("logback-classic", org.slf4j.LoggerFactory.getILoggerFactory().getClass().getName());
+        }
         verify("hazelcast-spring", "com.hazelcast.spring.context.SpringManagedContext");
         String base = "io.github.javaquasar.hazelcast.toolkit.";
         String boot = System.getProperty("origin.boot");
@@ -21,7 +25,7 @@ class ConsumerOriginTest {
         verify("hazelcast-toolkit-spring-common", base + "spring.actuator.HazelcastToolkitDiagnostics");
         verify("hazelcast-toolkit-spring-common", base + "spring.cache.HazelcastJCacheManagerFactory");
         verify("hazelcast-toolkit-spring-boot" + boot, base + "springboot" + boot + ".config.HazelcastToolkitAutoConfiguration");
-        if (boot.equals("3")) {
+        if (boot.equals("3") && System.getProperty("minimal.boot") == null) {
             verify("hazelcast-toolkit-test", base + "test.HazelcastTestCluster");
         }
     }
@@ -35,7 +39,7 @@ class ConsumerOriginTest {
             return;
         }
         assertEquals(1, origins.size(), () -> type + ": " + origins);
-        // Minimal Boot 4 omits Micrometer and JCache. Check their class resources without linking them.
+        // Check optional integration resources without linking their absent dependencies.
         if (System.getProperty("origin.hazelcast-spring") == null &&
                 (module.endsWith("metrics-spring") || module.endsWith("spring-common"))) {
             var resource = (JarURLConnection) origins.get(0).openConnection();

@@ -1,6 +1,21 @@
 {
   "properties": [
     {
+      "name": "hazelcast.client.cluster-name",
+      "type": "java.lang.String",
+      "description": "Client cluster name. A nonblank hazelcast.toolkit.cluster-name takes precedence."
+    },
+    {
+      "name": "hazelcast.client.network.cluster-members",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Client seed addresses. A nonempty hazelcast.toolkit.network.seed-members list takes precedence."
+    },
+    {
+      "name": "hazelcast.client.network.smart-routing",
+      "type": "java.lang.Boolean",
+      "description": "Connect to all members (true) or route through a single member (false). Applies only to clients."
+    },
+    {
       "name": "hazelcast.toolkit.multi-client.enabled",
       "type": "java.lang.Boolean",
       "defaultValue": false,

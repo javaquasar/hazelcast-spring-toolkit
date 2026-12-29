@@ -8,9 +8,7 @@ def usePublishedToolkit = providers.gradleProperty('usePublishedToolkit')
 def toolkitReleaseVersion = providers.gradleProperty('toolkitReleaseVersion')
         .orElse(version.toString())
 
-sourceSets {
-    minimalTest
-}
+apply from: rootProject.file('gradle/first-start.gradle')
 
 dependencies {
     def starter = usePublishedToolkit.get()
@@ -29,21 +27,6 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testCompileOnly 'com.fasterxml.jackson.core:jackson-annotations'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-
-    minimalTestImplementation platform("org.springframework.boot:spring-boot-dependencies:${springBoot4Version}")
-    minimalTestImplementation starter
-    minimalTestImplementation 'org.springframework.boot:spring-boot-starter'
-    minimalTestImplementation 'org.junit.jupiter:junit-jupiter'
-    minimalTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-def minimalConsumer = tasks.register('minimalTest', Test) {
-    testClassesDirs = sourceSets.minimalTest.output.classesDirs
-    classpath = sourceSets.minimalTest.runtimeClasspath
-}
-
-tasks.named('test') {
-    dependsOn minimalConsumer
 }
 
 application {

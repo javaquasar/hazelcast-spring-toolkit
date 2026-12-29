@@ -40,6 +40,7 @@ if (!providers.gradleProperty('usePublishedToolkit').getOrElse('false').toBoolea
 def expected = override ?: '5.7.0'
 def repository = file(providers.gradleProperty('toolkitStagingRepo').get())
 def manifest = new JsonSlurper().parse(new File(repository.parentFile, 'consumer-manifest.json'))
+def firstStart = new JsonSlurper().parse(file('gradle/first-start-classpath.json'))
 if (inventory(repository) != manifest) throw new GradleException('Staged consumer repository differs from manifest')
 
 configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { example ->
@@ -64,6 +65,26 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     throw new GradleException("Unexpected JMH in staged ${example.name} ${cfg.name}")
                 }
                 def toolkit = artifacts.findAll { it.moduleVersion.id.group == 'io.github.javaquasar' }
+                if (cfg.name.startsWith('minimalTest')) {
+                    def line = example.name[-1]
+                    def boot = example.property("springBoot${line}Version")
+                    def scope = cfg.name == 'minimalTestRuntimeClasspath' ? 'runtime' : 'compile'
+                    def approved = (firstStart.common + firstStart[scope] + firstStart[line].both +
+                            firstStart[line][scope] + ["io.github.javaquasar:hazelcast-toolkit-spring-boot$line".toString()]) as Set
+                    def actual = artifacts.collect { jar ->
+                        def id = jar.moduleVersion.id
+                        if (id.group == 'org.springframework.boot' && id.version != boot) {
+                            throw new GradleException("Unexpected first-start Boot version: $id")
+                        }
+                        "${id.group}:${id.name}".toString()
+                    }
+                    if (actual.size() != approved.size() || (actual as Set) != approved ||
+                            cfg.files != (artifacts*.file as Set) ||
+                            (scope == 'compile' && example.tasks.compileMinimalTestJava.classpath.files != cfg.files)) {
+                        throw new GradleException("Unexpected ${cfg.name} graph or files: " +
+                                "added ${actual - approved}, missing ${approved - actual}")
+                    }
+                }
                 if (!toolkit.any { it.name == "hazelcast-toolkit-${example.name - 'example-'}" }) {
                     throw new GradleException("Missing starter on ${cfg.name}")
                 }
@@ -110,8 +131,15 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def jars = cfg.resolvedConfiguration.resolvedArtifacts
             systemProperty 'origin.boot', example.name[-1]
             jars.findAll { it.moduleVersion.id.group == 'io.github.javaquasar' ||
-                    it.name in ['hazelcast', 'hazelcast-spring'] }.each { jar ->
+                    it.name in ['hazelcast', 'hazelcast-spring', 'spring-boot', 'logback-classic'] }.each { jar ->
                 systemProperty "origin.${jar.name}", jar.file.canonicalPath
+            }
+            if (suite.name == 'minimalTest') {
+                def inventoryFile = layout.buildDirectory.file('first-start/runtime.json').get().asFile
+                inventoryFile.parentFile.mkdirs()
+                inventoryFile.text = JsonOutput.toJson(jars.collectEntries {
+                    [(it.moduleVersion.id.toString()): digest(it.file)]
+                })
             }
         }
     }
@@ -170,7 +198,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             }
         }
         doLast {
-            def required = [ConsumerOriginTest: 1, HazelcastCompatibilityTest: 8]
+            def required = [ConsumerOriginTest: 2, MinimalConsumerTest: 1, HazelcastCompatibilityTest: 8]
             switch (example.name) {
                 case 'example-spring-boot2':
                     required += [ExampleSpringBoot2HibernateL2Test: 2, ExampleSpringBoot2PublishedArtifactSmokeTest: 1,
@@ -183,7 +211,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                                  ExampleSpringBoot3MemberSmokeTest: 1, ExampleSpringBoot3CompactScanningTest: 1]
                     break
                 case 'example-spring-boot4':
-                    required += [ExampleSpringBoot4SmokeTest: 1, MinimalConsumerTest: 1, ConsumerOriginTest: 2]
+                    required += [ExampleSpringBoot4SmokeTest: 1]
                     break
             }
             def counts = [:].withDefault { 0 }
@@ -191,17 +219,25 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def topicCases = []
             def budgetCases = []
             def annotationCases = []
+            def minimalCases = []
             example.tasks.withType(Test).each { suite ->
                 if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
                     throw new GradleException("Missing suite: ${suite.path}")
                 }
                 fileTree(suite.reports.junitXml.outputLocation).matching { include 'TEST-*.xml' }.each { report ->
                     def xml = new XmlSlurper().parse(report)
+                    if (suite.name == 'minimalTest' && xml.@name.text() == 'firststart.MinimalConsumerTest'
+                            && !xml.'system-out'.text().readLines().contains('FIRST_START_OK')) {
+                        throw new GradleException("Missing first-start completion marker: $report")
+                    }
                     if (xml.testcase.any { it.skipped.size() || it.failure.size() || it.error.size() }) {
                         throw new GradleException("Skipped or failed consumer test: $report")
                     }
                     counts[xml.@name.text().tokenize('.').last()] += xml.testcase.size()
                     xml.testcase.each { test ->
+                        if (suite.name == 'minimalTest') {
+                            minimalCases.add(test.@classname.text() + '.' + test.@name.text())
+                        }
                         if (test.@classname.text() == 'io.github.javaquasar.hazelcast.toolkit.consumer.MemberMapCompatibilityTest') {
                             mapCases.add(test.@name.text())
                         }
@@ -216,6 +252,11 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         }
                     }
                 }
+            }
+            if (minimalCases.sort() != ['ConsumerOriginTest.loadsVerifiedArtifactsOnly()',
+                                        'firststart.MinimalConsumerTest.memberStartsWithoutOptionalIntegrations()',
+                                        'firststart.MinimalConsumerTest.rejectsFixedPortsAndDiscoveryBeforeStartup()']) {
+                throw new GradleException("Missing, duplicate or unexpected first-start tests: $minimalCases")
             }
             if (mapCases.sort() != ['lfuEvictsInsertedKey()', 'lruEvictsInsertedKey()',
                                    'maxIdleExpiresOnlyInactiveKey()', 'ttlExpiresDespiteReads()']) {

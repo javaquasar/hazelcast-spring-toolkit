@@ -1,7 +1,8 @@
 # 0.43.0 plan: qualify one Boot 4 Native Image client
 
-**Status: experimental snapshot; not qualified or released.** Two
-independent Linux CI builds and their comparison are pending. Base: main
+**Status: merged in [PR #48](upgrade-guide.md#ci-confirmation-for-0430),
+not released.** Both Linux builds and their comparison passed. The
+recipe remains experimental. Base: main
 `519f740c91294d4fdcd61ef8e62af912fcd99652` after
 [PR #47](upgrade-guide.md#ci-confirmation-for-0420).
 [Roadmap](roadmap-to-1.0.md#0430--boot-4-native-image-client)

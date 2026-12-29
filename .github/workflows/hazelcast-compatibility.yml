@@ -30,6 +30,8 @@ on:
       - "experiments/fenced-lock/**"
       - "experiments/upgrade/**"
       - "experiments/maven-consumer/**"
+      - "experiments/first-start/**"
+      - "README.md"
 
 permissions:
   contents: read
@@ -126,7 +128,7 @@ jobs:
           echo "$SHA512  maven.tar.gz" | sha512sum -c -
           tar -xzf maven.tar.gz
           echo "$PWD/apache-maven-3.9.11/bin" >> "$GITHUB_PATH"
-      - name: Verify each starter with and without Micrometer core
+      - name: Verify minimal startup and the full Maven consumer matrix
         env:
           DIGEST: ${{ needs.stage.outputs.digest }}
           VERSION: ${{ needs.stage.outputs.version }}
@@ -441,6 +443,24 @@ jobs:
           ./gradlew ":example-spring-boot${BOOT}:qualifyConsumer" "-PreleaseVersion=$VERSION" \
             -PusePublishedToolkit=true -PtoolkitStagingRepo=build/development-repo \
             -PverifyConsumer=true -PapiPython=python3 "${args[@]}" --rerun-tasks
+      - name: Reject injected first-start dependencies
+        if: matrix.boot == 3 && matrix.hazelcast == '5.7.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for fault in file module; do
+            scope=Compile
+            if [[ "$fault" == module ]]; then scope=Runtime; fi
+            log="$RUNNER_TEMP/first-start-$fault.log"
+            if ./gradlew :example-spring-boot3:verifyConsumerClasspath \
+                -I experiments/first-start/unexpected-dependency.init.gradle "-DfirstStartFault=$fault" \
+                -PusePublishedToolkit=true -PtoolkitStagingRepo=build/development-repo \
+                -PverifyConsumer=true > "$log" 2>&1; then
+              echo "Accepted unexpected $fault dependency" >&2
+              exit 1
+            fi
+            grep -F "Unexpected minimalTest${scope}Classpath graph or files" "$log"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -448,7 +468,14 @@ jobs:
           path: |
             example-spring-boot${{ matrix.boot }}/build/test-results/**/*.xml
             example-spring-boot${{ matrix.boot }}/build/logging/report.json
+            example-spring-boot${{ matrix.boot }}/build/first-start/runtime.json
             build/consumer-manifest.json
+      - name: Run the README demo after qualification without cleaning
+        if: matrix.boot == 3 && matrix.hazelcast == '5.7.0'
+        run: |
+          ./gradlew :example-spring-boot3:minimalTest --rerun
+          test -f example-spring-boot3/build/test-results/minimalTest/TEST-firststart.MinimalConsumerTest.xml
+          test ! -f example-spring-boot3/build/test-results/minimalTest/TEST-ConsumerOriginTest.xml
 
   tracing:
     name: Boot 3 tracing / Hazelcast ${{ matrix.hazelcast }}

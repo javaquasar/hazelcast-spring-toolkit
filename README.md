@@ -35,35 +35,83 @@ Spring Boot gives you the foundation.
 
 ---
 
-## Quick Start (Spring Boot 3)
+## Quick Start
+
+Use Java 17 and **one** starter matching your application's Boot line.
+The versions below describe the development snapshot, not a Central release.
+
+| Spring Boot BOM | Toolkit starter (group `io.github.javaquasar`) |
+|---|---|
+| 2.7.18 | `hazelcast-toolkit-spring-boot2` |
+| 3.5.7 | `hazelcast-toolkit-spring-boot3` |
+| 4.0.0 | `hazelcast-toolkit-spring-boot4` |
+
+### First run without a cluster
+
+The [first-start application](experiments/first-start/src/main/java/firststart/FirstStart.java)
+runs a local member twice, writes and reads a map entry, then checks that
+closing each Spring context stops its member. No external server or
+optional Spring Cache integration is needed. The Java customizer restricts
+the member to loopback. The matching [application.yml](experiments/first-start/src/main/resources/application.yml)
+uses a new cluster name and an OS-assigned port for each run:
 
 ```yaml
 hazelcast:
   toolkit:
-    cluster-name: dev
-    enterprise-license-key: ${HZ_ENTERPRISE_LICENSE_KEY:}   # optional, Hazelcast Enterprise only
-    network:
-      seed-members:
-        - 127.0.0.1:5701
     instance:
-      mode: client                         # default: client | member | none
-    compact:
-      base-package: com.example.app.model   # @HzCompact classes
-    client:
-      base-name: hz.client                  # optional smart naming
-  client:
-    network:
-      smart-routing: true                  # client-only setting
+      mode: member
+    cluster-name: first-start-${random.uuid}
+    member:
+      network:
+        port: 0
+        join:
+          auto-detection-enabled: false
+          multicast-enabled: false
 ```
 
-### 1. Add the dependency
+From the repository root, run one of these commands for Boot 3. Change
+`3` to `2` or `4` for another line. The Gradle test checks the same
+application that Maven compiles in a fresh directory.
 
-**Gradle:**
+```bash
+./gradlew :example-spring-boot3:minimalTest --rerun
+```
+
+For Maven 3.9.11 use Bash, Python 3 and a fresh checkout. The Gradle
+wrapper stages the ten unpublished toolkit modules locally; Maven
+resolves them from that stage. No signing or deployment is involved.
+
+```bash
+set -euo pipefail
+./gradlew stageCompatibility
+python3 -B experiments/maven-consumer/verify.py --minimal-only --profiles boot3 \
+  --repo build/development-repo --manifest build/consumer-manifest.json \
+  --digest "$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)" \
+  --version "$(sed -n 's/^version=//p' gradle.properties)" --revision "$(git rev-parse HEAD)"
+```
+
+A successful run produces a passing Gradle test or a `boot3: passed`
+report under `build/first-start/`. The isolated member configuration is
+for this example only. **Client mode remains the default.**
+
+### Add the starter to an application
+
+These Boot 3 snippets assume the Boot 3.5.7 BOM and a `toolkitVersion`
+(Gradle) or `toolkit.version` (Maven) available from your repository.
+Use the matching BOM and starter above for other lines. For the snapshot
+use the local stage. Do not mix in the toolkit's project classes.
+
 ```groovy
-implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:<version>'
+implementation 'org.springframework.boot:spring-boot-starter'
+implementation "io.github.javaquasar:hazelcast-toolkit-spring-boot3:${toolkitVersion}"
 ```
 
-**Maven** (Spring Boot 3.5.7 BOM imported, Java 17):
+With Maven, pin Hazelcast explicitly so the Boot BOM does not select an
+older version. The [fixture POM](experiments/maven-consumer/pom.xml) does
+this through dependency management. Its minimal profile does not add
+`hazelcast-spring` or a direct JCache dependency. Boot 3 still brings
+`javax.cache:cache-api` transitively at runtime.
+
 ```xml
 <dependencies>
     <dependency>
@@ -80,42 +128,13 @@ implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:<version>'
         <artifactId>hazelcast</artifactId>
         <version>5.7.0</version>
     </dependency>
-    <dependency>
-        <groupId>com.hazelcast</groupId>
-        <artifactId>hazelcast-spring</artifactId>
-        <version>5.7.0</version>
-    </dependency>
-    <dependency>
-        <groupId>javax.cache</groupId>
-        <artifactId>cache-api</artifactId>
-    </dependency>
 </dependencies>
 ```
 
-Set `toolkit.version` to an available release. For a local snapshot, use
-the [Maven consumer fixture](experiments/maven-consumer/pom.xml) and
-[verification commands](docs/plan-0.34.0.md#delivery-and-verification).
-The fixture manages both Hazelcast versions explicitly so an imported
-Boot BOM cannot select an older pair. It leaves the logging stack to Boot.
-The example assumes the optional Near Cache metrics behavior introduced
-in 0.30.0. For Boot 2 and 3 on the 0.29.0 snapshot, include
-`io.micrometer:micrometer-core` even with metrics off. See the
-[upgrade notes](docs/upgrade-guide.md#optional-micrometer-core).
-
-Published Maven artifact IDs use the `hazelcast-toolkit-*` prefix, for example:
-
-- `io.github.javaquasar:hazelcast-toolkit-spring-boot2`
-- `io.github.javaquasar:hazelcast-toolkit-spring-boot3`
-- `io.github.javaquasar:hazelcast-toolkit-spring-boot4`
-
-See [docs/compatibility-matrix.md](docs/compatibility-matrix.md) for the current
-Boot, Spring Framework, Hibernate, Hazelcast, and JPA namespace support matrix.
-The 0.19.0 development line keeps Hazelcast 5.7.0 as the default. See
-[older runtime configuration](docs/compatibility-matrix.md#selecting-an-older-runtime)
-before pinning 5.5.0 or 5.6.0, especially when using Hazelcast Spring.
-
-For an existing 0.17.0 application, see the [upgrade guide](docs/upgrade-guide.md)
-for a toolkit-only rehearsal and optional Compact scanner migration.
+See the [compatibility matrix](docs/compatibility-matrix.md) for
+[older Hazelcast versions](docs/compatibility-matrix.md#selecting-an-older-runtime)
+and the [upgrade guide](docs/upgrade-guide.md) for 0.17.0, historical
+Micrometer requirements and the Boot 2 logging migration.
 
 ### Companion Dependencies in Real Consumer Apps
 
@@ -170,30 +189,35 @@ Practical rule:
   dependencies above explicitly instead of assuming the starter is a single-jar
   distribution
 
-### 2. Configure `application.yml`
+### Connect to an existing cluster
 
-Minimal configuration — connects to a local Hazelcast node:
+In your application, replace the demo configuration with the following
+client configuration. Start a member of cluster `dev` on `127.0.0.1:5701`
+first, or supply your cluster name and addresses. Do not copy the demo's
+member-only assertions or loopback customizer into your client.
 
 ```yaml
-spring:
-  application:
-    name: my-service
-
 hazelcast:
   toolkit:
     cluster-name: dev
-    enterprise-license-key: ${HZ_ENTERPRISE_LICENSE_KEY:}   # optional, Hazelcast Enterprise only
     network:
       seed-members:
         - 127.0.0.1:5701
-    instance:
-      mode: client                         # default
-    compact:
-      base-package: com.example.app.model   # package containing @HzCompact classes
-  client:
-    network:
-      smart-routing: true
 ```
+
+### Troubleshoot first startup
+
+| Symptom | Ignored key | Use instead |
+|---|---|---|
+| A client starts instead of a member | `hazelcast.toolkit.instance-mode` | `hazelcast.toolkit.instance.mode` |
+| Shared addresses do not take effect | `hazelcast.toolkit.network.cluster-members` | `hazelcast.toolkit.network.seed-members` |
+| A client ignores its address list | `hazelcast.client.network.seed-members` | `hazelcast.client.network.cluster-members` or the shared list above |
+
+Since the 0.44 development milestone, the starter warns about these
+specific spellings before creating its own instance. It never uses the
+misspelled values. A nonempty shared list takes precedence over the
+client-only list. See [startup diagnostics](docs/upgrade-guide.md#0440-first-startup)
+for scope, exceptions and migration notes.
 
 ### Hazelcast Instance Mode
 

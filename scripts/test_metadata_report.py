@@ -119,6 +119,33 @@ class ReportTest(unittest.TestCase):
         self.assertEqual({"missing-resource", "missing-client-key"},
                          {i["category"] for i in self.check() if i["blocking"]})
 
+    def test_candidate_first_start_descriptions_belong_to_final_owner(self):
+        self.contract["firstStartTypes"] = {self.key: "java.lang.Boolean"}
+        self.assertIn("missing-startup-description", self.blocking())
+        self.assertFalse(self.blocking("previous"))
+        for starter in STARTERS:
+            self.inventory[starter][FINAL]["properties"][self.key]["description"] = "Client routing."
+        self.assertFalse(self.blocking())
+        item = self.inventory[STARTERS[1]][FINAL]["properties"][self.key]
+        self.inventory[STARTERS[1]][ADDITIONAL] = {"properties": {self.key: item.copy()}}
+        item["description"] = "   "
+        self.assertIn("missing-startup-description", self.blocking())
+        item["type"] = "java.lang.String"
+        self.assertIn("unexpected-startup-type", self.blocking())
+
+    def test_candidate_mode_requires_the_runtime_hint_and_all_options(self):
+        key = "hazelcast.toolkit.instance.mode"
+        self.contract["firstStartTypes"] = {key: "Mode"}
+        self.runtime[key] = {"type": "Mode", "description": "Startup mode."}
+        self.assertIn("unexpected-startup-modes", self.blocking())
+        values = [{"value": v, "description": v} for v in ("CLIENT", "MEMBER", "NONE")]
+        self.inventory[RUNTIME][FINAL]["hints"] = {key: {"values": values}}
+        self.assertFalse(self.blocking())
+        self.inventory[BOOT2][FINAL]["properties"][key] = {"type": "Mode"}
+        self.assertFalse(self.blocking())
+        values.pop()
+        self.assertIn("unexpected-startup-modes", self.blocking())
+
 
 if __name__ == "__main__":
     unittest.main()

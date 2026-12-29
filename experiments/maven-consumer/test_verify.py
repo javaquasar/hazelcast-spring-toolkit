@@ -1,11 +1,13 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from subprocess import CalledProcessError, CompletedProcess
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
-from verify import check_child, check_reports, maven, read_report, verify_variant
+from verify import build, check_child, check_reports, maven, probe, read_report, variants_for, verify_variant
 
 
 class EvidenceTest(unittest.TestCase):
@@ -49,7 +51,95 @@ class EvidenceTest(unittest.TestCase):
                                                   results={"adapter-default": "passed"})
             for name, mode in (("with-core", "imap-api"), ("nocache-with-core", "imap-free")):
                 variants[name]["results"][mode] = dict(before=1, after=6, counterBefore=1.0, counterAfter=6.0)
+            variants["minimal"] = dict(variants["no-core"], variant="minimal", results={
+                "first-start": {"marker": "FIRST_START_OK", "run": "unique", "boot": profile[-1]}})
             self.reports.append(dict(**self.identity, profile=profile, status="passed", variants=variants))
+
+    def test_minimal_only_cannot_replace_the_full_matrix(self):
+        for report in self.reports:
+            report["variants"] = {"minimal": report["variants"]["minimal"]}
+        check_reports(self.reports, self.profiles, self.identity, minimal_only=True)
+        with self.assertRaisesRegex(ValueError, "variant"):
+            check_reports(self.reports, self.profiles, self.identity)
+
+    def test_require_three_fresh_first_start_results(self):
+        check_reports(self.reports, self.profiles, self.identity)
+        self.assertEqual(29, sum(len(report["variants"]) for report in self.reports))
+        for report in self.reports:
+            variants = report["variants"]
+            lane = variants.pop("minimal")
+            with self.assertRaisesRegex(ValueError, "variant"):
+                check_reports(self.reports, self.profiles, self.identity)
+            variants["minimal"] = lane
+            proof = lane["results"]["first-start"]
+            for bad in (None, "passed", dict(proof, run="other"), dict(proof, boot="1")):
+                lane["results"]["first-start"] = bad
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "first-start"):
+                    check_reports(self.reports, self.profiles, self.identity)
+            lane["results"]["first-start"] = proof
+
+    def test_first_start_requires_exact_marker_and_fresh_origin_proof(self):
+        marker = "FIRST_START_OK\n"
+        origins = "FIRST_START_ORIGINS_OK 3 run\n"
+        self.assertEqual({"marker": "FIRST_START_OK", "boot": "3", "run": "run"},
+                         check_child(CompletedProcess([], 0, "Spring logs\n" + marker + origins, ""),
+                                     "3", "run", "first-start"))
+        for bad in (marker, origins, marker * 2 + origins, marker + origins * 2,
+                    marker + origins.replace("run", "old"), marker + origins.replace("3", "2"),
+                    marker.rstrip() + " extra\n" + origins):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "first.start"):
+                check_child(CompletedProcess([], 0, bad, ""), "3", "run", "first-start")
+        with self.assertRaises(CalledProcessError):
+            check_child(CompletedProcess([], 1, marker + origins, ""), "3", "run", "first-start")
+
+    @patch("verify.maven", return_value="Apache Maven 3.9.11 fixture\nJava version: 17.0.1")
+    @patch("verify.execute", return_value=CompletedProcess([], 0, "FIRST_START_OK\nFIRST_START_ORIGINS_OK 3 run\n", ""))
+    def test_minimal_build_and_launch_use_only_shared_sources_and_real_runtime_list(self, execute, mvn):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            work = root / "isolated"
+            work.mkdir()
+            shared = root / "experiments/first-start/src/main"
+            sources = {"java/firststart/FirstStart.java": b"shared source", "resources/application.yml": b"shared YAML"}
+            for name, contents in sources.items():
+                path = shared / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(contents)
+            env = {"JAVA_HOME": "jdk"}
+            with patch("verify.ROOT", root):
+                build(work, work / "cache", root / "stage", "0.44.0-SNAPSHOT", "3",
+                      {"springBoot3Version": "3.5.7", "hazelcastVersion": "5.7.0"}, env,
+                      variants_for("3")["minimal"])
+            self.assertEqual({**sources, "java/mavenfirststart/Launcher.java":
+                              (Path(__file__).parent / "minimal/Launcher.java").read_bytes()},
+                             {p.relative_to(work / "src/main").as_posix(): p.read_bytes()
+                              for p in (work / "src/main").rglob("*") if p.is_file()})
+            args = mvn.call_args.args[1]
+            self.assertEqual(["-Pboot3"], [arg for arg in args if arg.startswith("-P")])
+            self.assertIn("-Dminimal", args)
+            self.assertIn("--ignore-transitive-repositories", args)
+            self.assertEqual("process-classes", args[-1])
+            self.assertEqual("<settings/>", (work / "settings.xml").read_text(encoding="utf-8"))
+
+            pom = ET.parse(work / "pom.xml").getroot()
+            self.assertEqual(["${starter}", "spring-boot-starter", "hazelcast"],
+                             [dep.text for dep in pom.findall("{*}dependencies/{*}dependency/{*}artifactId")])
+            rich = next(p for p in pom.findall("{*}profiles/{*}profile") if p.findtext("{*}id") == "with-hazelcast-spring")
+            self.assertEqual("!minimal", rich.findtext("{*}activation/{*}property/{*}name"))
+
+            classes = work / "target/classes"
+            classes.mkdir(parents=True)
+            config = classes / "application.yml"
+            config.write_bytes(sources["resources/application.yml"])
+            runtime = [work / "starter.jar", work / "boot.jar", work / "cache-api.jar"]
+            probe(work, "3", {"cache-api": runtime[-1]}, runtime, env, "first-start", run="run")
+            launch = execute.call_args.args[2]
+            self.assertEqual(os.pathsep.join(map(str, [classes, *runtime])), launch[launch.index("-cp") + 1])
+            self.assertEqual(["mavenfirststart.Launcher", "3", "3.5.7", "run"], launch[-4:])
+            config.write_bytes(b"not the shared YAML")
+            with self.assertRaisesRegex(ValueError, "application.yml changed"):
+                probe(work, "3", {}, runtime, env, "first-start", run="run")
+            execute.assert_called_once()
 
     def test_paired_evidence_is_fresh_and_directional(self):
         sample = "PAIR_OK 3 run pair-free 2 5 1 8 1 1 2 8 0\n"

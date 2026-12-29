@@ -81,7 +81,7 @@
       "name": "hazelcast.toolkit.cluster-name",
       "type": "java.lang.String",
       "defaultValue": "",
-      "description": "Shared cluster name for client and member modes. Overrides the legacy mode-specific cluster-name properties when set."
+      "description": "Shared cluster name. A nonblank value overrides hazelcast.client.cluster-name and hazelcast.toolkit.member.cluster-name."
     },
     {
       "name": "hazelcast.toolkit.enterprise-license-key",
@@ -92,7 +92,7 @@
     {
       "name": "hazelcast.toolkit.network.seed-members",
       "type": "java.util.List<java.lang.String>",
-      "description": "Shared seed member addresses used for client connections and member TCP/IP discovery."
+      "description": "Shared seed addresses. A nonempty list overrides hazelcast.client.network.cluster-members and hazelcast.toolkit.member.network.join.tcp-ip-members."
     },
     {
       "name": "hazelcast.toolkit.compact.base-package",

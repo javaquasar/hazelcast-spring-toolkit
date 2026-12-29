@@ -49,6 +49,14 @@
       "hibernate.l2.use-statistics": false
     }
   },
+  "firstStartTypes": {
+    "hazelcast.toolkit.instance.mode": "io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Instance$Mode",
+    "hazelcast.toolkit.cluster-name": "java.lang.String",
+    "hazelcast.toolkit.network.seed-members": "java.util.List<java.lang.String>",
+    "hazelcast.client.cluster-name": "java.lang.String",
+    "hazelcast.client.network.cluster-members": "java.util.List<java.lang.String>",
+    "hazelcast.client.network.smart-routing": "java.lang.Boolean"
+  },
   "candidateRuntimeTypes": {
     "member.maps": "java.util.List<io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties>"
   },

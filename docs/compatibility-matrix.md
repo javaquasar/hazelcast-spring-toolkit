@@ -15,6 +15,17 @@ Java 17 or newer.
 | `hazelcast-toolkit-spring-boot3` | `3.x` | `6.2.x` | `jakarta.persistence` | `6.6.x` | Main modern starter line and example target. |
 | `hazelcast-toolkit-spring-boot4` | `4.0.x` | `7.0.x` | `jakarta.persistence` | `7.1.x` | Tested with the Boot 4 dependency platform and a standalone consumer. |
 
+## Minimal first startup
+
+The [0.44 first-start recipe](../README.md#first-run-without-a-cluster)
+uses the Boot base starter and matching toolkit starter on Java 17.
+The Gradle matrix exercises the isolated member on Hazelcast 5.5.0,
+5.6.0 and 5.7.0; the separate Maven profiles pin 5.7.0. None includes
+Hazelcast Spring, JPA, Micrometer core, Actuator or web integration.
+Boot 3 includes the JCache API at runtime, unlike Boot 2 and 4.
+See [startup diagnostics](upgrade-guide.md#0440-first-startup) for the
+specific key spellings checked before the factory call.
+
 ## Application Logging
 
 The 0.34.0 development candidate checks these default logging stacks
@@ -122,7 +133,7 @@ Boot 4 type. The exclusion disables automatic object export, not native
 Spring Cache. Applications relying on that exporter should stay on the
 default combination. Do not apply this workaround globally. The toolkit
 does not inject it. Boot 3 needs it only in the example's tests, while
-Boot 4's minimal profile runs without Hazelcast Spring.
+all three minimal profiles run without Hazelcast Spring.
 
 Keep source code on public Hazelcast APIs available in `5.7.0`. Do not use
 `@Beta`, `@EvolvingApi`, `@PrivateApi`, `impl`, or `internal` Hazelcast types in
@@ -262,7 +273,7 @@ with `hazelcast-spring`.
 
 The [Boot 4 Native Image catalog client](../experiments/boot4-native-client/README.md)
 is an experiment outside this JVM matrix. [C3 remains experimental](aot-native-decision.md#0420-evidence-and-0430-scope)
-pending two independent Linux CI builds and their comparison.
+despite the [successful Linux build comparison](upgrade-guide.md#ci-confirmation-for-0430).
 
 The starter and example test tasks check the actual runtime JARs against
 `springBoot4Version`, including files added outside dependency resolution.

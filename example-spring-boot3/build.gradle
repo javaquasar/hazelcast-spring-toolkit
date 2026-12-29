@@ -2,6 +2,8 @@ plugins {
     id 'application'
 }
 
+apply from: rootProject.file('gradle/first-start.gradle')
+
 def exampleTestRunId = providers.provider { Long.toString(System.currentTimeMillis()) }
 def usePublishedToolkit = providers.gradleProperty('usePublishedToolkit')
         .map { it.toBoolean() }
