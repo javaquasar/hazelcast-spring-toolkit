@@ -1,6 +1,6 @@
 # 0.41.0 plan: optional OpenTelemetry tracing for a map lookup
 
-**Status: [implemented as a test-only sample](upgrade-guide.md#optional-lookup-tracing-in-0410), not released.** Base:
+**Status: [test-only sample merged in PR #46](upgrade-guide.md#ci-confirmation-for-0410), not released.** Base:
 [PR #45](upgrade-guide.md#ci-confirmation-for-0400), main
 `8ba34068471956155c4265de19a9cc3f97b9c626`.
 [Roadmap](roadmap-to-1.0.md#0410--optional-opentelemetry-tracing)

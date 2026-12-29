@@ -10,6 +10,9 @@ on:
       - "scripts/api_*.py"
       - "scripts/check_meter_tests.py"
       - "scripts/check_testkit_container.py"
+      - "scripts/*tracing*.py"
+      - "scripts/tracing-report/**"
+      - "experiments/lookup-jmh/**"
       - "scripts/test_testkit*.py"
       - "scripts/check_http_tests.py"
       - "scripts/test_http_checks.py"
@@ -362,21 +365,101 @@ jobs:
             example-spring-boot${{ matrix.boot }}/build/logging/report.json
             build/consumer-manifest.json
 
+  tracing:
+    name: Boot 3 tracing / Hazelcast ${{ matrix.hazelcast }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        hazelcast: ['5.5.0', '5.6.0']
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TRACING_RUN: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.hazelcast }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify the tested revision
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Run isolated tracing suite
+        id: testkit_suite
+        run: |
+          chmod +x ./gradlew
+          touch "$RUNNER_TEMP/tracing-start"
+          ./gradlew :toolkit-spring-boot3:tracingTest "-PhazelcastVersion=${{ matrix.hazelcast }}" --no-build-cache
+      - name: Retain tracing results
+        id: tracing_report
+        if: always() && steps.testkit_suite.outcome != 'skipped'
+        uses: ./scripts/tracing-report
+        with:
+          hazelcast: ${{ matrix.hazelcast }}
+      - name: Reject a substituted Hazelcast runtime
+        if: matrix.hazelcast == '5.5.0'
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/tracing-negative.log"
+          if ./gradlew -I scripts/tracing-report/wrong-version.init.gradle \
+            :toolkit-spring-boot3:tracingTest -PhazelcastVersion=5.5.0 --no-build-cache --console=plain >"$log" 2>&1; then
+            echo "Unexpected success with the wrong Hazelcast runtime" >&2
+            exit 1
+          fi
+          grep -F 'Expected Hazelcast 5.5.0, resolved [com.hazelcast:hazelcast:5.7.0]' "$log"
+
+  lookup-jmh:
+    name: Lookup JMH smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify the tested revision
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Exercise all benchmark combinations and verify JSON
+        run: |
+          chmod +x ./gradlew
+          python3 -B -m unittest discover -s experiments/lookup-jmh -p 'test_*.py'
+          python3 -B experiments/lookup-jmh/measure.py smoke "$RUNNER_TEMP/lookup-smoke"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lookup-smoke-${{ env.CANDIDATE_SHA }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lookup-smoke/
+          if-no-files-found: error
+
   hazelcast-compatibility:
     name: Hazelcast 5.7 baseline
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TRACING_RUN: ${{ github.run_id }}-${{ github.run_attempt }}-baseline
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
 
       - name: Verify the tested revision
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -411,11 +494,18 @@ jobs:
           HZ_TOOLKIT_TEST_IMAGE: hazelcast/hazelcast:5.7.0
         run: |
           python3 -B -m unittest discover -s scripts -p 'test_testkit*.py'
-          touch "$RUNNER_TEMP/testkit-start"
+          touch "$RUNNER_TEMP/testkit-start" "$RUNNER_TEMP/tracing-start"
           ./gradlew :toolkit-test:clean :toolkit-runtime:test :toolkit-metrics-spring:test :toolkit-test:test \
             :toolkit-spring-boot2:test :toolkit-spring-boot3:test :toolkit-spring-boot4:test \
             :example-spring-boot3:test :example-spring-boot4:test \
             -PhazelcastVersion=5.7.0 --no-build-cache
+
+      - name: Retain tracing results
+        id: tracing_report
+        if: always() && steps.testkit_suite.outcome != 'skipped'
+        uses: ./scripts/tracing-report
+        with:
+          hazelcast: '5.7.0'
 
       - name: Require executed test kit container case
         id: testkit_proof
@@ -443,7 +533,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          find . -path "*/build/test-results/*/*.xml" -print0 \
+          find . -path "*/build/test-results/*/*.xml" ! -path "*/tracingTest/*" -print0 \
             | xargs -0 grep -H -E "<failure|<error" \
             || true
 
@@ -459,4 +549,6 @@ jobs:
             **/build/test-results/**/*.xml
             **/build/test-results/**/*.bin
             **/build/test-results/**/*.idx
+            !**/build/reports/tests/tracingTest/**
+            !**/build/test-results/tracingTest/**
           if-no-files-found: warn

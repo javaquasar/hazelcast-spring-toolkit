@@ -1,0 +1,9 @@
+// Negative control: the sample still works on this JAR but it is not the requested version.
+gradle.beforeProject { project ->
+    if (project.name == 'toolkit-spring-boot3') {
+        project.layout.buildDirectory.set(project.file('build/tracing-negative'))
+        project.configurations.matching { it.name == 'tracingTestRuntimeClasspath' }.all {
+            resolutionStrategy.force 'com.hazelcast:hazelcast:5.7.0'
+        }
+    }
+}

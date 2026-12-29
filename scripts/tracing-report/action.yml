@@ -1,0 +1,34 @@
+name: Verify and retain tracing evidence
+description: Validate one Boot 3 tracing run and upload only reviewed output.
+inputs:
+  hazelcast:
+    description: Expected Hazelcast version
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify the tracing suite
+      id: verify
+      if: always()
+      shell: bash
+      env:
+        EXPECTED_HAZELCAST: ${{ inputs.hazelcast }}
+      run: |
+        artifact_dir="$(mktemp -d "$RUNNER_TEMP/tracing.XXXXXXXX")"
+        python3 -B "$GITHUB_ACTION_PATH/../check_tracing.py" --since "$RUNNER_TEMP/tracing-start" \
+          --output "$artifact_dir/evidence" --hazelcast "$EXPECTED_HAZELCAST"
+    - name: Upload tracing diagnostics
+      id: upload
+      if: always() && steps.verify.outputs.artifact_path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: tracing-${{ github.job }}-hz-${{ inputs.hazelcast }}-${{ env.CANDIDATE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ steps.verify.outputs.artifact_path }}
+        if-no-files-found: error
+    - name: Link tracing results
+      if: always() && steps.upload.outcome == 'success'
+      shell: bash
+      env:
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        EXPECTED_HAZELCAST: ${{ inputs.hazelcast }}
+      run: echo "[Tracing results for Hazelcast $EXPECTED_HAZELCAST]($ARTIFACT_URL)" >> "$GITHUB_STEP_SUMMARY"

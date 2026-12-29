@@ -8,6 +8,13 @@
 
 ## Optional application tracing
 
+To check propagation after an upgrade, inspect the ten cases in each
+Boot 3 tracing artifact (Hazelcast 5.5.0, 5.6.0 and 5.7.0). Match
+`candidate_sha` to the PR head. A passing report contains a summary,
+sanitized JUnit XML and Gradle HTML without standard streams. A failure
+may retain only a safe diagnostic summary. For timing and allocation,
+use the [separate experiment](../experiments/lookup-jmh/README.md).
+
 The [book lookup](../example-spring-boot3/samples/traced-reads/README.md)
 answers a narrower question: what did a particular caller observe?
 Search for the internal `book.lookup` span under the request. A single

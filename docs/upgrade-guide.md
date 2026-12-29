@@ -1368,3 +1368,39 @@ passed with the same local Mockito startup agent as in 0.40.0.
 The upgrade verifier passed eight tests. The Maven verifier passed 42
 with one Windows symlink skip. Actual Maven builds, frozen upgrade
 rehearsals, Boot 4 AOT and Linux native execution remain for PR CI.
+
+### CI confirmation for 0.41.0
+
+[PR #46](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/46)
+merged as `36957340877167547ec12b5c8660712681c9abdf` without a release.
+Its tree matches tested head `b5aa3c4562445358d391761ff1d44901e25dcfb3`.
+All 25 PR checks and the separate manual
+[Integration Tests / all-tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52514701420)
+passed on the first attempt. Both that run and the
+[5.7 baseline](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52514672655/job/162468772764)
+executed `tracingTest` and `verifyTracingResults`. Both Docker proofs
+identify the tested head. No separate successful tracing report was
+uploaded. These runs did not exercise enabled tracing on 5.5 or 5.6.
+
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52514672655)
+passed 19 jobs. The 350-file stage had manifest SHA-256
+`39e84541389311dafd7e2ac9b22a774b708dbb516b67f452610e65dc0cad03b8`.
+The 161 class files in ten main JARs matched the 0.40.0 CI build.
+All nine ordinary JVM combinations passed 264 tests without tracing
+dependencies. The 27 lock checks, 78 HTTP tests, 26 Maven builds with
+132 expected outcomes, three frozen upgrades and both logging comparisons
+passed. API and Spring metadata findings matched local review. Boot 4
+completed [two native exchanges](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52514672655/job/162469377811).
+
+### 0.42.0 development snapshot
+
+No application migration, new property or runtime dependency is needed.
+The [tracing suite](../example-spring-boot3/samples/traced-reads/README.md)
+now verifies the loaded Hazelcast JAR and resolved OpenTelemetry version.
+All ten cases passed locally on each of 5.5.0, 5.6.0 and 5.7.0. The
+[JMH experiment](../experiments/lookup-jmh/README.md) is not published.
+All 161 class files across ten main JARs matched the local 0.41.0 build;
+all 28 frozen application inputs are unchanged. All 264 tests passed
+across the nine staged consumer combinations. API and Spring metadata
+findings matched PR #46. GitHub evidence for
+the new automatic integration and report jobs is pending.

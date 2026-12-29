@@ -17,7 +17,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
         for file, job, condition, tools in (
             ("release-central", "release", "inputs.historical_version == ''", "release-tools/"),
-            ("integration-tests", "integration-tests", "inputs.suite != 'published-consumer-smoke'", ""),
+            ("integration-tests", "integration-tests", "env.SUITE != 'published-consumer-smoke'", ""),
             ("hazelcast-compatibility", "hazelcast-compatibility", "true", ""),
         ):
             with self.subTest(workflow=file):

@@ -748,7 +748,9 @@ The toolkit exposes the following observability surfaces:
 For a single request, the [traced lookup example](example-spring-boot3/samples/traced-reads/README.md)
 follows an asynchronous map read through a worker and a completion
 callback. It uses an application-supplied OpenTelemetry tracer. The
-starters do not install tracing or require the SDK.
+starters do not install tracing or require the SDK. The sample has separate
+checks for Hazelcast 5.5.0, 5.6.0 and 5.7.0. Use the [JMH experiment](experiments/lookup-jmh/README.md)
+to distinguish local handoff and tracing costs from loopback client latency.
 
 Enable Micrometer binders:
 

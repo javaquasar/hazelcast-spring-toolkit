@@ -12,6 +12,7 @@ import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.context.Scope;
 import io.opentelemetry.sdk.trace.data.SpanData;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -128,6 +129,11 @@ final class DiagnosticCases {
 
     static void liveBookLookup(TraceFixture f) {
         assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+            var expected = Path.of(System.getProperty("tracing.hazelcast.jar")).toRealPath();
+            for (var type : List.of(Hazelcast.class, HazelcastClient.class, IMap.class)) {
+                var location = type.getProtectionDomain().getCodeSource().getLocation();
+                assertTrue(expected.equals(Path.of(location.toURI()).toRealPath()), "Unexpected Hazelcast origin");
+            }
             var input = new Markers("live");
             String cluster = "traced-reads-" + UUID.randomUUID();
             String mapName = input.prefix() + "map-" + UUID.randomUUID();
