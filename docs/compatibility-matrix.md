@@ -222,6 +222,12 @@ writer failure on all nine Boot/Hazelcast pairs. Each case uses a separate
 member and Java client in the same process. Typed client reconnect and
 paired-client detach are Boot 3 tests, not native-image guarantees.
 
+The [bounded lookup sample](../example-spring-boot3/samples/bounded-reads/README.md)
+adds a real-client lookup with queued expiry and a late-increment control
+to the nine staged JVM cells. Boot 3 separately exercises client outages
+under `ON` and `ASYNC`. These checks do not establish remote cancellation,
+a maximum network latency or exactly-once processing.
+
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared
 toolkit alias; provider-specific underscore keys remain internal compatibility

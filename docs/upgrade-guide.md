@@ -1169,3 +1169,72 @@ All eight upgrade verifier tests passed. The Maven verifier passed 42
 of 43 tests, with one Windows symlink case skipped. These are checks of
 the verifiers, not the Maven builds or upgrade rehearsals. Those runs,
 Boot 4 AOT, Linux native and GitHub Actions remain pending for the PR.
+
+### CI confirmation for 0.38.0
+
+[PR #43](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/43)
+merged as `b5cd032774512b1650a1fb774fcf5774b33df7c7` without a release.
+Its tree matches `3d23aa64cf485219b037a51637d5589300d7e775`. All 25 PR
+checks and the separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52402359921)
+passed. Maven Central returned HTTP 429 before the Boot 4 / Hazelcast
+5.5.0 consumer ran. Only [that job](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52402165524/job/162098456977)
+needed a rerun. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52402165524/attempts/2)
+finished with all 19 jobs passing on the same head.
+
+The CI stage contained 350 files and ten main JARs, with manifest SHA-256
+`e88d15d4feba55ac3e31f3b9aeba3ecc3c6d69f5b05757f1e4725fca3f73140a`.
+All nine cells used that stage: 210 results, including the four topic
+cases per cell. Both mapped-port proofs matched the head. All 27 lock
+tests, 78 HTTP cases, 26 Maven builds with 132 expected outcomes, three
+frozen upgrades and both logging checks passed. API and metadata findings
+matched local review. Boot 4 completed two native exchanges. This does
+not extend native support to the topic sample.
+
+## Bounded book reads in 0.39.0
+
+**No migration required.** The [sample](../example-spring-boot3/samples/bounded-reads/README.md)
+is test-only Java application code. It does not configure your client or
+intercept existing calls. Do not reduce the shared connection timeout
+to enforce a per-request deadline. [Connection retries](../README.md#client-connection-resilience)
+and internal Hazelcast invocation behavior remain independent.
+
+| What the caller observes | Application decision |
+|---|---|
+| An empty result | The lookup completed with no title. Handle a normal miss. |
+| Offline failure | Return unavailable by default. Only for a plain, replay-safe read, opt in to one additional call after 20 ms if it fits. The value can change between calls. |
+| Timeout or interruption | Stop waiting. A queued task can be withdrawn; a claimed call may still run. Do not map the outcome to a miss. |
+| Unknown write result | Reconcile using durable application state. Do not repeat a projection, increment or publication on the assumption that it failed. |
+
+Use the remaining request budget on an interruptible caller thread. An
+in-flight provider stage retains its slot after the caller times out.
+Capacity exhaustion rejects new requests instead of adding unbounded
+work. The [outage tests](../toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/OperationBudgetIntegrationTest.java)
+exercise a client reconnecting to a replacement member. The
+[consumer tests](../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/OperationBudgetCompatibilityTest.java)
+distinguish this from a queued expiry and a late mutation.
+
+### 0.39.0 local review
+
+The initial timeout-and-retry control committed twice instead of once.
+Further regression tests reproduced dispatch after interruption, a lost
+permit on an unexpected value type and incorrect cancellation at the
+deadline. All 21 sample tests passed after correction. The three Boot 3
+outage scenarios each passed on three fresh fixtures.
+
+The Java 17 build passed with 902 module tests (including 78 HTTP)
+and 18 example tests, none skipped. The five test kit cases included
+fresh mapped-port evidence for `hazelcast/hazelcast:5.7.0`. All 27
+fenced-lock controls passed. Java API and Spring metadata findings
+matched [PR #43](#ci-confirmation-for-0380).
+
+The isolated snapshot stage had ten main JARs and 350 files, manifest
+SHA-256 `7f748997b13f11b4aef9dab89314dcf58bc28d01d70da8f2b5b92cd30cf85181`.
+No sample classes were packaged. The final nine JVM cells passed 228
+cases (23 / 31 / 22 per Hazelcast line), including both new controls
+in every cell. Each logging probe passed. A duplicate operation report
+in a separate output directory failed qualification as intended.
+
+All 28 frozen example files were unchanged. Eight upgrade verifier tests
+passed. The Maven verifier passed 42 tests with one Windows symlink
+skip. The Maven builds, frozen upgrade rehearsals, Boot 4 AOT and Linux
+native checks remain for GitHub Actions on a reviewed PR.

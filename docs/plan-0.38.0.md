@@ -1,6 +1,6 @@
 # 0.38.0 plan: typed topic events for Spring applications
 
-**Status: [implemented as a test-only sample](upgrade-guide.md#typed-topic-events-in-0380), not released.** Base:
+**Status: [test-only sample merged in PR #43](upgrade-guide.md#ci-confirmation-for-0380), not released.** Base:
 [PR #42](upgrade-guide.md#ci-confirmation-for-0370), main
 `818edfb17056590cb64c7a1797087f81f38a3e86`.
 [Roadmap](roadmap-to-1.0.md#0380--typed-topic-events)

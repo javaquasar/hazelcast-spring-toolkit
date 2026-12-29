@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.39.0 milestone (in development)
+
+The [bounded lookup sample](../example-spring-boot3/samples/bounded-reads/README.md)
+gives a caller one time budget for a book read. It can optionally retry
+one completed offline failure. It does not retry timed-out work or change
+connection settings, starter defaults or the published API. See the
+[verification scope](plan-0.39.0.md).
+
 ## 0.38.0 milestone (in development)
 
 The [typed topic sample](../example-spring-boot3/samples/topic-events/README.md)
