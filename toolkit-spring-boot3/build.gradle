@@ -4,6 +4,8 @@ sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic-events/test'))
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bounded-reads/java'))
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bounded-reads/test'))
+sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/java'))
+sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/test'))
 
 dependencies {
     api project(':toolkit-core')

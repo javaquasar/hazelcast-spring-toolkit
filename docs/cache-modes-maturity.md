@@ -81,6 +81,30 @@ In `none` mode the toolkit never creates a Spring `CacheManager`, but it can
 still create the JCache manager needed by Hibernate L2 when the Hibernate L2
 configuration asks for `JCACHE`.
 
+## Method Caching and Manager Selection
+
+The [catalog example](../example-spring-boot3/samples/cache-annotations/README.md)
+separates two decisions. The starter can supply one Spring manager when
+the application has not provided one. Spring's caching interceptor then
+selects a manager for each operation. Enable caching in application
+configuration; a manager alone is not a request to proxy your services.
+
+In the two-manager example, the application explicitly supplies both
+managers. For the same cache name and key:
+
+| Declaration | Manager in this example |
+|---|---|
+| No manager specified | Primary local manager |
+| Class-level `@CacheConfig(cacheManager = "catalog")` | Named Hazelcast adapter |
+| Method-level `@CacheEvict(cacheManager = "local")` | Explicit local override |
+
+This example uses no custom resolver. With one manager, prefer unqualified
+operations so changing the adapter does not require changing service code.
+Pre-create all names on the JCache path. A missing second name can prevent
+a grouped delete from entering its method even when the first cache is warm.
+This is different from a failure while applying an eviction after a write:
+the latter cannot undo a successful source mutation.
+
 ## Native Hibernate Across Topologies
 
 For `HAZELCAST_LOCAL` and `HAZELCAST`, the toolkit detects the live instance and

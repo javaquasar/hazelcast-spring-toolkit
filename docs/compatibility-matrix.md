@@ -228,6 +228,14 @@ to the nine staged JVM cells. Boot 3 separately exercises client outages
 under `ON` and `ASYNC`. These checks do not establish remote cancellation,
 a maximum network latency or exactly-once processing.
 
+The [Spring Cache catalog](../example-spring-boot3/samples/cache-annotations/README.md)
+uses the same annotated service on the nine JVM pairs. Each pair checks
+native and default JCache lifecycle with starter-created Spring managers,
+then verifies manager precedence with application-owned managers. The
+Boot 3 example separately checks explicit JCache selection and behavior
+without caching advice. These checks cover synchronous calls through
+class proxies, not transactional eviction or Hibernate L2.
+
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared
 toolkit alias; provider-specific underscore keys remain internal compatibility

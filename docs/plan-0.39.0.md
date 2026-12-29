@@ -1,6 +1,6 @@
 # 0.39.0 plan: bounded reads and safe retries
 
-**Status: [implemented as a test-only sample](upgrade-guide.md#bounded-book-reads-in-0390), not released.** Base:
+**Status: [test-only sample merged in PR #44](upgrade-guide.md#ci-confirmation-for-0390), not released.** Base:
 [PR #43](upgrade-guide.md#ci-confirmation-for-0380), main
 `b5cd032774512b1650a1fb774fcf5774b33df7c7`.
 [Roadmap](roadmap-to-1.0.md#0390--bounded-reads-and-safe-retries)

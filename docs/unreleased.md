@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.40.0 milestone (in development)
+
+The [Spring Cache catalog](../example-spring-boot3/samples/cache-annotations/README.md)
+shows how to cache reads, refresh a title and evict a derived summary
+with the standard Spring annotations. It covers proxy boundaries, manager
+selection and JCache provisioning. No new starter behavior, dependency
+or migration is required. See the [verification scope](plan-0.40.0.md).
+
 ## 0.39.0 milestone (in development)
 
 The [bounded lookup sample](../example-spring-boot3/samples/bounded-reads/README.md)
