@@ -56,6 +56,10 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
         doLast {
             example.configurations.findAll { it.name ==~ /(?:compile|runtime|(?:test|minimalTest)(Compile|Runtime))Classpath/ }.each { cfg ->
                 def artifacts = cfg.resolvedConfiguration.resolvedArtifacts
+                def telemetry = artifacts.findAll { it.moduleVersion.id.group == 'io.opentelemetry' }
+                if (telemetry) {
+                    throw new GradleException("Unexpected OpenTelemetry in staged ${example.name} ${cfg.name}: ${telemetry*.name}")
+                }
                 def toolkit = artifacts.findAll { it.moduleVersion.id.group == 'io.github.javaquasar' }
                 if (!toolkit.any { it.name == "hazelcast-toolkit-${example.name - 'example-'}" }) {
                     throw new GradleException("Missing starter on ${cfg.name}")

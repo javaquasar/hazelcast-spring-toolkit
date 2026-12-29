@@ -43,6 +43,7 @@ to ship one of them without including later work.
 | [0.38.0](plan-0.38.0.md) | Publish and consume typed events declaratively | Pair application-defined Spring publishers with existing topic listeners; verify Compact payloads, reconnect, failure and cleanup |
 | [0.39.0](plan-0.39.0.md) | Bound a caller's wait for a map read | One deadline, explicit offline retry, cancellation and a late-write control; no new global retry policy |
 | [0.40.0](plan-0.40.0.md) | Simplify advanced caching with annotations | Verify standard Spring Cache reads, updates and targeted eviction on native maps and JCache, including proxy boundaries and manager precedence |
+| [0.41.0](plan-0.41.0.md) | Trace an asynchronous map lookup with optional OpenTelemetry | Verify parentage, thread reuse, safe diagnostics and measured cost without adding tracing to starter classpaths |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -480,7 +481,17 @@ manager selection and missing JCache names. Existing Spring annotations
 meet the use case without a new toolkit interceptor or automatic cache
 creation.
 
-## Proposed work after 0.40.0
+## 0.41.0 | Optional OpenTelemetry tracing
+
+The [traced lookup](../example-spring-boot3/samples/traced-reads/README.md)
+follows one asynchronous read through a worker and a callback. It
+distinguishes a missing book, a failed read and an expired wait without
+recording book data. The [0.41 verification plan](plan-0.41.0.md)
+separates ten tracing cases under the Boot 3 platform from the nine
+ordinary JVM combinations, which remain free of OpenTelemetry.
+Existing meters, HTTP diagnostics and starter defaults are unchanged.
+
+## Proposed work after 0.41.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -492,7 +503,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.41.0 | Trace operations with OpenTelemetry and improve diagnostics | Keep telemetry optional. Check context propagation, bounded labels, redaction and overhead; preserve existing meter and HTTP contracts. |
 | 0.42.0 | Measure and improve performance with JMH | Publish reproducible baselines, JVM settings, forks and allocation results. Separate local overhead from cluster latency and verify correctness after optimization. |
 | 0.43.0 | Define a supported Native Image scenario | Revisit [C3](aot-native-decision.md) with reproducible builds and live consumer tests. State supported combinations and retain a JVM fallback. |
 | 0.44.0 | Reduce setup and configuration troubleshooting | Verify minimal Maven and Gradle applications, IDE metadata and actionable errors for common mistakes on each supported Boot line. |

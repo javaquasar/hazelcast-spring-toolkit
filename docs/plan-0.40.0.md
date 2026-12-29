@@ -1,6 +1,6 @@
 # 0.40.0 plan: Spring Cache annotations on Hazelcast
 
-**Status: [implemented as a test-only sample](upgrade-guide.md#spring-cache-annotations-in-0400), not released.** Base:
+**Status: [test-only sample merged in PR #45](upgrade-guide.md#ci-confirmation-for-0400), not released.** Base:
 [PR #44](upgrade-guide.md#ci-confirmation-for-0390), main
 `c142fb3a0b5fcd0e3281514e7444c7a686dc795d`.
 [Roadmap](roadmap-to-1.0.md#0400--spring-cache-annotations)

@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.41.0 milestone (in development)
+
+The [traced lookup](../example-spring-boot3/samples/traced-reads/README.md)
+shows how to follow a single asynchronous map read across threads with
+an application-owned OpenTelemetry tracer. The caller records a bounded
+outcome without exporting keys, titles or exception messages. Tracing
+is opt-in sample code, not a starter dependency or a migration.
+
 ## 0.40.0 milestone (in development)
 
 The [Spring Cache catalog](../example-spring-boot3/samples/cache-annotations/README.md)
