@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/*release*.yml'
+      - '.github/workflows/integration-tests.yml'
+      - '.github/workflows/hazelcast-compatibility.yml'
       - 'build.gradle'
       - 'gradle.properties'
       - 'settings.gradle'

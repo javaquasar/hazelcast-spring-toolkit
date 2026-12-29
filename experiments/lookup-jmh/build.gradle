@@ -1,0 +1,25 @@
+plugins { id 'application' }
+
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+
+sourceSets.main.java.srcDir('../../example-spring-boot3/samples/traced-reads/java')
+
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.7')
+    implementation 'com.hazelcast:hazelcast:5.7.0'
+    implementation 'io.opentelemetry:opentelemetry-api:1.49.0'
+    implementation 'io.opentelemetry:opentelemetry-sdk-trace:1.49.0'
+    implementation 'org.openjdk.jmh:jmh-core:1.37'
+    annotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
+}
+
+application { mainClass = 'org.openjdk.jmh.Main' }
+
+tasks.named('run') {
+    doFirst {
+        def graph = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts
+        def file = layout.buildDirectory.file('runtime.txt').get().asFile
+        file.setText(graph.collect { it.moduleVersion.id.toString() }.sort().join('\n') + '\n', 'UTF-8')
+    }
+}

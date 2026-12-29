@@ -50,8 +50,9 @@ including the workflow revision, credentials policy and latest-release flag.
    repository. Do not pass a final `-PreleaseVersion` to these checks.
 
 3. Open a PR, review the combined diff, resolve findings and check the
-   compatibility workflow and the manual `Integration Tests` / `all-tests`
-   suite on the PR head. Merge when approved. For deferred standalone
+   compatibility workflow and automatic `Integration Tests` / `all-tests`
+   suite on the same PR head. Check the [required evidence](multi-agent-plan.md#github-monitor).
+   Merge when approved. For deferred standalone
    milestones, register the merge SHA and review the versioned notes.
    No signing credentials, release tag or Central deployment are required.
    Do not use the release workflow for snapshots, even for a dry run.
@@ -393,8 +394,12 @@ The `Release to Maven Central` workflow runs this release-confidence matrix befo
 it builds and uploads the Central Portal bundle. If these checks fail, no upload
 is attempted.
 
-You can also run the same checks outside a release with the `Integration Tests`
-workflow. It is manual by default to avoid spending CI minutes on every push.
+The `Integration Tests` workflow selects `all-tests` on pull requests.
+New PR revisions cancel superseded automatic runs for that PR. Manual
+dispatch remains available for targeted diagnostics and post-publication
+checks. A manual run cannot substitute for a missing automatic PR check.
+Current release tests retain the 5.7 tracing report before cleaning for
+the bundle. Historical candidates do not require the new tracing suite.
 
 Available suites:
 

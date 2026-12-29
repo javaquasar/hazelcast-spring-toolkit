@@ -1,5 +1,20 @@
 # Performance Notes
 
+## Application lookup experiment
+
+The [JMH project](../experiments/lookup-jmh/README.md) measures the
+optional traced read, not Hibernate L2. Its smoke profile checks the
+16 local and six loopback cases without imposing latency limits.
+All 22 combinations passed locally on Java 17.0.12. A separate two-fork
+control reconciled 37,675 operations over six measured iterations.
+These checks do not establish a performance baseline. The development
+host was busy; a controlled full run and review are pending.
+Retain the raw fork data and report
+the two groups separately for a full run. No optimization is justified
+by smoke results; keep the existing timeout, propagation and redaction.
+
+## Hibernate L2
+
 This document captures local performance characterization results for the
 Hibernate L2 cache integration in `hazelcast-toolkit`.
 

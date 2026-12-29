@@ -72,6 +72,36 @@ def tracing = tasks.register('tracingTest', Test) {
     classpath = sourceSets.tracingTest.runtimeClasspath
     outputs.upToDateWhen { false }
     outputs.doNotCacheIf('Requires fresh tracing evidence') { true }
+    testLogging {
+        showExceptions = false
+        showStandardStreams = false
+    }
+    doFirst {
+        def cfg = configurations.tracingTestRuntimeClasspath
+        def artifacts = cfg.resolvedConfiguration.resolvedArtifacts
+        if (classpath.files != sourceSets.tracingTest.runtimeClasspath.files ||
+                cfg.files != (artifacts*.file as Set) ||
+                artifacts.any { !(it.id.componentIdentifier instanceof ModuleComponentIdentifier) }) {
+            throw new GradleException('Unexpected tracing test classpath')
+        }
+        def hz = artifacts.findAll { it.moduleVersion.id.group == 'com.hazelcast' }
+        if (hz.size() != 1 || hz.first().moduleVersion.id.toString() != "com.hazelcast:hazelcast:${hazelcastVersion}") {
+            throw new GradleException("Expected Hazelcast $hazelcastVersion, resolved ${hz*.moduleVersion}")
+        }
+        def otel = artifacts.findAll { it.moduleVersion.id.group == 'io.opentelemetry' }
+        def versions = otel*.moduleVersion*.id*.version.unique()
+        if (versions.size() != 1 || !otel*.name.containsAll(['opentelemetry-api', 'opentelemetry-sdk-trace'])) {
+            throw new GradleException('Expected one OpenTelemetry platform')
+        }
+        systemProperty 'tracing.hazelcast.jar', hz.first().file.canonicalPath
+        def metadata = layout.buildDirectory.file('tracing/runtime.json').get().asFile
+        metadata.parentFile.mkdirs()
+        metadata.setText(groovy.json.JsonOutput.toJson([
+                candidate_sha: System.getenv('CANDIDATE_SHA') ?: 'local',
+                run: System.getenv('TRACING_RUN') ?: 'local',
+                hazelcast: hz.first().moduleVersion.id.version, opentelemetry: versions.first()
+        ]), 'UTF-8')
+    }
     finalizedBy 'verifyTracingResults'
 }
 

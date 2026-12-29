@@ -16,6 +16,10 @@ From the repository root with Java 17:
 
 This runs [ten cases](test/sample/tracing/BookLookupTracingTest.java)
 with the Boot 3.5.7 platform, Hazelcast 5.7.0 and OpenTelemetry 1.49.0.
+Append `-PhazelcastVersion=5.5.0` or `-PhazelcastVersion=5.6.0` to
+exercise the other two lines. Gradle checks the resolved JAR and
+the live test verifies its origin. Preserve each version's reports
+before the next run; see the [matrix commands](../../../docs/plan-0.42.0.md#1-extend-the-tracing-matrix).
 The [live case](test/sample/tracing/DiagnosticCases.java) starts one
 loopback member and a separate client. Span export stays in memory.
 No collector, agent, Spring server, external cluster or Docker is needed.
@@ -82,6 +86,10 @@ spans. See the [observability guide](../../../docs/observability.md#optional-app
 for the difference between spans, meters and HTTP diagnostics.
 
 ## Local cost check
+
+For forked timing, normalized allocation and an independent loopback
+comparison, use the [JMH project](../../../experiments/lookup-jmh/README.md).
+The following counter is only a sanity check.
 
 Use the [standalone counter](test/sample/tracing/LookupCost.java) with
 a completed future and one worker. Run from the repository root in Bash:

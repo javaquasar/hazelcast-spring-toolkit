@@ -138,6 +138,9 @@ jobs:
       sha256: ${{ steps.verify.outputs.sha256 }}
     runs-on: ubuntu-latest
     environment: maven-central
+    env:
+      CANDIDATE_SHA: ${{ needs.release_validation.outputs.commit }}
+      TRACING_RUN: ${{ github.run_id }}-${{ github.run_attempt }}-release
 
     steps:
       - name: Check out repository
@@ -209,8 +212,16 @@ jobs:
         env:
           HZ_TOOLKIT_TEST_IMAGE: hazelcast/hazelcast:5.7.0
         run: |
-          touch "$RUNNER_TEMP/testkit-start"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          touch "$RUNNER_TEMP/testkit-start" "$RUNNER_TEMP/tracing-start"
           ./gradlew :toolkit-test:clean test --no-build-cache -PreleaseVersion=${{ needs.release_validation.outputs.version }}
+
+      - name: Retain current candidate tracing results before clean
+        id: tracing_report
+        if: always() && steps.testkit_suite.outcome != 'skipped' && inputs.historical_version == ''
+        uses: ./release-tools/scripts/tracing-report
+        with:
+          hazelcast: '5.7.0'
 
       - name: Require executed test kit container case
         id: testkit_proof
@@ -273,7 +284,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          find . -path "*/build/test-results/*/*.xml" -print0 \
+          find . -path "*/build/test-results/*/*.xml" ! -path "*/tracingTest/*" -print0 \
             | xargs -0 grep -H -E "<failure|<error" \
             || true
 
@@ -285,6 +296,8 @@ jobs:
           path: |
             **/build/reports/tests/**
             **/build/test-results/**
+            !**/build/reports/tests/tracingTest/**
+            !**/build/test-results/tracingTest/**
           if-no-files-found: warn
 
   upload:

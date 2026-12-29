@@ -60,7 +60,12 @@ medium effort for a separate diagnostic task only if a failure is ambiguous.
 
 1. Supply the repository, PR number or run ID, expected head SHA and target
    version. Reuse this worker between PR and release phases. Reject stale
-   results for a different revision or attempt.
+   results for a different revision or attempt. For PRs, watch automatic
+   Integration Tests (`all-tests`) and Compatibility. Do not dispatch a
+   duplicate. Compare the candidate SHA in each report with the PR head;
+   the workflow SHA can be a synthetic merge. Report missing Docker proof,
+   missing tracing artifacts (three Compatibility, one Integration Tests)
+   or a missing 22-case JMH smoke. Include run URLs and elapsed job times.
 2. Read status, conclusion, failed step and URL. Prefer a blocking status
    check or a 60-second polling interval with backoff during long jobs.
    Avoid duplicate polling by the coordinator. Read only the failing step

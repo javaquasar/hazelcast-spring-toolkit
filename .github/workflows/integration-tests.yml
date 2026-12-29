@@ -1,6 +1,7 @@
 name: Integration Tests
 
 on:
+  pull_request:
   workflow_dispatch:
     inputs:
       suite:
@@ -22,15 +23,29 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: integration-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   integration-tests:
     name: Run integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TRACING_RUN: ${{ github.run_id }}-${{ github.run_attempt }}-integration
+      SUITE: ${{ github.event_name == 'pull_request' && 'all-tests' || inputs.suite }}
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+
+      - name: Verify the tested revision
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -49,11 +64,11 @@ jobs:
         id: testkit_suite
         shell: bash
         env:
-          HZ_TOOLKIT_TEST_IMAGE: ${{ inputs.suite != 'published-consumer-smoke' && 'hazelcast/hazelcast:5.7.0' || '' }}
+          HZ_TOOLKIT_TEST_IMAGE: ${{ env.SUITE != 'published-consumer-smoke' && 'hazelcast/hazelcast:5.7.0' || '' }}
           TOOLKIT_VERSION: ${{ inputs.toolkit_version }}
         run: |
-          touch "$RUNNER_TEMP/testkit-start"
-          case "${{ inputs.suite }}" in
+          touch "$RUNNER_TEMP/testkit-start" "$RUNNER_TEMP/tracing-start"
+          case "$SUITE" in
             docker)
               ./gradlew :toolkit-test:clean :toolkit-test:test :toolkit-spring-boot3:test --no-build-cache
               ;;
@@ -67,17 +82,24 @@ jobs:
                 -PusePublishedToolkit=true "-PtoolkitReleaseVersion=$TOOLKIT_VERSION"
               ;;
             *)
-              echo "Unknown suite: ${{ inputs.suite }}" >&2
+              echo "Unknown suite: $SUITE" >&2
               exit 1
               ;;
           esac
 
+      - name: Retain tracing results
+        id: tracing_report
+        if: always() && steps.testkit_suite.outcome != 'skipped' && env.SUITE != 'published-consumer-smoke'
+        uses: ./scripts/tracing-report
+        with:
+          hazelcast: '5.7.0'
+
       - name: Require executed test kit container case
         id: testkit_proof
-        if: always() && steps.testkit_suite.outcome != 'skipped' && inputs.suite != 'published-consumer-smoke'
+        if: always() && steps.testkit_suite.outcome != 'skipped' && env.SUITE != 'published-consumer-smoke'
         env:
-          CANDIDATE_SHA: ${{ github.sha }}
-          HZ_TOOLKIT_TEST_IMAGE: ${{ inputs.suite != 'published-consumer-smoke' && 'hazelcast/hazelcast:5.7.0' || '' }}
+          CANDIDATE_SHA: ${{ env.CANDIDATE_SHA }}
+          HZ_TOOLKIT_TEST_IMAGE: ${{ env.SUITE != 'published-consumer-smoke' && 'hazelcast/hazelcast:5.7.0' || '' }}
         run: |
           python3 -B scripts/check_testkit_container.py \
             --since "$RUNNER_TEMP/testkit-start" --report "$RUNNER_TEMP/testkit.json"
@@ -93,7 +115,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          find . -path "*/build/test-results/*/*.xml" -print0 \
+          find . -path "*/build/test-results/*/*.xml" ! -path "*/tracingTest/*" -print0 \
             | xargs -0 grep -H -E "<failure|<error" \
             || true
 
@@ -109,4 +131,6 @@ jobs:
             **/build/test-results/**/*.xml
             **/build/test-results/**/*.bin
             **/build/test-results/**/*.idx
+            !**/build/reports/tests/tracingTest/**
+            !**/build/test-results/tracingTest/**
           if-no-files-found: warn

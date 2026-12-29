@@ -4,6 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.42.0 milestone (in development)
+
+The PR workflow now selects the full integration suite automatically.
+Compatibility is configured to check
+the optional tracing example on Hazelcast 5.5.0, 5.6.0 and 5.7.0 and
+keep dedicated tracing reports. An isolated [JMH project](../experiments/lookup-jmh/README.md)
+separates local lookup overhead from loopback latency. No starter
+dependency, public API or migration changes.
+
 ## 0.41.0 milestone (in development)
 
 The [traced lookup](../example-spring-boot3/samples/traced-reads/README.md)

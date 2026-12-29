@@ -44,6 +44,7 @@ to ship one of them without including later work.
 | [0.39.0](plan-0.39.0.md) | Bound a caller's wait for a map read | One deadline, explicit offline retry, cancellation and a late-write control; no new global retry policy |
 | [0.40.0](plan-0.40.0.md) | Simplify advanced caching with annotations | Verify standard Spring Cache reads, updates and targeted eviction on native maps and JCache, including proxy boundaries and manager precedence |
 | [0.41.0](plan-0.41.0.md) | Trace an asynchronous map lookup with optional OpenTelemetry | Verify parentage, thread reuse, safe diagnostics and measured cost without adding tracing to starter classpaths |
+| [0.42.0](plan-0.42.0.md) | Measure lookup cost with JMH and automate tracing checks | Separate local and loopback baselines, measure allocation, verify tracing on three Hazelcast lines, run all-tests automatically on PRs and retain tracing reports |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -491,7 +492,17 @@ separates ten tracing cases under the Boot 3 platform from the nine
 ordinary JVM combinations, which remain free of OpenTelemetry.
 Existing meters, HTTP diagnostics and starter defaults are unchanged.
 
-## Proposed work after 0.41.0
+## 0.42.0 | JMH and tracing CI
+
+The [lookup experiment](../experiments/lookup-jmh/README.md) separates
+local timing and allocation measurements from real client/member
+latency. The [0.42 plan](plan-0.42.0.md) requires PR evidence for three changes:
+run the same ten tracing cases on Hazelcast 5.5.0, 5.6.0 and 5.7.0,
+run `all-tests` automatically on the PR head, and retain a dedicated
+tracing report even on success. Keep the nine ordinary JVM combinations
+free of tracing and benchmark dependencies.
+
+## Proposed work after 0.42.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -503,7 +514,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.42.0 | Measure and improve performance with JMH | Publish reproducible baselines, JVM settings, forks and allocation results. Separate local overhead from cluster latency and verify correctness after optimization. |
 | 0.43.0 | Define a supported Native Image scenario | Revisit [C3](aot-native-decision.md) with reproducible builds and live consumer tests. State supported combinations and retain a JVM fallback. |
 | 0.44.0 | Reduce setup and configuration troubleshooting | Verify minimal Maven and Gradle applications, IDE metadata and actionable errors for common mistakes on each supported Boot line. |
 | 1.0.0 | Stabilize the public contract | Meet the [release criteria](#100--release-criteria); publish a migration path and explicitly exclude unfinished experiments. |

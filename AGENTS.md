@@ -76,6 +76,10 @@ For GitHub work, give one monitor the repository, PR or run ID and expected
 commit. Report changes only, with a URL and the first actionable failure.
 Keep merge, rerun and release decisions with the coordinator. Follow the
 [monitoring procedure](docs/multi-agent-plan.md#github-monitor).
+Check automatic Integration Tests (`all-tests`) and Compatibility on
+the same PR head. Do not dispatch a duplicate run. Inspect three tracing
+reports in Compatibility, the separate integration report, Docker proof
+and JMH smoke. A superseded or cancelled head is not evidence.
 
 ## Testing and review
 
