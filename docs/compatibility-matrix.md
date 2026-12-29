@@ -103,6 +103,14 @@ other patches, mixed-version clusters, a 5.7 client against older servers
 or Enterprise-only features. The MULTI_MEMBER check reads configuration
 without opening an Enterprise connection.
 
+The [0.45 cleanup tests](plan-0.45.0.md#3-qualify-the-packaged-implementation)
+exercise the packaged starter on each JVM combination above. They inject
+an exception before removing a map or reliable topic listener, after
+removing an ordinary topic listener, and during cleanup of a failed
+refresh. A separate subscription on the borrowed client must continue
+to receive fresh events. These are controlled failures, not evidence
+of recovery from a network partition or an exactly-once guarantee.
+
 ### Selecting an older runtime
 
 Pin both modules together if using Hazelcast Spring. Do not introduce it

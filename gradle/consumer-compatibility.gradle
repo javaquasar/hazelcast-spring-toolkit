@@ -150,6 +150,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
     def manifestDigest = digest(new File(repository.parentFile, 'consumer-manifest.json'))
     def snapshot = example.version.toString()
     def invocation = UUID.randomUUID().toString()
+    tasks.named('test', Test) {
+        systemProperty 'listener.cleanup.run', invocation
+    }
     def loggingCheck = tasks.register('verifyLogging', Exec) {
         dependsOn verify, tasks.named('testClasses')
         doFirst {
@@ -219,6 +222,8 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def topicCases = []
             def budgetCases = []
             def annotationCases = []
+            def cleanupCases = []
+            def cleanupClass = 'io.github.javaquasar.hazelcast.toolkit.consumer.ListenerCleanupCompatibilityTest'
             def minimalCases = []
             example.tasks.withType(Test).each { suite ->
                 if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
@@ -235,6 +240,13 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     }
                     counts[xml.@name.text().tokenize('.').last()] += xml.testcase.size()
                     xml.testcase.each { test ->
+                        if (test.@classname.text() == cleanupClass) {
+                            if (suite.name != 'test' || xml.@name.text() != cleanupClass ||
+                                    !xml.'system-out'.text().readLines().contains("LISTENER_CLEANUP_RUN=$invocation".toString())) {
+                                throw new GradleException("Missing or stale listener cleanup evidence: $report")
+                            }
+                            cleanupCases.add(test.@name.text())
+                        }
                         if (suite.name == 'minimalTest') {
                             minimalCases.add(test.@classname.text() + '.' + test.@name.text())
                         }
@@ -257,6 +269,10 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                                         'firststart.MinimalConsumerTest.memberStartsWithoutOptionalIntegrations()',
                                         'firststart.MinimalConsumerTest.rejectsFixedPortsAndDiscoveryBeforeStartup()']) {
                 throw new GradleException("Missing, duplicate or unexpected first-start tests: $minimalCases")
+            }
+            if (cleanupCases.sort() != ['failedRefreshAllowsReplacement()', 'mapCloseRetriesBeforeRemoval()',
+                                        'reliableCloseRetainsForeignListener()', 'topicCloseHandlesLostConfirmation()']) {
+                throw new GradleException("Missing, duplicate or unexpected listener cleanup tests: $cleanupCases")
             }
             if (mapCases.sort() != ['lfuEvictsInsertedKey()', 'lruEvictsInsertedKey()',
                                    'maxIdleExpiresOnlyInactiveKey()', 'ttlExpiresDespiteReads()']) {

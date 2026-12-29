@@ -120,11 +120,13 @@ class Boot3MultiClusterOwnershipTest {
                 var unrelated = registry.counter("unrelated");
                 var cache = supplied.createCache("external", new MutableConfiguration<String, String>());
                 var events = new RecordingListener();
+                var peer = new RecordingListener();
                 var control = new LinkedBlockingQueue<String>();
                 var topic = external.<String>getTopic("owned-events");
                 var controlId = topic.addMessageListener(event -> control.add(event.getMessageObject()));
                 f.borrow("catalog", external, supplied);
                 f.listen("catalog", events);
+                f.listen("orders", peer);
                 f.configure(app, "orders");
                 var manager = new AtomicReference<CacheManager>();
                 var client = new AtomicReference<HazelcastInstance>();
@@ -142,7 +144,9 @@ class Boot3MultiClusterOwnershipTest {
                             .containsEntry("topic", 1);
                     assertThat(registry.getMeters()).hasSize(9);
                     topic.publish("before");
+                    client.get().getTopic("owned-events").publish("peer");
                     try {
+                        assertThat(peer.messages.poll(5, SECONDS)).isEqualTo("peer");
                         assertThat(events.messages.poll(5, SECONDS)).isEqualTo("before");
                         assertThat(control.poll(5, SECONDS)).isEqualTo("before");
                     } catch (InterruptedException interrupted) {
@@ -166,6 +170,7 @@ class Boot3MultiClusterOwnershipTest {
                 topic.publish("after");
                 assertThat(control.poll(5, SECONDS)).isEqualTo("after");
                 assertThat(events.messages.poll(500, MILLISECONDS)).isNull();
+                assertThat(peer.messages).isEmpty();
                 topic.removeMessageListener(controlId);
             } finally {
                 registry.close();

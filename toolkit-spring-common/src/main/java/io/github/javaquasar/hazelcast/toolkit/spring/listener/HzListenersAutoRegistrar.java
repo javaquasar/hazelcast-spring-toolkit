@@ -21,6 +21,7 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.annotation.AnnotationUtils;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -49,6 +50,7 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
     // One lifecycle operation owns registrations at a time. Never hold a monitor across Hazelcast callbacks.
     private boolean busy;
     private volatile boolean destroyed;
+    private boolean destructionStarted;
 
     public HzListenersAutoRegistrar(HazelcastInstance hazelcastInstance,
                                     ListableBeanFactory beanFactory) {
@@ -67,14 +69,19 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
         try {
             discoverCandidates().forEach(this::registerBean);
         } catch (RuntimeException | Error failure) {
-            removeOwnedRegistrations(failure);
+            removeOwnedRegistrations(failure, false);
             throw failure;
         } finally {
+            boolean destroyPending;
             synchronized (this) {
-                busy = false;
+                destroyPending = destroyed;
+                if (!destroyPending) {
+                    busy = false;
+                }
             }
-            if (destroyed) {
-                destroy();
+            if (destroyPending) {
+                // Keep ownership through deferred destruction so another caller cannot start a second pass.
+                destroyOwnedRegistrations();
             }
         }
     }
@@ -162,7 +169,7 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
     }
 
     private void remember(RegistrationKey key, UUID id, Predicate<UUID> remove) {
-        registrations.put(key, new Registration(Objects.requireNonNull(id, "listener registration ID"), remove));
+        registrations.put(key, new Registration(Objects.requireNonNull(id, "listener registration ID"), remove, false));
         counts.incrementAndGet(key.kind().ordinal());
         log.debug("Registered Hazelcast listener: kind={}, name={}, registrationId={}", key.kind(), key.name(), id);
     }
@@ -189,8 +196,14 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
             }
             busy = true;
         }
+        destroyOwnedRegistrations();
+    }
+
+    private void destroyOwnedRegistrations() {
         try {
-            removeOwnedRegistrations(null);
+            boolean retryNewFailures = !destructionStarted;
+            destructionStarted = true;
+            removeOwnedRegistrations(null, retryNewFailures);
         } finally {
             synchronized (this) {
                 busy = false;
@@ -198,24 +211,47 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
         }
     }
 
-    private void removeOwnedRegistrations(Throwable startupFailure) {
+    private void removeOwnedRegistrations(Throwable startupFailure, boolean retryNewFailures) {
+        var retry = retryNewFailures ? new ArrayList<RegistrationKey>() : null;
         var iterator = registrations.entrySet().iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
             RegistrationKey key = entry.getKey();
             Registration registration = entry.getValue();
-            try {
-                registration.remove().test(registration.id());
+            // A second initialization may fail too. Reserve the survivor's remaining attempt for destruction.
+            if (startupFailure != null && registration.rollbackFailed()) {
+                continue;
+            }
+            if (tryRemove(key, registration, startupFailure)) {
                 iterator.remove();
                 counts.decrementAndGet(key.kind().ordinal());
-            } catch (RuntimeException e) {
-                // Retain failed IDs so destroy can retry removals that failed during startup rollback.
-                if (startupFailure != null && startupFailure != e) {
-                    startupFailure.addSuppressed(e);
-                }
-                log.warn("Failed to deregister Hazelcast listener: kind={}, name={}, registrationId={}",
-                        key.kind(), key.name(), registration.id(), e);
+            } else if (startupFailure != null) {
+                entry.setValue(new Registration(registration.id(), registration.remove(), true));
+            } else if (retry != null && !registration.rollbackFailed()) {
+                retry.add(key);
             }
+        }
+        if (retry != null) {
+            for (RegistrationKey key : retry) {
+                if (tryRemove(key, registrations.get(key), null)) {
+                    registrations.remove(key);
+                    counts.decrementAndGet(key.kind().ordinal());
+                }
+            }
+        }
+    }
+
+    private boolean tryRemove(RegistrationKey key, Registration registration, Throwable startupFailure) {
+        try {
+            registration.remove().test(registration.id());
+            return true; // A normal false also confirms this ID is no longer registered.
+        } catch (RuntimeException e) {
+            if (startupFailure != null && startupFailure != e) {
+                startupFailure.addSuppressed(e);
+            }
+            log.warn("Failed to deregister Hazelcast listener: kind={}, name={}, registrationId={}",
+                    key.kind(), key.name(), registration.id(), e);
+            return false;
         }
     }
 
@@ -227,7 +263,7 @@ public class HzListenersAutoRegistrar implements SmartInitializingSingleton, Dis
 
     private enum Kind { MAP, TOPIC, RELIABLE_TOPIC }
 
-    private record Registration(UUID id, Predicate<UUID> remove) {
+    private record Registration(UUID id, Predicate<UUID> remove, boolean rollbackFailed) {
     }
 
     // The instance is fixed per registrar. Bean identity avoids proxy equals/hashCode and alias duplicates.

@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.45.0 milestone (in development)
+
+The shared listener registrar gives a failed map or topic removal one
+additional attempt on first shutdown. This also covers a failed refresh
+after registration. Only owned IDs are eligible. No new setting, Java
+API or dependency is required. See the [limits](upgrade-guide.md#0450-listener-cleanup)
+and [replacement example](../README.md#closing-a-listener-context).
+
 ## 0.44.0 milestone (in development)
 
 The [first-start example](../README.md#first-run-without-a-cluster) runs an isolated

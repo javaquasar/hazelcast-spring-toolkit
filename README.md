@@ -419,7 +419,9 @@ public class SessionEvictionListener implements EntryRemovedListener<String, Ses
 | `includeValue` | `true` | Include entry value in events |
 | `localOnly` | `false` | Listen only to locally-owned partitions |
 
-Listeners are registered after all Spring singletons are initialized (`SmartInitializingSingleton`) and deregistered cleanly on context shutdown (`DisposableBean`). AOP-proxied beans (e.g. `@Transactional`) are handled correctly.
+Listeners register after singleton initialization (`SmartInitializingSingleton`).
+Spring calls the registrar's [cleanup hook](#closing-a-listener-context)
+on shutdown. AOP proxies must expose the listener interface.
 
 ### Topic listeners
 
@@ -490,6 +492,28 @@ The registrar passes the Spring bean itself to Hazelcast after singleton
 initialization. It deduplicates by instance, topic kind, name and bean identity,
 and removes only its own registration IDs on shutdown or failed startup.
 Hazelcast manages reconnection. Neither listener guarantees exactly-once processing.
+
+### Closing a listener context
+
+When two contexts share an application-owned client, closing one must
+leave the other context's subscriptions intact. For each map, ordinary
+topic or reliable topic listener the registrar removes only its own ID.
+If removal throws, the first shutdown finishes the other removals and
+then tries each newly failed ID once more. A normal return, including
+`false`, ends the attempt. This does not retry messages or callbacks.
+
+Run the [Boot 3 replacement example](toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3TopicListenerIntegrationTest.java)
+on Java 17 with a local member and borrowed client:
+
+```bash
+./gradlew :toolkit-spring-boot3:test --tests '*Boot3TopicListenerIntegrationTest.partialTopicStartupRollsBackBeforeDestructionAndAllowsReplacement' --rerun
+```
+
+The second subscription fails during startup. The example loses the
+first removal's confirmation, starts a replacement on the same client
+and checks which listeners receive fresh messages. See the
+[shutdown limits](docs/upgrade-guide.md#0450-listener-cleanup) before
+relying on a shared client.
 
 ### Hibernate Second-Level Cache
 

@@ -1,6 +1,6 @@
 # 0.44.0 plan: first startup and configuration diagnostics
 
-**Status: implemented locally; PR review and CI pending, not released.** Base:
+**Status: merged without release.** [CI results](upgrade-guide.md#ci-confirmation-for-0440). Base:
 [PR #48](upgrade-guide.md#ci-confirmation-for-0430), main
 `6ff2a2b15550efa8002a1c130d9bd11fd75ee7ed`.
 [Roadmap](roadmap-to-1.0.md#0440--first-startup-and-configuration-diagnostics)
@@ -261,6 +261,6 @@ checks. All 29 Node tests and the read-only registry check passed.
   directories gave the expected 2/3/2 cases in a local/staged/local
   sequence on Boot 3. CI archives staged evidence before the local run.
 
-The full build, all Maven variants on the final revision, integration
-gates and independent native builds still need CI confirmation on the
-reviewed head. No publication is implied by these local checks.
+The [PR checks](upgrade-guide.md#ci-confirmation-for-0440) subsequently
+confirmed the final revision, including all Maven variants, integration
+gates and independent native builds. No publication is implied.

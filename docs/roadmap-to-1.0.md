@@ -47,6 +47,7 @@ to ship one of them without including later work.
 | [0.42.0](plan-0.42.0.md) | Measure lookup cost with JMH and automate tracing checks | Separate local and loopback baselines, measure allocation, verify tracing on three Hazelcast lines, run all-tests automatically on PRs and retain tracing reports |
 | [0.43.0](plan-0.43.0.md) | Qualify a Boot 4 Native Image client recipe (C3) | Independent application, two clean builds, live Compact and map events, explicit JVM fallback and a scoped decision |
 | [0.44.0](plan-0.44.0.md) | Make the first startup reproducible and diagnose misplaced keys | Minimal Gradle and Maven apps, value-free warnings before connection and checked IDE metadata on Boot 2, 3 and 4 |
+| [0.45.0](plan-0.45.0.md) | Stop fresh events reaching a closed Spring context after a transient removal failure | One bounded retry per eligible owned registration; prove close, failed refresh and safe replacement on a borrowed client |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -525,7 +526,18 @@ without echoing supplied values. Gradle and Maven run the same
 Metadata checks cover descriptions in the final starter classpath.
 Connection precedence, defaults and dependency scopes are unchanged.
 
-## Proposed work after 0.44.0
+## 0.45.0 | Listener cleanup on borrowed clients
+
+The [planning probe](plan-0.45.0.md#baseline-experiment) reproduced delivery
+to a closed context when the first listener removal threw before reaching
+Hazelcast. The registrar now retries newly failed removals once after
+processing their siblings. [Staged tests](plan-0.45.0.md#local-implementation-evidence)
+cover maps, ordinary topics and reliable topics, including a failed
+refresh and context replacement. Persistent failures can still leave
+subscriptions active, and removal cannot recall in-flight callbacks.
+No new public API or retry setting.
+
+## Proposed work after 0.45.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing

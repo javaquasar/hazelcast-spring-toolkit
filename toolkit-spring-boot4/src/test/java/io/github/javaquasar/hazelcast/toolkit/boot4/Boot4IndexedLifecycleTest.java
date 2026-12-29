@@ -184,8 +184,10 @@ class Boot4IndexedLifecycleTest {
         verify(client, never()).shutdown();
     }
 
-    @Test
-    void reentrantDestructionDuringRegistrationRemovesTheLateIdAndSkipsTheNextListener() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reentrantDestructionDuringRegistrationRemovesTheLateIdAndSkipsTheNextListener(
+            boolean failFirstRemoval) throws Exception {
         var client = mock(HazelcastInstance.class);
         var map = mockMap(client);
         var first = new Events();
@@ -196,7 +198,16 @@ class Boot4IndexedLifecycleTest {
             lifecycle.registrar.destroy();
             return ownedId;
         });
-        when(map.removeEntryListener(ownedId)).thenReturn(true);
+        if (failFirstRemoval) {
+            when(map.removeEntryListener(ownedId)).thenThrow(new IllegalStateException("late removal failed"))
+                    .thenAnswer(call -> {
+                        assertEquals(1, lifecycle.registrar.registrationCounts().get("map"));
+                        lifecycle.registrar.destroy();
+                        return true;
+                    });
+        } else {
+            when(map.removeEntryListener(ownedId)).thenReturn(true);
+        }
 
         try (var index = new Index(temp);
              var context = indexedContext(index, client, first, second)) {
@@ -205,12 +216,13 @@ class Boot4IndexedLifecycleTest {
 
             assertSame(lifecycle.registrar, context.getBean(REGISTRAR));
             assertEquals(0, lifecycle.registrar.registrationCounts().get("map"));
-            verify(map).removeEntryListener(ownedId);
+            verify(map, times(failFirstRemoval ? 2 : 1)).removeEntryListener(ownedId);
             context.close();
             assertEquals(List.of(0), lifecycle.countsBeforeDestruction);
         }
         verify(map).addEntryListener(first, true);
         verifyNoMoreInteractions(map);
+        verify(client, never()).shutdown();
     }
 
     @SuppressWarnings("unchecked")

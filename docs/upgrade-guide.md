@@ -1473,3 +1473,42 @@ two-client configuration. Check your logging level if warnings are hidden.
 The starter JARs now describe client cluster, seed and routing keys.
 The shared runtime metadata describes the mode and precedence of shared
 cluster and seed settings. These are completion hints, not new defaults.
+
+### CI confirmation for 0.44.0
+
+[PR #49](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/49)
+merged without publication as `dec75b6284ee40478d57f039b2762e92f786714a`.
+Its tree matches tested head `190ad4321327fe6ba6d9846226fe18f15f811840`.
+All 32 checks passed. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52589902726)
+verified 285 tests across nine Gradle cells without skips, 29 Maven
+variants and 22 JMH smoke cases. Both independent Boot 4 catalog builds
+and their [comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52589902726/job/162732639795)
+passed. The [baseline](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52589902726/job/162728384408)
+and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52589902703/job/162728383851)
+provided separate Docker evidence. The four tracing reports covered
+40 passing tests on the same head.
+
+## 0.45.0 listener cleanup
+
+No migration is required. Earlier versions could leave a listener active
+on an application-owned client if its first removal threw during close
+or after a late refresh failure. The first destruction now makes one
+additional pass over newly failed registration IDs after trying their
+siblings. A failed startup rollback already used its first attempt;
+destruction gives that ID one further attempt, not two. The original
+startup failure stays primary.
+
+Removal is synchronous. With N owned IDs at first destruction there
+can be at most N extra calls, not a fixed deadline. A slow provider can
+delay other client bindings and meter disposal. A normal `false` result
+does not trigger another attempt. Persistent exceptions can leave an
+active subscription. A retained count means the removal is unresolved,
+not proof that callbacks are still being delivered. A later explicit
+registrar destruction can try each retained ID once. There is no
+background retry or guarantee of another Spring destruction callback.
+
+Keep the client lifecycle with its owner; never stop a shared client
+as a shortcut for removing one subscription. Inspect removal warnings
+before replacing a failed context. Even successful removal cannot
+recall already dispatched callbacks. Keep handlers idempotent and see
+the [runnable example](../README.md#closing-a-listener-context).
