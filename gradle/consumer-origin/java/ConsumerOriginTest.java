@@ -23,6 +23,7 @@ class ConsumerOriginTest {
         verify("hazelcast-toolkit-runtime", base + "hazelcast.HazelcastClientFactory");
         verify("hazelcast-toolkit-metrics-spring", base + "metrics.spring.HazelcastNearCacheMetricsBinder");
         verify("hazelcast-toolkit-spring-common", base + "spring.actuator.HazelcastToolkitDiagnostics");
+        verify("hazelcast-toolkit-spring-common", base + "spring.listener.HzListenersAutoRegistrar");
         verify("hazelcast-toolkit-spring-common", base + "spring.cache.HazelcastJCacheManagerFactory");
         verify("hazelcast-toolkit-spring-boot" + boot, base + "springboot" + boot + ".config.HazelcastToolkitAutoConfiguration");
         if (boot.equals("3") && System.getProperty("minimal.boot") == null) {

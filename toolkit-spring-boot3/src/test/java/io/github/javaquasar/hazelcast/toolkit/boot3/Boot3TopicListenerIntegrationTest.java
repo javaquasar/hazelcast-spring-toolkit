@@ -10,6 +10,7 @@ import com.hazelcast.config.RingbufferConfig;
 import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.core.LifecycleEvent.LifecycleState;
+import com.hazelcast.topic.ITopic;
 import com.hazelcast.topic.Message;
 import com.hazelcast.topic.MessageListener;
 import com.hazelcast.topic.ReliableMessageListener;
@@ -23,6 +24,7 @@ import org.awaitility.core.ConditionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.config.DestructionAwareBeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
@@ -34,6 +36,7 @@ import sample.orders.OrderPublishers;
 import sample.orders.OrderService;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +107,150 @@ class Boot3TopicListenerIntegrationTest {
         } finally {
             member.shutdown();
         }
+    }
+
+    @Test
+    @Timeout(75)
+    void partialTopicStartupRollsBackBeforeDestructionAndAllowsReplacement() {
+        HazelcastInstance member = startMember("boot3-topic-rollback-" + UUID.randomUUID(), 0, 0);
+        try {
+            HazelcastInstance client = topicClient(member, "borrowed");
+            try {
+                verifyPartialTopicStartup(member, client);
+                assertThat(client.getLifecycleService().isRunning()).isTrue();
+            } finally {
+                client.shutdown();
+            }
+        } finally {
+            member.shutdown();
+        }
+    }
+
+    private static void verifyPartialTopicStartup(HazelcastInstance member, HazelcastInstance client) {
+        var foreignTopic = new RecordingTopicListener();
+        var foreignReliable = new RecordingReliableListener(-1, false);
+        UUID foreignId = client.<String>getTopic(STRING_TOPIC).addMessageListener(foreignTopic);
+        client.<String>getReliableTopic(RELIABLE_TOPIC).addMessageListener(foreignReliable);
+        var healthyTopic = new RecordingTopicListener();
+        var healthyReliable = new RecordingReliableListener(-1, false);
+        var failedTopic = new RecordingTopicListener();
+        var failedReliable = new RecordingReliableListener(-1, false);
+        var addFailure = new IllegalStateException("second topic add failed");
+        var rollbackFailure = new IllegalStateException("rollback confirmation lost");
+        var addAttempts = new ArrayList<String>();
+        var added = new ArrayList<UUID>();
+        var removals = new ArrayList<TopicRemoval>();
+        var beforeDestruction = new ArrayList<RollbackObservation>();
+        var faultingClient = interceptTopicProxies(client, invocation -> {
+            String topic = ((ITopic<?>) invocation.getThis()).getName();
+            return switch (invocation.getMethod().getName()) {
+                case "addMessageListener" -> {
+                    addAttempts.add(topic);
+                    if (RELIABLE_TOPIC.equals(topic)) {
+                        publishBoth(member, "before-rollback");
+                        eventually("the first subscription is live when the second add fails").untilAsserted(() ->
+                                assertThat(failedTopic.messages).containsExactly("before-rollback"));
+                        throw addFailure;
+                    }
+                    UUID id = (UUID) invocation.proceed();
+                    added.add(id);
+                    yield id;
+                }
+                case "removeMessageListener" -> {
+                    UUID id = (UUID) invocation.getArguments()[0];
+                    boolean removed = (boolean) invocation.proceed();
+                    removals.add(new TopicRemoval(topic, id, removed));
+                    if (removals.size() == 1) {
+                        throw rollbackFailure;
+                    }
+                    yield removed;
+                }
+                default -> invocation.proceed();
+            };
+        });
+
+        stringListeners(client, healthyTopic, healthyReliable).run(healthy -> {
+            assertThat(healthy).hasNotFailed();
+            stringListeners(faultingClient, failedTopic, failedReliable)
+                    .withInitializer(context -> context.getBeanFactory().addBeanPostProcessor(
+                            new DestructionAwareBeanPostProcessor() {
+                                @Override
+                                public boolean requiresDestruction(Object bean) {
+                                    return bean instanceof HzListenersAutoRegistrar;
+                                }
+
+                                @Override
+                                public void postProcessBeforeDestruction(Object bean, String beanName) {
+                                    var registrar = (HzListenersAutoRegistrar) bean;
+                                    beforeDestruction.add(new RollbackObservation(registrar,
+                                            registrar.registrationCounts(), List.copyOf(removals)));
+                                }
+                            }))
+                    .run(failed -> {
+                        assertThat(failed.getStartupFailure()).isSameAs(addFailure);
+                        assertThat(addFailure.getSuppressed()).containsExactly(rollbackFailure);
+                        assertThat(addAttempts).containsExactly(STRING_TOPIC, RELIABLE_TOPIC);
+                        assertThat(added).hasSize(1);
+                        UUID id = added.get(0);
+                        assertThat(id).isNotEqualTo(foreignId);
+                        var rollback = new TopicRemoval(STRING_TOPIC, id, true);
+                        assertThat(beforeDestruction).singleElement().satisfies(observed -> {
+                            assertThat(observed.removals()).containsExactly(rollback);
+                            assertThat(observed.counts())
+                                    .isEqualTo(Map.of("map", 0, "topic", 1, "reliableTopic", 0));
+                            assertRegistrations(observed.registrar(), 0);
+                        });
+                        assertThat(removals).containsExactly(rollback, new TopicRemoval(STRING_TOPIC, id, false));
+                    });
+
+            assertThat(client.getLifecycleService().isRunning()).isTrue();
+            var replacementTopic = new RecordingTopicListener();
+            var replacementReliable = new RecordingReliableListener(-1, false);
+            stringListeners(client, replacementTopic, replacementReliable).run(replacement -> {
+                assertThat(replacement).hasNotFailed();
+                publishBoth(member, "after-replacement");
+                eventually("replacement, healthy and foreign listeners receive fresh messages without replay")
+                        .during(QUIET).untilAsserted(() -> {
+                            assertThat(replacementTopic.messages).containsExactly("after-replacement");
+                            assertThat(replacementReliable.messages).containsExactly("after-replacement");
+                            assertThat(healthyTopic.messages).containsExactly("before-rollback", "after-replacement");
+                            assertThat(healthyReliable.messages).containsExactly("before-rollback", "after-replacement");
+                            assertThat(foreignTopic.messages).containsExactly("before-rollback", "after-replacement");
+                            assertThat(foreignReliable.messages).containsExactly("before-rollback", "after-replacement");
+                            assertThat(failedTopic.messages).containsExactly("before-rollback");
+                            assertThat(failedReliable.messages).isEmpty();
+                        });
+            });
+        });
+    }
+
+    private static ApplicationContextRunner stringListeners(HazelcastInstance instance, RecordingTopicListener topic,
+                                                            RecordingReliableListener reliable) {
+        return borrowedContext(instance)
+                .withBean(RecordingTopicListener.class, () -> topic)
+                .withBean(RecordingReliableListener.class, () -> reliable);
+    }
+
+    private static HazelcastInstance interceptTopicProxies(HazelcastInstance client, MethodInterceptor advice) {
+        var proxy = new ProxyFactory(client);
+        proxy.addAdvice((MethodInterceptor) invocation -> {
+            Object target = invocation.proceed();
+            if (target instanceof ITopic<?> topic
+                    && (STRING_TOPIC.equals(topic.getName()) || RELIABLE_TOPIC.equals(topic.getName()))) {
+                var wrapped = new ProxyFactory(topic);
+                wrapped.addAdvice(advice);
+                return wrapped.getProxy();
+            }
+            return target;
+        });
+        return (HazelcastInstance) proxy.getProxy();
+    }
+
+    private record TopicRemoval(String topic, UUID id, boolean removed) {
+    }
+
+    private record RollbackObservation(HzListenersAutoRegistrar registrar, Map<String, Integer> counts,
+                                       List<TopicRemoval> removals) {
     }
 
     @Test

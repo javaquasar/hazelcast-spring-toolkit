@@ -215,6 +215,40 @@ class Boot3MultiClusterValidationTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void persistentRemovalFailureDoesNotBlockTheOtherBinding() {
+        ITopic<Object> first = mock(ITopic.class);
+        ITopic<Object> second = mock(ITopic.class);
+        when(orders.getTopic("shared")).thenReturn(first);
+        when(catalog.getTopic("shared")).thenReturn(second);
+        // Even identical UUIDs are scoped to the particular client's topic.
+        UUID id = UUID.randomUUID();
+        when(first.addMessageListener(any())).thenReturn(id);
+        when(second.addMessageListener(any())).thenReturn(id);
+        when(second.removeMessageListener(id)).thenThrow(new IllegalStateException("still offline"));
+        app.withPropertyValues(ENABLED)
+                .withBean("first", Listener.class).withBean("second", Listener.class)
+                .withBean(MultiClientBindings.class, () -> new MultiClientBindings("orders", List.of(
+                        new Binding("orders", "ordersHz", null, List.of()),
+                        new Binding("catalog", "catalogHz", null, List.of("second")))))
+                .run(ctx -> {
+                    var registry = ctx.getBean(HazelcastClientRegistry.class);
+                    registry.detach("catalog");
+                    verify(second, times(2)).removeMessageListener(id);
+                    verify(first, never()).removeMessageListener(any());
+                    assertThat(registry.client("orders")).isSameAs(orders);
+                    assertThat(registry.status("catalog")).isEqualTo("DOWN");
+
+                    registry.close();
+                    verify(second, times(3)).removeMessageListener(id);
+                    verify(first).removeMessageListener(id);
+                });
+        verify(first).removeMessageListener(id);
+        verify(orders, never()).shutdown();
+        verify(catalog, never()).shutdown();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void secondRegistrationFailureRollsBackFirstAndAllowsRetry() {
         ITopic<Object> first = mock(ITopic.class);
         ITopic<Object> second = mock(ITopic.class);
