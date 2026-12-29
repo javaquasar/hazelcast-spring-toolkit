@@ -1,0 +1,179 @@
+import java.time.Duration
+import java.security.MessageDigest
+
+plugins { id 'java' }
+
+apply from: '../boot4-native-support/staged-client.gradle'
+
+sourceSets {
+    generator {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    harness {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    test {
+        compileClasspath += sourceSets.generator.output.classesDirs
+        runtimeClasspath += sourceSets.generator.output.classesDirs
+    }
+}
+
+def main = 'catalog.CatalogClient'
+def buildDirFile = { path -> layout.buildDirectory.file(path).get().asFile }
+def sha = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+
+def generate = { String suffix ->
+    def output = buildDirFile("generated${suffix}")
+    def processor = tasks.register("processAot${suffix}", JavaExec) {
+        classpath = suffix ? sourceSets.main.runtimeClasspath : sourceSets.generator.runtimeClasspath
+        mainClass = 'org.springframework.boot.SpringApplicationAotProcessor'
+        systemProperty 'catalog.processing', 'true'
+        if (!suffix) systemProperty 'catalog.indexed', 'true'
+        args main, "$output/java", "$output/resources", "$output/classes", 'catalog', 'client'
+        outputs.dir output
+        doFirst { project.delete(output) }
+    }
+    def compile = tasks.register("compileAot${suffix}", JavaCompile) {
+        dependsOn processor
+        source fileTree("$output/java")
+        classpath = sourceSets.main.runtimeClasspath + files("$output/classes")
+        destinationDirectory = layout.buildDirectory.dir("aot-classes${suffix}")
+    }
+    files(compile.flatMap { it.destinationDirectory }, "$output/classes", "$output/resources")
+}
+
+def generated = generate('')
+def unindexed = generate('NoIndex')
+def generatedChecks = ['generatedTest', 'discoveryControl', 'indexedControl']
+def start = tasks.register('beginVerification') {
+    doLast {
+        def marker = buildDirFile('started')
+        marker.parentFile.mkdirs()
+        marker.setText(UUID.randomUUID().toString(), 'UTF-8')
+        project.delete(buildDirFile('evidence/report.json'))
+    }
+}
+tasks.withType(Test).configureEach {
+    dependsOn start
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires evidence from this invocation') { true }
+}
+test { exclude '**/GeneratedSelectionTest.class', '**/DiscoveryControlTest.class' }
+generatedChecks.each { name ->
+    tasks.register(name, Test) {
+        def indexed = name != 'discoveryControl'
+        useJUnitPlatform()
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath + (indexed ? generated : unindexed)
+        systemProperty 'spring.aot.enabled', 'true'
+        systemProperty 'catalog.expectIndexed', indexed.toString()
+        filter {
+            includeTestsMatching(name == 'generatedTest' ? 'catalog.GeneratedSelectionTest' : 'catalog.DiscoveryControlTest')
+        }
+    }
+}
+check.dependsOn generatedChecks
+def runtime = sourceSets.main.runtimeClasspath
+def checks = [
+    missingIndex: ['aot', 'missingIndex', runtime + unindexed],
+    drift: ['aot', 'drift', runtime + generated],
+    missingCodec: ['aot', 'missingCodec', runtime + generated],
+    wrongMap: ['aot', 'wrongMap', runtime + generated],
+    jvmSmoke: ['jvm', 'success', runtime],
+    aotSmoke: ['aot', 'success', runtime + generated],
+    jvmFallback: ['jvm', 'success', runtime]
+]
+checks.each { taskName, scenario ->
+    tasks.register(taskName, JavaExec) {
+        dependsOn start
+        dependsOn scenario[2]
+        if (taskName == 'jvmFallback') dependsOn 'missingIndex', 'drift'
+        classpath = sourceSets.harness.runtimeClasspath
+        mainClass = 'fixture.CatalogHarness'
+        timeout = Duration.ofMinutes(2)
+        def cp = buildDirFile("launch/${taskName}.txt")
+        def result = buildDirFile("results/${taskName}.json")
+        args scenario[0], scenario[1], cp, result
+        doFirst {
+            cp.parentFile.mkdirs()
+            result.parentFile.mkdirs()
+            project.delete(result)
+            cp.setText(scenario[2].asPath, 'UTF-8')
+        }
+    }
+}
+tasks.register('negativeControls') {
+    dependsOn 'missingIndex', 'drift', 'missingCodec', 'wrongMap', 'jvmFallback'
+}
+
+tasks.register('runClient', JavaExec) {
+    classpath = runtime
+    mainClass = main
+}
+
+def appFiles = sourceSets.main.output + generated
+def image = tasks.register('imageInputs', Sync) {
+    from appFiles
+    from(configurations.runtimeClasspath) { into 'lib' }
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    into layout.buildDirectory.dir('image')
+}
+tasks.register('verifyImage') {
+    dependsOn start, image, 'harnessClasses'
+    doLast {
+        def deps = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts
+        def coordinates = new TreeMap<String, String>()
+        def expected = new TreeMap<String, String>()
+        deps.each { jar ->
+            def gav = jar.moduleVersion.id.toString()
+            if (gav.startsWith('org.junit') || gav.startsWith('org.openjdk.jmh') ||
+                    coordinates.put(gav, sha(jar.file)) != null) {
+                throw new GradleException("Unexpected runtime dependency: $gav")
+            }
+            expected["lib/${jar.file.name}".toString()] = sha(jar.file)
+        }
+        ['org.springframework.boot:spring-boot:4.0.0', 'com.hazelcast:hazelcast:5.7.0',
+         'org.springframework:spring-context:7.0.1', 'org.reflections:reflections:0.10.2'].each {
+            if (!coordinates.containsKey(it)) throw new GradleException("Recipe requires $it")
+        }
+        appFiles.files.each { root ->
+            fileTree(root).visit { entry ->
+                if (!entry.directory) {
+                    def path = entry.relativePath.pathString
+                    if (path == 'META-INF/spring/aot.factories' || path.startsWith('probe/') ||
+                            path.startsWith('fixture/') || path.startsWith('generator/') ||
+                            path.startsWith('catalog/CatalogIndexProcessor') ||
+                            expected.put(path, sha(entry.file)) != null) {
+                        throw new GradleException("Unexpected client input: $path")
+                    }
+                }
+            }
+        }
+        def actual = [:]
+        fileTree(image.get().destinationDir).visit { entry ->
+            if (!entry.directory) actual[entry.relativePath.pathString] = sha(entry.file)
+        }
+        if (expected != actual) throw new GradleException('Unexpected client image contents')
+        def manifest = new File(file(providers.gradleProperty('toolkitStagingRepo').get()).parentFile,
+                'consumer-manifest.json')
+        def metadata = tasks.named('aotSmoke').get().javaLauncher.get().metadata
+        buildDirFile('inventory.json').setText(groovy.json.JsonOutput.toJson([
+                jdk: metadata.javaRuntimeVersion, vendor: metadata.vendor,
+                dependencies: coordinates, inputs: expected, stage: sha(manifest)
+        ]), 'UTF-8')
+    }
+}
+
+def python = providers.gradleProperty('python').orElse('python3')
+tasks.register('nativeSmoke', Exec) {
+    dependsOn generatedChecks
+    dependsOn 'verifyImage', 'test', 'jvmSmoke', 'aotSmoke', 'negativeControls'
+    timeout = Duration.ofMinutes(30)
+    commandLine python.get(), '-B', 'native.py'
+}
+tasks.register('verifyEvidence', Exec) {
+    dependsOn 'nativeSmoke'
+    commandLine python.get(), '-B', 'evidence.py', 'check', 'build/evidence'
+}

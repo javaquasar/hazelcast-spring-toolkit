@@ -25,6 +25,8 @@ on:
       - "toolkit-*/**"
       - "example-*/**"
       - "experiments/boot4-aot/**"
+      - "experiments/boot4-native-client/**"
+      - "experiments/boot4-native-support/**"
       - "experiments/fenced-lock/**"
       - "experiments/upgrade/**"
       - "experiments/maven-consumer/**"
@@ -67,6 +69,7 @@ jobs:
     outputs:
       digest: ${{ steps.inventory.outputs.digest }}
       version: ${{ steps.inventory.outputs.version }}
+      java_runtime: ${{ steps.inventory.outputs.java_runtime }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -84,6 +87,7 @@ jobs:
           version="${version%-SNAPSHOT}-SNAPSHOT"
           ./gradlew clean stageCompatibility "-PreleaseVersion=$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "java_runtime=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.runtime.version = //p')" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
@@ -318,6 +322,87 @@ jobs:
             experiments/boot4-aot/build/aot/resources/META-INF/hazelcast-toolkit/
             experiments/boot4-aot/build/aotWithoutListener/resources/META-INF/hazelcast-toolkit/
             build/consumer-manifest.json
+
+  catalog-native:
+    name: Boot 4 catalog / build ${{ matrix.slot }}
+    needs: stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: ['A', 'B']
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      STAGE_DIGEST: ${{ needs.stage.outputs.digest }}
+      BUILD_SLOT: ${{ matrix.slot }}
+      STAGE_JDK: ${{ needs.stage.outputs.java_runtime }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/download-artifact@v5
+        with:
+          name: staged-consumers
+          path: build
+      - name: Build and exercise an isolated catalog application
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          echo "$STAGE_DIGEST  build/consumer-manifest.json" | sha256sum --check
+          test -n "$STAGE_JDK"
+          docker info >/dev/null
+          chmod +x ./gradlew
+          project=experiments/boot4-native-client
+          python3 -B -m unittest discover -s "$project" -p 'test_*.py'
+          ./gradlew -p "$project" "-PtoolkitStagingRepo=$PWD/build/development-repo" \
+            --no-daemon --no-build-cache --rerun-tasks clean verifyEvidence
+      - name: Record unsuccessful qualification
+        if: failure()
+        run: |
+          mkdir -p experiments/boot4-native-client/build/evidence
+          echo "Catalog build $BUILD_SLOT failed at $CANDIDATE_SHA; see the failed step." \
+            > experiments/boot4-native-client/build/evidence/failure.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: catalog-${{ matrix.slot }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: experiments/boot4-native-client/build/evidence/
+          if-no-files-found: error
+
+  catalog-compare:
+    name: Compare independent Boot 4 catalog builds
+    needs: [stage, catalog-native]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      STAGE_DIGEST: ${{ needs.stage.outputs.digest }}
+    steps:
+      - name: Require both builds
+        run: test "${{ needs.catalog-native.result }}" = success
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: catalog-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/check-catalog
+      - name: Compare checked inputs and independent launches
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          python3 -B experiments/boot4-native-client/evidence.py compare \
+            "build/check-catalog/catalog-A-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            "build/check-catalog/catalog-B-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
   consumer:
     needs: stage

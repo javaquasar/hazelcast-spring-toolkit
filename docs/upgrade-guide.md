@@ -1402,5 +1402,35 @@ All ten cases passed locally on each of 5.5.0, 5.6.0 and 5.7.0. The
 All 161 class files across ten main JARs matched the local 0.41.0 build;
 all 28 frozen application inputs are unchanged. All 264 tests passed
 across the nine staged consumer combinations. API and Spring metadata
-findings matched PR #46. GitHub evidence for
-the new automatic integration and report jobs is pending.
+findings matched PR #46.
+
+### CI confirmation for 0.42.0
+
+[PR #47](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/47)
+merged without publication as `519f740c91294d4fdcd61ef8e62af912fcd99652`.
+Its tree matches tested head `3b7fb07a9c37ff26a2e9ffa9459e3db899b5609c`.
+All 29 checks passed. Both [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52538048550)
+and automatic [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52538048523)
+ran on that head. Each produced Docker proof. The three Compatibility
+tracing reports and the independent 5.7.0 integration report each
+contained ten passing tests. All 22 JMH smoke cases passed. A controlled
+full run is still needed before drawing performance conclusions.
+
+All 350 staged files matched manifest SHA-256
+`6c4560cf37961c63f7d5f9426c3dfd0798e639fc7f8b90ea7319c39a75a7cdad`.
+The 161 class files across ten main JARs, API findings and Spring
+metadata findings matched PR #46. The nine JVM cells passed 264 tests.
+The 26 Maven variants, three frozen upgrades, both logging comparisons,
+27 lock tests, 78 HTTP tests and the [Boot 4 native probe](aot-native-decision.md#0420-evidence-and-0430-scope)
+passed. This does not certify the starter for general Native Image use.
+
+## 0.43.0 development snapshot
+
+No JVM migration is required for the separate
+[Boot 4 Native Image catalog client](../experiments/boot4-native-client/README.md).
+Keep existing starter configuration and discovery settings. The recipe's
+generated indexes and wiring are private to the experiment, not upgrade
+steps or extension points. [C3 remains experimental](aot-native-decision.md#0420-evidence-and-0430-scope)
+pending two independent Linux CI builds and their comparison. Use the
+[separate JVM launch](../experiments/boot4-native-client/README.md#ordinary-jvm-and-fallback)
+when native compilation or execution is unsuitable.

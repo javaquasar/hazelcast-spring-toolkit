@@ -301,6 +301,10 @@ before enabling expiration or eviction.
 ./gradlew :example-spring-boot4:test
 ```
 
+The [Boot 4 Native Image catalog client](experiments/boot4-native-client/README.md)
+is a separate experiment with an ordinary JVM fallback. It does not
+extend the starter's JVM support or qualify the starter for Native Image.
+
 ---
 
 ## Features

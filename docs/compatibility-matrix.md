@@ -260,6 +260,10 @@ uses Hibernate 7 via `hibernate-jcache`; it does not certify native Hibernate
 region factories for Hibernate 7. Native **Spring Cache** is tested separately
 with `hazelcast-spring`.
 
+The [Boot 4 Native Image catalog client](../experiments/boot4-native-client/README.md)
+is an experiment outside this JVM matrix. [C3 remains experimental](aot-native-decision.md#0420-evidence-and-0430-scope)
+pending two independent Linux CI builds and their comparison.
+
 The starter and example test tasks check the actual runtime JARs against
 `springBoot4Version`, including files added outside dependency resolution.
 

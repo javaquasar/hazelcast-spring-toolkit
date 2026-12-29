@@ -1,7 +1,7 @@
 # 0.42.0 plan: JMH baselines and tracing in GitHub Actions
 
-**Status: implemented locally; controlled baseline and PR evidence pending.
-Not released.** Base:
+**Status: merged in [PR #47](upgrade-guide.md#ci-confirmation-for-0420),
+CI passed, not released.** The controlled JMH baseline remains open. Base:
 [PR #46](upgrade-guide.md#ci-confirmation-for-0410), main
 `36957340877167547ec12b5c8660712681c9abdf`.
 [Roadmap](roadmap-to-1.0.md#0420--jmh-and-tracing-ci)

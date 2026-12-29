@@ -81,7 +81,7 @@ CI runs the JVM checks before the native build.
    then `SwCounter.value`. The async Spring path additionally exposed
    `DelegatingCompletableFuture.deserializedValue` and
    `ClientDelegatingFuture.decodedResponse`. Keep the exact
-   [field list](../experiments/boot4-aot/src/main/resources/META-INF/native-image/probe/hazelcast/reachability-metadata.json)
+   [field list](../experiments/boot4-native-support/hazelcast/reachability-metadata.json)
    version-specific. Four Hazelcast service lists provide 70 provider
    constructors; generate these from the resolved JAR, not an unrestricted
    tracing dump. Spring contributions add descriptor resources, named
@@ -183,3 +183,36 @@ integration only for a concrete consumer scenario with an owner for
 version-specific metadata, a supported discovery boundary and tests for
 user overrides. The [next milestone](plan-0.23.0.md) measures the current
 Java API without making the probe a supported product configuration.
+
+## 0.42.0 evidence and 0.43.0 scope
+
+**C3 remains experimental.** [PR #47](upgrade-guide.md#ci-confirmation-for-0420)
+ran the [existing probe](../experiments/boot4-aot/README.md) against
+the same stage as the ordinary JVM consumers. The
+[Compatibility artifact](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52538048550)
+contains ten passing isolated tests and the Linux native log. GraalVM
+CE 25.0.2 targeted x86-64-v3; the member used Temurin 17.0.21.1+2.
+The Spring executable took 2 min 13 s to compile, with 3.38 GB reported
+peak RSS and 69,471,304 executable bytes. Two launches used different
+ports, nonces and client UUIDs. Readiness was 187 and 210 ms. These
+are observations, not targets or evidence of two independent builds.
+
+The [0.43 snapshot recipe](../experiments/boot4-native-client/README.md)
+uses a separate catalog client and keeps the probe and test harness off
+its runtime classpath. The recipe owns its version-specific inputs;
+registration and cleanup stay with the starter. Qualification is pending
+two independent clean Linux CI builds from the same reviewed inputs,
+two successful native exchanges per build and a passing comparison.
+Promotion also requires the remaining [plan gates](plan-0.43.0.md#consumer-outcome),
+including a maintainer for the version-specific inputs. Until then, use
+the [ordinary JVM launch](../experiments/boot4-native-client/README.md#ordinary-jvm-and-fallback).
+No general starter support, processor API or discovery default change
+is implied.
+
+One local Linux container build of the 0.43 snapshot completed both
+exchanges (159 and 214 ms to the connected signal) and rejected the
+missing member codec and wrong map as expected. The first attempt timed
+out starting the member from a Windows bind mount. The successful run
+copied the verified inputs into the container before compiling and
+launching. Neither observation is a benchmark or evidence from a reviewed
+PR head. The existing JVM support matrix is unchanged.
