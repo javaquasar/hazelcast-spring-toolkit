@@ -1308,3 +1308,63 @@ for the local unit task. The experiment and CI configuration are unchanged.
 All eight upgrade verifier tests passed. The Maven verifier passed 42
 tests with one Windows symlink skip. Actual Maven builds, frozen upgrades,
 Boot 4 AOT and Linux native checks remain for the PR.
+
+### CI confirmation for 0.40.0
+
+[PR #45](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/45)
+merged as `8ba34068471956155c4265de19a9cc3f97b9c626` without a release.
+Its tree matches tested head `a3548138475acaaef31678acf4abab8ea64b7c67`.
+All 25 PR checks and the separate [all-tests run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52492000305)
+passed on the first attempt. Both mapped-port reports identify that head.
+
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52491973212)
+passed all 19 jobs. The 350-file stage had manifest SHA-256
+`a23d26ff74022ffe9ff2eaba3f1a90c592ad74792e74374e5128487720c81858`.
+The 161 class files in its ten main JARs matched the 0.39.0 CI build
+byte for byte. No catalog sample classes were packaged. All nine JVM
+cells passed 264 tests, including all four annotation cases in each cell.
+The 27 lock checks, 78 HTTP tests, 26 Maven builds with 132 expected
+outcomes, three frozen upgrades and both logging comparisons passed.
+Java API and Spring metadata findings matched local review. Boot 4
+completed [two native exchanges](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52491973212/job/162392848942).
+
+## Optional lookup tracing in 0.41.0
+
+**No migration required.** The [sample](../example-spring-boot3/samples/traced-reads/README.md)
+is application code, not a new starter feature. Keep the existing read
+path if tracing is disabled. To adopt the pattern, supply an application
+tracer and explicitly carry its context across executor and callback
+boundaries. Keep only one owner for the logical span if an agent or
+observation bridge already instruments the same operation.
+
+Use the [outcome definitions](observability.md#optional-application-tracing)
+when investigating a slow request. Do not turn timeouts into automatic
+retries or infer cache effectiveness from these spans. No starter
+dependency, configuration key, meter or HTTP response needs to change.
+
+### 0.41.0 local review
+
+Plain submission to an existing worker lost the caller's span. With
+explicit propagation, all ten [tracing cases](plan-0.41.0.md#3-prove-behavior)
+passed, including a real Hazelcast 5.7.0 client. The report verifier
+rejected missing sources, a missing case, a duplicate report and a
+skipped case. A separate staged fixture rejected injected OpenTelemetry
+API and context dependencies.
+
+The local stage contained 350 files, manifest SHA-256
+`eb1b907ba1b256fdece28477126856196ed8736a60c60153dc10be6d8e15e354`.
+All 161 class files across ten main JARs matched the **local** 0.40.0
+build byte for byte. Java API and Spring metadata findings matched
+[PR #45](#ci-confirmation-for-0400). All 28 frozen inputs matched their
+pins. Nine staged JVM combinations passed 264 tests and their logging
+checks without tracing libraries. The [cost check](../example-spring-boot3/samples/traced-reads/README.md#local-cost-check)
+measured a completed future, not cluster or collector latency.
+
+The Java 17 build passed. After explicitly rerunning the three suites
+Gradle considered up to date, fresh reports covered 919 module tests
+(including 10 tracing and 78 HTTP cases) and 18 example tests. The
+meter verifier and mapped-port Docker proof passed. All 27 lock checks
+passed with the same local Mockito startup agent as in 0.40.0.
+The upgrade verifier passed eight tests. The Maven verifier passed 42
+with one Windows symlink skip. Actual Maven builds, frozen upgrade
+rehearsals, Boot 4 AOT and Linux native execution remain for PR CI.

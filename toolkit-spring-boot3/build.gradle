@@ -7,7 +7,23 @@ sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bound
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/java'))
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/test'))
 
+// Keep even the ordinary starter tests free of the sample's SDK.
+sourceSets {
+    tracingTest {
+        java.srcDirs = ['java', 'test'].collect {
+            rootProject.file("example-spring-boot3/samples/traced-reads/$it")
+        }
+    }
+}
+
 dependencies {
+    tracingTestImplementation platform("org.springframework.boot:spring-boot-dependencies:${springBoot3Version}")
+    tracingTestImplementation "com.hazelcast:hazelcast:${hazelcastVersion}"
+    tracingTestImplementation 'io.opentelemetry:opentelemetry-api'
+    tracingTestImplementation 'io.opentelemetry:opentelemetry-sdk-testing'
+    tracingTestImplementation 'org.junit.jupiter:junit-jupiter'
+    tracingTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
     api project(':toolkit-core')
     api project(':toolkit-runtime')
     implementation project(':toolkit-scan-reflections')
@@ -47,6 +63,54 @@ dependencies {
     testImplementation 'javax.persistence:javax.persistence-api:2.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.postgresql:postgresql:42.7.5'
+}
+
+def tracing = tasks.register('tracingTest', Test) {
+    group = 'verification'
+    description = 'Checks the isolated OpenTelemetry book lookup sample.'
+    testClassesDirs = sourceSets.tracingTest.output.classesDirs
+    classpath = sourceSets.tracingTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires fresh tracing evidence') { true }
+    finalizedBy 'verifyTracingResults'
+}
+
+tasks.register('verifyTracingResults') {
+    dependsOn tracing
+    doLast {
+        def suiteTask = tracing.get()
+        if (!suiteTask.state.didWork || suiteTask.state.skipped) {
+            throw new GradleException('Tracing suite did not execute')
+        }
+        def expected = ['parentedHit', 'rootMiss', 'reusedThreads', 'readFailures', 'lateCompletion',
+                        'interruptedWait', 'rejectedSubmission', 'telemetryIsolation', 'boundedDiagnostics', 'liveBookLookup']
+        def cases = []
+        fileTree(suiteTask.reports.junitXml.outputLocation).matching { include 'TEST-*.xml' }.each { report ->
+            def suite = new groovy.xml.XmlSlurper().parse(report)
+            suite.testcase.each { test ->
+                if (test.@classname.text() != 'sample.tracing.BookLookupTracingTest' ||
+                        test.skipped.size() || test.failure.size() || test.error.size()) {
+                    throw new GradleException("Unexpected or incomplete tracing test in $report")
+                }
+                cases.add(test.@name.text())
+            }
+        }
+        if (cases.sort() != expected.collect { it + '()' }.sort()) {
+            throw new GradleException("Incomplete or duplicate tracing results: $cases")
+        }
+    }
+}
+
+tasks.named('test') { dependsOn 'verifyTracingResults' }
+
+tasks.register('tracingCost', JavaExec) {
+    group = 'verification'
+    description = 'Run one local lookup cost sample (-PtracingMode=plain|disabled|unsampled|recording).'
+    classpath = sourceSets.tracingTest.runtimeClasspath
+    mainClass = 'sample.tracing.LookupCost'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+    jvmArgs '-Xms128m', '-Xmx128m'
+    args providers.gradleProperty('tracingMode').getOrElse('plain')
 }
 
 tasks.withType(Test).configureEach {

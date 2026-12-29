@@ -745,6 +745,11 @@ The toolkit exposes the following observability surfaces:
 3. **`/actuator/hazelcastNearCache`** for an active near-cache probe
 4. **[`/actuator/hazelcastToolkit`](docs/actuator-operations.md#passive-toolkit-diagnostics)** for passive, aggregate diagnostics
 
+For a single request, the [traced lookup example](example-spring-boot3/samples/traced-reads/README.md)
+follows an asynchronous map read through a worker and a completion
+callback. It uses an application-supplied OpenTelemetry tracer. The
+starters do not install tracing or require the SDK.
+
 Enable Micrometer binders:
 
 ```yaml

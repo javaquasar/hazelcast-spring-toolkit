@@ -236,6 +236,13 @@ Boot 3 example separately checks explicit JCache selection and behavior
 without caching advice. These checks cover synchronous calls through
 class proxies, not transactional eviction or Hibernate L2.
 
+The [traced lookup](../example-spring-boot3/samples/traced-reads/README.md)
+is a separate Java 17 test suite under the Boot 3.5.7 dependency platform
+with Hazelcast 5.7.0 and OpenTelemetry 1.49.0. It does not start a Spring
+application or instrument the starter. The nine ordinary JVM cells check
+for absence of OpenTelemetry artifacts, not enabled tracing on nine pairs.
+This classpath check applies to the toolkit fixtures, not to user applications.
+
 Native Hibernate L2 topology is derived from the live Hazelcast endpoint on all
 three Boot lines. `hibernate.cache.hazelcast.instance.name` is the shared
 toolkit alias; provider-specific underscore keys remain internal compatibility

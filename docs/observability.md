@@ -1,12 +1,28 @@
 # Observability
 
-`hazelcast-toolkit` exposes observability through two separate layers:
+`hazelcast-toolkit` exposes three observability surfaces:
 
 1. **Micrometer meters** for production monitoring and dashboards
 2. **Spring Boot health** for readiness-style Hazelcast client status
 3. **Diagnostic HTTP endpoints** for manual inspection and troubleshooting
 
-Use them differently.
+## Optional application tracing
+
+The [book lookup](../example-spring-boot3/samples/traced-reads/README.md)
+answers a narrower question: what did a particular caller observe?
+Search for the internal `book.lookup` span under the request. A single
+`book.lookup.outcome` attribute distinguishes `found` and `missing`
+(normal results) from `timeout`, `interrupted`, `rejected` and `failed`
+(errors). A missing book is not proof of a cache miss. An expired wait
+is not proof that Hazelcast cancelled the read.
+
+The span measures the caller's operation, including queueing, not just
+cluster latency. The example passes context between application threads;
+it does not propagate headers to a member. No automatic span creation,
+new meter tags, endpoint activation or changes to logging are involved.
+Keep exception text, book data and tenant identifiers out of spans.
+Review baggage, resource attributes, exporters and other instrumentation
+separately. Do not copy diagnostic response maps into a span.
 
 ## Production Metrics: Micrometer
 
