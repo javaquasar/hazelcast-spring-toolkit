@@ -72,7 +72,8 @@ recipe processor to indexed discovery, stopping before either client connects.
 A compile or a local report does not qualify the recipe.
 [Compatibility CI](../../.github/workflows/hazelcast-compatibility.yml)
 must compare two independent clean Linux builds of the same reviewed
-inputs, each with two successful native exchanges. That evidence is pending.
+inputs, each with two successful native exchanges. [PR #48](../../docs/upgrade-guide.md#ci-confirmation-for-0430)
+passed this check; the output hashes differed.
 
 ## Limits
 

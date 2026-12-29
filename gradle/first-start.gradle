@@ -1,0 +1,49 @@
+import java.time.Duration
+
+// Independent of the integration-heavy application and test classpaths.
+def line = project.name[-1]
+def boot = project.property("springBoot${line}Version")
+def candidate = providers.gradleProperty('toolkitReleaseVersion').getOrElse(project.version.toString())
+def external = providers.gradleProperty('usePublishedToolkit').getOrElse('false').toBoolean()
+def source = rootProject.file('experiments/first-start/src')
+sourceSets {
+    minimalTest {
+        java.srcDirs "$source/main/java", "$source/test/java"
+        resources.srcDir "$source/main/resources"
+    }
+}
+
+dependencies {
+    minimalTestImplementation platform("org.springframework.boot:spring-boot-dependencies:$boot")
+    minimalTestImplementation 'org.springframework.boot:spring-boot-starter'
+    minimalTestImplementation(external ? "io.github.javaquasar:hazelcast-toolkit-spring-boot$line:$candidate"
+            : project(":toolkit-spring-boot$line"))
+    minimalTestImplementation 'org.junit.jupiter:junit-jupiter'
+    minimalTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Only qualification compiles ConsumerOriginTest. Keep its classes out of
+// the demo even when switching between the two without a clean.
+def qualified = providers.gradleProperty('verifyConsumer').getOrElse('false').toBoolean() ||
+        providers.gradleProperty('consumerHazelcastVersion').isPresent()
+sourceSets.minimalTest.java.destinationDirectory.set(
+        layout.buildDirectory.dir("classes/java/first-start/${qualified ? 'qualified' : 'demo'}"))
+
+def minimal = tasks.register('minimalTest', Test) {
+    testClassesDirs = sourceSets.minimalTest.output.classesDirs
+    classpath = sourceSets.minimalTest.runtimeClasspath
+    // Keep host Spring JSON, Hazelcast settings and JVM option variables out of the demo.
+    setEnvironment(environment.findAll { key, value ->
+        key.toUpperCase(Locale.ROOT) in ['SYSTEMROOT', 'WINDIR', 'PATH', 'JAVA_HOME', 'USERPROFILE',
+                                       'HOME', 'TEMP', 'TMP', 'LANG']
+    })
+    systemProperty 'minimal.boot', boot
+    systemProperty 'spring.config.location', 'classpath:/application.yml'
+    systemProperty 'user.home', layout.buildDirectory.dir('first-start-home').get().asFile.absolutePath
+    timeout = Duration.ofMinutes(2)
+}
+
+// Boot 4 has always had this check. Earlier Boot 2/3 starters required optional integrations.
+if (line == '4' || !external || candidate == project.version.toString()) {
+    tasks.named('test') { dependsOn minimal }
+}

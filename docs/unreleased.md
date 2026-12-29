@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.44.0 milestone (in development)
+
+The [first-start example](../README.md#first-run-without-a-cluster) runs an isolated
+embedded member on Boot 2, 3 and 4. The starter still defaults to client
+mode. [Three misplaced keys](upgrade-guide.md#0440-first-startup) now
+produce value-free warnings at managed startup. IDE metadata clarifies
+client routing and the precedence of shared connection settings.
+
 ## 0.43.0 milestone (in development)
 
 An [experimental Boot 4 catalog client](../experiments/boot4-native-client/README.md)

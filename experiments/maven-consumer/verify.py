@@ -17,7 +17,7 @@ from graph import selected_coordinates, unique_pairs, verify_graph, verify_stage
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "upgrade"))
 from logging_checks import PROBE, ROOT, STACK, check_output, environment
-from upgrade import execute, git
+from upgrade import execute, git, sha
 
 NO_CORE = ("no-core-default", "no-core-false", "no-core-true", "adapter-default")
 IMAP = ("imap-free", "imap-api")
@@ -34,6 +34,8 @@ L2_FREE_CASES = ("off", "minimal", "extended", "excluded", "annotation-excluded"
 L2_FREE = tuple("l2free-" + case for case in L2_FREE_CASES)
 L2_FREE_CORE = tuple("l2free-core-" + case for case in L2_FREE_CASES)
 STARTUP_MODES = ("startup", *NO_CORE, *L2_MODES, *NO_CACHE, *NO_CACHE_CORE, *L2_FREE, *L2_FREE_CORE, *IMAP)
+FIRST_START = "first-start"
+FIRST_START_OK = "FIRST_START_OK"
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,7 @@ class Variant:
     jcache: bool = True
     transitive_api: bool = False
     adapter: bool = False
+    minimal: bool = False
 
 
 VARIANTS = {
@@ -58,17 +61,25 @@ VARIANTS = {
 }
 
 
-def variants_for(boot):
+def variants_for(boot, *, minimal_only=False):
+    minimal = Variant((FIRST_START,), with_core=False, minimal=True)
+    if minimal_only:
+        return {"minimal": minimal}
+    variants = dict(VARIANTS)
     if boot == "3":
-        return {
-            **VARIANTS,
+        variants.update({
             "with-core": Variant((*VARIANTS["with-core"].modes, *SELECTION, "pair-api"), with_core=True),
             "nocache-with-core": Variant((*VARIANTS["nocache-with-core"].modes, *SELECTION, "pair-free"),
                                          with_core=True, jcache=False),
             "transitive-api": Variant(("adapter-default",), with_core=False, transitive_api=True),
             "paired-adapter": Variant(("pair-adapter",), with_core=True, adapter=True),
-        }
-    return VARIANTS
+        })
+    variants["minimal"] = minimal
+    return variants
+
+
+def first_start_proof(boot, run):
+    return {"marker": FIRST_START_OK, "boot": boot, "run": run}
 
 
 def valid_pair(mode, proof):
@@ -97,14 +108,14 @@ def read_report(raw, verified):
     return saved
 
 
-def check_reports(reports, profiles, identity):
+def check_reports(reports, profiles, identity, *, minimal_only=False):
     if sorted(r["profile"] for r in reports) != sorted(profiles):
         raise ValueError("Missing or duplicate Maven profiles")
     for report in reports:
         if report.get("status") != "passed" or any(report.get(k) != v for k, v in identity.items()):
             raise ValueError("Failed or stale Maven evidence")
         variants = report.get("variants", {})
-        expected = variants_for(report["profile"][-1])
+        expected = variants_for(report["profile"][-1], minimal_only=minimal_only)
         if variants.keys() != expected.keys():
             raise ValueError("Missing or unexpected Maven variant")
         for name, variant in expected.items():
@@ -116,7 +127,9 @@ def check_reports(reports, profiles, identity):
                     or not lane.get("artifacts") or set(results) != set(modes)):
                 raise ValueError(f"Incomplete or stale Maven variant: {name}")
             for mode in modes:
-                if mode in PAIRED:
+                if mode == FIRST_START:
+                    valid = results[mode] == first_start_proof(report["profile"][-1], identity["run"])
+                elif mode in PAIRED:
                     valid = valid_pair(mode, results[mode])
                 elif mode in IMAP:
                     valid = valid_hits(results[mode])
@@ -146,6 +159,12 @@ def check_child(proc, boot, nonce, mode):
             raise ValueError(f"{mode} control did not fail as expected")
         return "rejected"
     proc.check_returncode()
+    if mode == FIRST_START:
+        markers = [line for line in proc.stdout.splitlines() if line.startswith("FIRST_START_")]
+        if (markers != [FIRST_START_OK, f"FIRST_START_ORIGINS_OK {boot} {nonce}"]
+                or any(line.startswith("FIRST_START_") for line in proc.stderr.splitlines())):
+            raise ValueError("Missing, duplicate or stale first-start proof")
+        return first_start_proof(boot, nonce)
     if mode in PAIRED or mode in SELECTION:
         lines = [line for line in proc.stdout.splitlines() if line.startswith("PAIR_OK ")]
         prefix = f"PAIR_OK 3 {nonce} {mode}"
@@ -192,19 +211,23 @@ def maven(work, args, env):
     return proc.stdout
 
 
-def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcache, transitive_api=False, adapter=False):
-    tools = maven(work, ["-version"], env)
-    if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
-        raise ValueError("Expected Maven 3.9.11 running on JDK 17")
-    settings = work / "settings.xml"
-    settings.write_text("<settings/>", encoding="utf-8")
-    shutil.copyfile(HERE / "pom.xml", work / "pom.xml")
+def copy_minimal_sources(work):
+    for path in ("java/firststart/FirstStart.java", "resources/application.yml"):
+        source = work / "src/main" / path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "experiments/first-start/src/main" / path, source)
+    launcher = work / "src/main/java/mavenfirststart/Launcher.java"
+    launcher.parent.mkdir()
+    shutil.copyfile(HERE / "minimal/Launcher.java", launcher)
+
+
+def copy_rich_sources(work, boot, variant):
     shutil.copytree(HERE / "src", work / "src")
-    if boot == "3" and with_core and not l2:
+    if boot == "3" and variant.with_core and not variant.l2:
         sources = ["PairProbe", "SelectionProbe"]
-        if jcache:
+        if variant.jcache:
             sources.append("PairManagers")
-        if adapter:
+        if variant.adapter:
             sources.append("PairCache")
         for name in sources:
             shutil.copyfile(HERE / f"paired/{name}.java", work / f"src/main/java/smoke/{name}.java")
@@ -215,6 +238,30 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcac
     source = work / "src/main/java/logging"
     source.mkdir()
     shutil.copyfile(PROBE, source / PROBE.name)
+
+
+def build(work, cache, repo, version, boot, properties, env, variant):
+    tools = maven(work, ["-version"], env)
+    if "Apache Maven 3.9.11 " not in tools or "Java version: 17." not in tools:
+        raise ValueError("Expected Maven 3.9.11 running on JDK 17")
+    settings = work / "settings.xml"
+    settings.write_text("<settings/>", encoding="utf-8")
+    shutil.copyfile(HERE / "pom.xml", work / "pom.xml")
+    profiles = ["boot" + boot]
+    options = []
+    if variant.minimal:
+        copy_minimal_sources(work)
+        options = ["--ignore-transitive-repositories", "-Dminimal"]
+    else:
+        copy_rich_sources(work, boot, variant)
+        if variant.with_core:
+            profiles.append("with-micrometer")
+        if variant.l2:
+            profiles.append("l2-boot" + boot)
+        if not variant.transitive_api:
+            profiles.append("with-jcache" if variant.jcache else "without-jcache")
+        if variant.adapter:
+            profiles.append("with-spring-cache")
     spring = properties[f"springBoot{boot}Version"]
     if spring != STACK[boot][0] or properties["hazelcastVersion"] != "5.7.0":
         raise ValueError("Review Maven compatibility expectations for this stack")
@@ -223,15 +270,13 @@ def build(work, cache, repo, version, boot, properties, env, with_core, l2, jcac
         "-Dmaven.repo.local=" + str(cache), "-Dstage=" + repo.as_uri(),
         "-Dtoolkit.version=" + version, "-Dboot.version=" + spring,
         "-Dhz.version=" + properties["hazelcastVersion"],
-        "-Pboot" + boot + (",with-micrometer" if with_core else "") + (",l2-boot" + boot if l2 else "")
-        + ("" if transitive_api else ",with-jcache" if jcache else ",without-jcache")
-        + (",with-spring-cache" if adapter else ""),
+        "-P" + ",".join(profiles), *options,
         "process-classes",
     ], env)
 
 
-def probe(work, boot, origins, runtime, env, mode):
-    nonce = uuid.uuid4().hex
+def probe(work, boot, origins, runtime, env, mode, *, run=None):
+    nonce = run if mode == FIRST_START else uuid.uuid4().hex
     starter = mode == "disabled" or mode in STARTUP_MODES
     main = "smoke.StarterProbe" if starter else "logging.LoggingProbe"
     if mode in PAIRED or mode in SELECTION:
@@ -241,6 +286,15 @@ def probe(work, boot, origins, runtime, env, mode):
         runtime = [p for p in runtime if p != origins["hazelcast-spring"]]
         origins = {k: v for k, v in origins.items() if k != "hazelcast-spring"}
     args = [f"-Dorigin.{name}={path}" for name, path in origins.items()]
+    classes = work / "target/classes"
+    main_args = [boot, nonce, {"suppressed": "normal", "startup": "normal"}.get(mode, mode)]
+    if mode == FIRST_START:
+        if (classes / "application.yml").read_bytes() != (work / "src/main/resources/application.yml").read_bytes():
+            raise ValueError("Maven first-start application.yml changed during build")
+        main = "mavenfirststart.Launcher"
+        main_args = [boot, STACK[boot][0], nonce]
+        args.extend([f"-Dorigin.consumer={classes}", f"-Duser.home={work}",
+                     "-Dspring.config.location=classpath:/application.yml"])
     if mode in IMAP:
         args.extend(["-Dhazelcast.toolkit.metrics.enabled=true", "-Dhazelcast.toolkit.metrics.near-cache-include[0]=orders"])
     if mode in (*IMAP, "nocache-native", "nocache-core-native", "nocache-backoff", "nocache-live", "nocache-missing-spring"):
@@ -255,8 +309,7 @@ def probe(work, boot, origins, runtime, env, mode):
             args.append("-Dhazelcast.toolkit.hibernate.l2.extended-config=true")
     if mode in ("no-core-true", "no-core-false", "l2-false", "l2-true", "l2-with-core"):
         args.append("-Dhazelcast.toolkit.metrics.enabled=" + str(mode.endswith("-true")).lower())
-    args.extend(["-cp", os.pathsep.join(map(str, [work / "target/classes", *runtime])),
-                 main, boot, nonce, {"suppressed": "normal", "startup": "normal"}.get(mode, mode)])
+    args.extend(["-cp", os.pathsep.join(map(str, [classes, *runtime])), main, *main_args])
     proc = execute(env["JAVA_HOME"], "java", args, work, env, capture_output=True,
                    text=True, encoding="utf-8", errors="replace")
     try:
@@ -274,8 +327,7 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
             raise ValueError("Expected JAVA_HOME or javac on PATH")
         env["JAVA_HOME"] = str(Path(javac).resolve().parent.parent)
     variant = variants_for(boot)[report["variant"]]
-    build(work, cache, repo, version, boot, properties, env, variant.with_core, variant.l2, variant.jcache,
-          variant.transitive_api, variant.adapter)
+    build(work, cache, repo, version, boot, properties, env, variant)
     target = work / "target"
     tree = json.loads((target / "tree.json").read_text(encoding="utf-8"), object_pairs_hook=unique_pairs)
     report["phase"] = "graph"
@@ -289,14 +341,16 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
     origins, artifacts = verify_graph(repo, inventory, cache, version, boot,
                                       tree, classpath("compile"), runtime, with_core=variant.with_core,
                                       l2=variant.l2, jcache=variant.jcache, transitive_api=variant.transitive_api,
-                                      adapter=variant.adapter)
+                                      adapter=variant.adapter, minimal=variant.minimal)
     del report["selected"]
     report.update(artifacts=artifacts, results={}, java=17, maven="3.9.11")
     failed = []
     for mode in variant.modes:
         report["phase"] = mode
         try:
-            report["results"][mode] = probe(work, boot, origins, runtime, env, mode)
+            report["results"][mode] = probe(work, boot, origins, runtime, env, mode, run=report.get("run"))
+            if variant.minimal and any(sha(path) != row["sha256"] for path, row in zip(runtime, artifacts, strict=True)):
+                raise ValueError("Maven first-start runtime JAR changed during launch")
         except (ValueError, subprocess.CalledProcessError) as error:
             report["results"][mode] = "failed"
             print(f"Boot {boot} / {mode}: {error}", file=sys.stderr)
@@ -307,18 +361,19 @@ def verify_variant(work, cache, repo, inventory, version, boot, properties, repo
     report["phase"] = "complete"
 
 
-def verify_profile(root, repo, inventory, version, boot, properties, report):
-    # Share only the private repository; never share build output between variants.
+def verify_profile(root, repo, inventory, version, boot, properties, report, *, minimal_only=False):
+    # Rich variants share a private cache; the minimal build resolves into its own empty cache.
     report["variants"] = {}
     failures = []
-    for name, variant in variants_for(boot).items():
+    for name, variant in variants_for(boot, minimal_only=minimal_only).items():
         work = root / name
         work.mkdir()
         start = time.monotonic()
         lane = dict(run=report["run"], profile=report["profile"], variant=name, phase="build")
         report["variants"][name] = lane
         try:
-            verify_variant(work, root / "cache", repo, inventory, version, boot, properties, lane)
+            cache = work / "cache" if variant.minimal else root / "cache"
+            verify_variant(work, cache, repo, inventory, version, boot, properties, lane)
         except ValueError as error:
             if lane["phase"] not in variant.modes:
                 raise
@@ -337,6 +392,7 @@ def main():
         parser.add_argument("--" + key, required=True)
     profiles = ["boot2", "boot3", "boot4"]
     parser.add_argument("--profiles", choices=profiles, nargs="+", default=profiles)
+    parser.add_argument("--minimal-only", action="store_true", help="Run only the standalone first-start example")
     args = parser.parse_args()
     if len(set(args.profiles)) != len(args.profiles):
         parser.error("Duplicate profiles")
@@ -349,7 +405,7 @@ def main():
         parser.error("Unexpected staged version")
     identity = dict(run=uuid.uuid4().hex, revision=args.revision, version=args.version, digest=args.digest)
     inventory = verify_stage(repo, args.manifest, args.digest, args.version)
-    output = ROOT / "build/maven-consumer"
+    output = ROOT / ("build/first-start" if args.minimal_only else "build/maven-consumer")
     output.mkdir(parents=True, exist_ok=True)
     reports = []
     for profile in args.profiles:
@@ -360,7 +416,7 @@ def main():
             with tempfile.TemporaryDirectory(prefix="starter-") as directory:
                 # Expand Windows short names before Maven records its classpaths.
                 verify_profile(Path(directory).resolve(strict=True), repo, inventory, args.version,
-                               profile[-1], properties, report)
+                               profile[-1], properties, report, minimal_only=args.minimal_only)
             report["phase"] = "stage"
             verify_stage(repo, args.manifest, args.digest, args.version)
             report["phase"] = "complete"
@@ -373,7 +429,7 @@ def main():
         path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         reports.append(read_report(path.read_text(encoding="utf-8"), report))
         print(f"{profile}: {report['status']} in {report['seconds']}s", flush=True)
-    check_reports(reports, args.profiles, identity)
+    check_reports(reports, args.profiles, identity, minimal_only=args.minimal_only)
 
 
 if __name__ == "__main__":

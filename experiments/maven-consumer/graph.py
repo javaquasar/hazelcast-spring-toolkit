@@ -34,6 +34,24 @@ PROVIDER = "META-INF/services/org.slf4j.spi.SLF4JServiceProvider"
 MICROMETER_CLASS = re.compile(
     r"(?:META-INF/versions/[0-9]+/)?io/micrometer/core/instrument/(?:MeterRegistry|binder/MeterBinder)\.class"
 )
+# The Boot base starter, its logging stack, and the toolkit scanner closure.
+MINIMAL_TRANSITIVES = {
+    (group, artifact) for group, artifacts in {
+        BOOT: ("spring-boot-starter-logging",),
+        "org.springframework": ("spring-aop", "spring-beans", "spring-context", "spring-core", "spring-expression"),
+        "org.apache.logging.log4j": ("log4j-api", "log4j-to-slf4j"),
+        SLF4J: ("jul-to-slf4j",),
+        "jakarta.annotation": ("jakarta.annotation-api",),
+        "org.yaml": ("snakeyaml",),
+        "org.reflections": ("reflections",),
+        "org.javassist": ("javassist",),
+        "com.google.code.findbugs": ("jsr305",),
+    }.items() for artifact in artifacts
+}
+OPTIONAL_CLASSES = re.compile(
+    r"(?:META-INF/versions/[0-9]+/)?(?:com/hazelcast/spring/.*|org/springframework/(?:web/.*|"
+    r"boot/actuate/.*|cache/jcache/.*)|org/hibernate/.*|(?:javax|jakarta)/persistence/.*)\.class"
+)
 
 
 def _read(path):
@@ -170,7 +188,7 @@ def _children(node):
     return children
 
 
-def _selected(tree):
+def _selected(tree, *, minimal=False):
     if not isinstance(tree, dict):
         raise ValueError("Invalid Maven dependency tree root")
     selected = {}
@@ -192,6 +210,8 @@ def _selected(tree):
         scope = node.get("scope")
         if node.get("type") != "jar" or node.get("classifier", "") != "" or scope not in ("compile", "runtime"):
             raise ValueError(f"{gav}: unexpected Maven type, classifier or scope {scope!r}")
+        if minimal and node.get("optional", "false") not in (False, "false"):
+            raise ValueError(f"{gav}: unexpected optional Maven dependency")
         key = group, artifact
         if key in selected:
             raise ValueError(f"{gav}: duplicate selected Maven artifact")
@@ -208,7 +228,7 @@ def selected_coordinates(tree):
 
 
 def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, jcache=True, transitive_api=False,
-                      adapter=False):
+                      adapter=False, minimal=False):
     starter = "hazelcast-toolkit-spring-boot" + boot
     expected_toolkit = {**SUPPORT, starter: "compile"}
     boot_version, slf4j, logback, micrometer_core = PROFILES[boot]
@@ -218,11 +238,12 @@ def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, j
             "spring-boot", "spring-boot-autoconfigure", "spring-boot-starter",
         )},
         (HAZELCAST, "hazelcast"): ("5.7.0", "compile"),
-        (HAZELCAST, "hazelcast-spring"): ("5.7.0", "compile"),
         (SLF4J, "slf4j-api"): (slf4j, "compile"),
         (LOGBACK, "logback-classic"): (logback, None),
         (LOGBACK, "logback-core"): (logback, None),
     }
+    if not minimal:
+        required[(HAZELCAST, "hazelcast-spring")] = ("5.7.0", "compile")
     support = ("org.springframework", "spring-context-support")
     if adapter:
         if boot != "3" or not jcache or not with_core or support not in direct:
@@ -271,6 +292,15 @@ def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, j
             raise ValueError(f"{group}:{artifact}:{selected_version}: expected Boot {boot_version}")
         if group != TOOLKIT and selected_version.endswith("-SNAPSHOT"):
             raise ValueError(f"{group}:{artifact}:{selected_version}: unexpected external snapshot")
+    if minimal:
+        expected_direct = {(TOOLKIT, starter), (BOOT, "spring-boot-starter"), (HAZELCAST, "hazelcast")}
+        if direct != expected_direct:
+            raise ValueError(f"Unexpected minimal Maven direct dependencies: {sorted(direct ^ expected_direct)}")
+        logging = {("commons-logging", "commons-logging"), ("org.jspecify", "jspecify")} if boot == "4" else {
+            ("org.springframework", "spring-jcl")}
+        extras = selected.keys() - required.keys() - MINIMAL_TRANSITIVES - logging
+        if extras:
+            raise ValueError(f"Unexpected minimal Maven dependencies: {sorted(extras)}")
     for (group, artifact), (expected_version, expected_scope) in required.items():
         if (group, artifact) not in selected:
             raise ValueError(f"Missing selected Maven artifact: {group}:{artifact}:{expected_version}")
@@ -280,9 +310,10 @@ def _verify_selection(selected, direct, version, boot, *, with_core, l2=False, j
                 f"{group}:{artifact}:{actual_version} ({scope}): "
                 f"expected {expected_version} ({expected_scope or 'compile/runtime'})"
             )
-    for key in ((TOOLKIT, starter), (HAZELCAST, "hazelcast"), (HAZELCAST, "hazelcast-spring")):
-        if key not in direct:
-            raise ValueError(f"{':'.join(key)}: expected a direct Maven dependency")
+    if not minimal:
+        for key in ((TOOLKIT, starter), (HAZELCAST, "hazelcast"), (HAZELCAST, "hazelcast-spring")):
+            if key not in direct:
+                raise ValueError(f"{':'.join(key)}: expected a direct Maven dependency")
 
 
 def _classpath(paths, allowed, label):
@@ -317,21 +348,30 @@ def _pom_hash(directory, names, expected, gav):
     return expected
 
 
-def _verify_jar(path, key, gav, boot, *, with_core, jcache):
+def _verify_jar(path, key, gav, boot, *, with_core, jcache, minimal):
     try:
         with ZipFile(path) as archive:
             markers = set(archive.namelist())
+            if minimal and "META-INF/MANIFEST.MF" in markers:
+                manifest = archive.read("META-INF/MANIFEST.MF")
+                if re.search(rb"(?:^|[\r\n])Class-Path:", manifest, re.I):
+                    raise ValueError(f"{gav}: unexpected manifest Class-Path in minimal JAR")
     except (BadZipFile, OSError) as error:
         raise ValueError(f"{gav}: unreadable runtime jar {path.name}") from error
     if not jcache:
         embedded = min((name for name in markers if JCACHE_CLASS.fullmatch(name)), default=None)
         if embedded is not None:
             raise ValueError(f"{gav}: Unexpected JCache class in no-JCache JAR: {embedded}")
+    if minimal:
+        embedded = min((name for name in markers if OPTIONAL_CLASSES.fullmatch(name)), default=None)
+        if embedded is not None:
+            raise ValueError(f"{gav}: unexpected optional class in minimal JAR: {embedded}")
     if not with_core:
         embedded = min((name for name in markers if MICROMETER_CLASS.fullmatch(name)), default=None)
         if embedded is not None:
             raise ValueError(f"{gav}: unexpected Micrometer core class in no-core JAR: {embedded}")
-        return
+        if not minimal:
+            return
     binder = BINDER in markers or any(
         name.startswith("META-INF/versions/") and name.endswith("/" + BINDER) for name in markers
     )
@@ -346,15 +386,19 @@ def _verify_jar(path, key, gav, boot, *, with_core, jcache):
 def verify_graph(
     repo: Path, inventory: dict, cache: Path, version: str, boot: str, tree: dict,
     compile_cp: list[Path], runtime_cp: list[Path], *, with_core: bool, l2: bool = False,
-    jcache: bool = True, transitive_api: bool = False, adapter: bool = False,
+    jcache: bool = True, transitive_api: bool = False, adapter: bool = False, minimal: bool = False,
 ) -> tuple[dict[str, Path], list[dict]]:
     """Return canonical runtime origins and path-free evidence in classpath order."""
     _snapshot(version)
     if boot not in PROFILES:
         raise ValueError(f"Unexpected Boot profile: {boot}")
-    selected, direct = _selected(tree)
+    if minimal:
+        if with_core or l2 or adapter:
+            raise ValueError("Minimal Maven fixture cannot enable optional integrations")
+        jcache = transitive_api = boot == "3"
+    selected, direct = _selected(tree, minimal=minimal)
     _verify_selection(selected, direct, version, boot, with_core=with_core, l2=l2, jcache=jcache,
-                      transitive_api=transitive_api, adapter=adapter)
+                      transitive_api=transitive_api, adapter=adapter, minimal=minimal)
     repo, cache = _resolve(repo), _resolve(cache)
     if not repo.is_dir() or not cache.is_dir() or cache.is_relative_to(repo) or repo.is_relative_to(cache):
         raise ValueError("Expected separate stage and private Maven cache directories")
@@ -400,7 +444,8 @@ def verify_graph(
                 inventory[payloads["pom"].as_posix()], gav,
             )
         # Every compile JAR was checked above to have an identical runtime origin.
-        _verify_jar(path, key, gav, boot, with_core=with_core, jcache=jcache)
+        _verify_jar(path, key, gav, boot, with_core=with_core, jcache=jcache and (not minimal or key == JCACHE),
+                    minimal=minimal)
         origins[artifact] = path
         report.append(row)
     return origins, report

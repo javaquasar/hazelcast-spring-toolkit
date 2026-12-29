@@ -1,0 +1,11 @@
+hazelcast:
+  toolkit:
+    instance:
+      mode: member
+    cluster-name: first-start-${random.uuid}
+    member:
+      network:
+        port: 0
+        join:
+          auto-detection-enabled: false
+          multicast-enabled: false

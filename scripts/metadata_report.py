@@ -52,6 +52,21 @@ def reviewed(inventory, graph, contract, side, version):
             expected[key] = default
     runtime = inventory[RUNTIME].get(FINAL, {}).get("properties", {})
     if side == "candidate":
+        for key, expected_type in contract.get("firstStartTypes", {}).items():
+            owners = STARTERS if key.startswith("hazelcast.client.") else (RUNTIME,)
+            for owner in owners:
+                # Supplementary input alone is not evidence that the processor merged it.
+                final = inventory[owner].get(FINAL, {})
+                item = final.get("properties", {}).get(key, {})
+                if item.get("type") != expected_type:
+                    record(owner, key, "unexpected-startup-type")
+                if not item.get("description", "").strip():
+                    record(owner, key, "missing-startup-description")
+                if key == "hazelcast.toolkit.instance.mode":
+                    options = final.get("hints", {}).get(key, {}).get("values", [])
+                    if (sorted(str(option["value"]) for option in options) != ["CLIENT", "MEMBER", "NONE"]
+                            or not all(option.get("description", "").strip() for option in options)):
+                        record(owner, key, "unexpected-startup-modes")
         for suffix, expected_type in contract["candidateRuntimeTypes"].items():
             key = "hazelcast.toolkit." + suffix
             if key in expected:

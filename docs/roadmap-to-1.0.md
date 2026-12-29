@@ -46,6 +46,7 @@ to ship one of them without including later work.
 | [0.41.0](plan-0.41.0.md) | Trace an asynchronous map lookup with optional OpenTelemetry | Verify parentage, thread reuse, safe diagnostics and measured cost without adding tracing to starter classpaths |
 | [0.42.0](plan-0.42.0.md) | Measure lookup cost with JMH and automate tracing checks | Separate local and loopback baselines, measure allocation, verify tracing on three Hazelcast lines, run all-tests automatically on PRs and retain tracing reports |
 | [0.43.0](plan-0.43.0.md) | Qualify a Boot 4 Native Image client recipe (C3) | Independent application, two clean builds, live Compact and map events, explicit JVM fallback and a scoped decision |
+| [0.44.0](plan-0.44.0.md) | Make the first startup reproducible and diagnose misplaced keys | Minimal Gradle and Maven apps, value-free warnings before connection and checked IDE metadata on Boot 2, 3 and 4 |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -511,12 +512,20 @@ it on an idle host separately from Native Image compilation.
 
 The [catalog client recipe](../experiments/boot4-native-client/README.md)
 exercises a Compact lookup and map event without the internal probe and
-documents an ordinary JVM fallback. The [0.43 plan](plan-0.43.0.md)
-requires two independent Linux CI builds and their comparison before
-revisiting [C3](aot-native-decision.md#0420-evidence-and-0430-scope) for
-this recipe alone. Native Image remains experimental.
+documents an ordinary JVM fallback. [PR #48](upgrade-guide.md#ci-confirmation-for-0430)
+passed both independent builds and their comparison. [C3](aot-native-decision.md#0420-evidence-and-0430-scope)
+remains experimental; no general starter support is implied.
 
-## Proposed work after 0.43.0
+## 0.44.0 | First startup and configuration diagnostics
+
+The [0.44 implementation](plan-0.44.0.md#local-implementation-evidence)
+warns about three misplaced keys before creating a managed instance,
+without echoing supplied values. Gradle and Maven run the same
+[local member example](../README.md#first-run-without-a-cluster).
+Metadata checks cover descriptions in the final starter classpath.
+Connection precedence, defaults and dependency scopes are unchanged.
+
+## Proposed work after 0.44.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing
@@ -528,7 +537,6 @@ its prerequisites are not met.
 
 | Target | Consumer goal | Evidence required before declaring support |
 |---|---|---|
-| 0.44.0 | Reduce setup and configuration troubleshooting | Verify minimal Maven and Gradle applications, IDE metadata and actionable errors for common mistakes on each supported Boot line. |
 | 1.0.0 | Stabilize the public contract | Meet the [release criteria](#100--release-criteria); publish a migration path and explicitly exclude unfinished experiments. |
 
 Use 50% features, 25% reliability, 15% architecture and performance,

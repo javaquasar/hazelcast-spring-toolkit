@@ -1,0 +1,81 @@
+{
+  "2": {
+    "both": [
+      "org.springframework:spring-jcl"
+    ],
+    "compile": [],
+    "runtime": []
+  },
+  "3": {
+    "both": [
+      "io.micrometer:micrometer-commons",
+      "io.micrometer:micrometer-observation",
+      "org.springframework:spring-jcl"
+    ],
+    "compile": [],
+    "runtime": [
+      "javax.cache:cache-api"
+    ]
+  },
+  "4": {
+    "both": [
+      "com.google.code.findbugs:jsr305",
+      "commons-logging:commons-logging",
+      "io.micrometer:micrometer-commons",
+      "io.micrometer:micrometer-observation",
+      "org.jspecify:jspecify"
+    ],
+    "compile": [
+      "biz.aQute.bnd:biz.aQute.bnd.annotation",
+      "com.github.spotbugs:spotbugs-annotations",
+      "com.google.errorprone:error_prone_annotations",
+      "org.osgi:org.osgi.annotation.bundle",
+      "org.osgi:org.osgi.annotation.versioning",
+      "org.osgi:org.osgi.resource",
+      "org.osgi:org.osgi.service.serviceloader"
+    ],
+    "runtime": []
+  },
+  "common": [
+    "ch.qos.logback:logback-classic",
+    "ch.qos.logback:logback-core",
+    "com.hazelcast:hazelcast",
+    "io.github.javaquasar:hazelcast-toolkit-core",
+    "io.github.javaquasar:hazelcast-toolkit-metrics-spring",
+    "io.github.javaquasar:hazelcast-toolkit-runtime",
+    "io.github.javaquasar:hazelcast-toolkit-scan-api",
+    "io.github.javaquasar:hazelcast-toolkit-spring-common",
+    "jakarta.annotation:jakarta.annotation-api",
+    "org.apache.logging.log4j:log4j-api",
+    "org.apache.logging.log4j:log4j-to-slf4j",
+    "org.junit.jupiter:junit-jupiter-api",
+    "org.junit.jupiter:junit-jupiter-params",
+    "org.junit.jupiter:junit-jupiter",
+    "org.junit.platform:junit-platform-commons",
+    "org.opentest4j:opentest4j",
+    "org.slf4j:jul-to-slf4j",
+    "org.slf4j:slf4j-api",
+    "org.springframework.boot:spring-boot-autoconfigure",
+    "org.springframework.boot:spring-boot-starter-logging",
+    "org.springframework.boot:spring-boot-starter",
+    "org.springframework.boot:spring-boot",
+    "org.springframework:spring-aop",
+    "org.springframework:spring-beans",
+    "org.springframework:spring-context",
+    "org.springframework:spring-core",
+    "org.springframework:spring-expression",
+    "org.yaml:snakeyaml"
+  ],
+  "compile": [
+    "org.apiguardian:apiguardian-api"
+  ],
+  "runtime": [
+    "com.google.code.findbugs:jsr305",
+    "io.github.javaquasar:hazelcast-toolkit-scan-reflections",
+    "org.javassist:javassist",
+    "org.junit.jupiter:junit-jupiter-engine",
+    "org.junit.platform:junit-platform-engine",
+    "org.junit.platform:junit-platform-launcher",
+    "org.reflections:reflections"
+  ]
+}

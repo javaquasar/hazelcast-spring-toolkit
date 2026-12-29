@@ -1,0 +1,17 @@
+// Negative fixture for the isolated consumer. Never modify the staged repository.
+gradle.beforeProject { example ->
+    if (example.name != 'example-spring-boot3') return
+    example.afterEvaluate {
+        switch (System.getProperty('firstStartFault')) {
+            case 'file':
+                example.dependencies.add('minimalTestCompileOnly',
+                        example.files(example.rootProject.file('gradle/wrapper/gradle-wrapper.jar')))
+                break
+            case 'module':
+                example.dependencies.add('minimalTestRuntimeOnly', 'org.springframework:spring-web')
+                break
+            default:
+                throw new GradleException('Select a first-start classpath fault')
+        }
+    }
+}

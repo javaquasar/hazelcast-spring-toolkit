@@ -200,10 +200,10 @@ are observations, not targets or evidence of two independent builds.
 The [0.43 snapshot recipe](../experiments/boot4-native-client/README.md)
 uses a separate catalog client and keeps the probe and test harness off
 its runtime classpath. The recipe owns its version-specific inputs;
-registration and cleanup stay with the starter. Qualification is pending
-two independent clean Linux CI builds from the same reviewed inputs,
-two successful native exchanges per build and a passing comparison.
-Promotion also requires the remaining [plan gates](plan-0.43.0.md#consumer-outcome),
+registration and cleanup stay with the starter. [PR #48](upgrade-guide.md#ci-confirmation-for-0430)
+passed two independent Linux builds and four native exchanges. Their
+output hashes differed; the cause has not been established. Revisit
+this difference before promotion and require the remaining [plan gates](plan-0.43.0.md#consumer-outcome),
 including a maintainer for the version-specific inputs. Until then, use
 the [ordinary JVM launch](../experiments/boot4-native-client/README.md#ordinary-jvm-and-fallback).
 No general starter support, processor API or discovery default change

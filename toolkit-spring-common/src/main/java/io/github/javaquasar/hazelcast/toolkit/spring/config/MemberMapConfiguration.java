@@ -27,6 +27,7 @@ public final class MemberMapConfiguration {
     public static BeanFactoryPostProcessor check(Environment environment, Class<?> toolkitConfiguration,
                                                  boolean flattenedEmptyList) {
         return beans -> {
+            StartupPropertyDiagnostics.install(beans, toolkitConfiguration, environment);
             if (!declared(environment, flattenedEmptyList)) return;
             String mode = environment.getProperty("hazelcast.toolkit.instance.mode", "CLIENT");
             if (!"member".equalsIgnoreCase(mode)) {

@@ -69,6 +69,11 @@ subprojects {
     }
 }
 
+configure([project(':toolkit-spring-boot3'), project(':toolkit-spring-boot4')]) {
+    // Let Boot's configuration processor merge the supplementary descriptions.
+    tasks.named('compileJava') { inputs.files(tasks.named('processResources')) }
+}
+
 configure([project(':toolkit-spring-boot4'), project(':example-spring-boot4')]) {
     tasks.withType(Test).configureEach {
         doFirst {

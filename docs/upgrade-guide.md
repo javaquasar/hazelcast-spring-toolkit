@@ -1431,6 +1431,45 @@ No JVM migration is required for the separate
 Keep existing starter configuration and discovery settings. The recipe's
 generated indexes and wiring are private to the experiment, not upgrade
 steps or extension points. [C3 remains experimental](aot-native-decision.md#0420-evidence-and-0430-scope)
-pending two independent Linux CI builds and their comparison. Use the
+even after the two CI builds passed. Use the
 [separate JVM launch](../experiments/boot4-native-client/README.md#ordinary-jvm-and-fallback)
 when native compilation or execution is unsuitable.
+
+### CI confirmation for 0.43.0
+
+[PR #48](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/48)
+merged without publication as `6ff2a2b15550efa8002a1c130d9bd11fd75ee7ed`.
+Its tree matches tested head `d86ad1139d2ec1fdec8e13ca5e5287d1a7446515`.
+All 32 checks passed on the first attempt. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52555455943)
+and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52555455814)
+provided Docker evidence and four tracing reports with ten passes each.
+All 22 JMH smoke cases passed. The two independent Linux builds completed
+in 5m03s and 4m40s. The [comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52555455943/job/162612612379)
+validated both reports and four successful exchanges. Output hashes
+differed; these results do not establish byte-for-byte reproducibility.
+
+## 0.44.0 first startup
+
+No dependency, API or configuration migration is required. Boot 2, 3 and
+4 keep their existing defaults and property precedence. Check the
+[Quick Start](../README.md#quick-start) to run a local member or configure
+an external client. The demo member is not a production deployment model.
+
+When the toolkit creates an instance it now logs a warning for each
+[listed misplaced key](../README.md#troubleshoot-first-startup), even
+when the correct setting also exists. Replace the typo; do not retain
+both keys. Warnings use fixed property names, never supplied values.
+They do not change binding, add aliases or turn ignored keys into errors.
+Existing validation still applies to the effective configuration.
+
+Detection is deliberately narrow: literal property names and lists
+starting at index zero in map-backed sources (including YAML) and Spring's
+simple command-line source. It skips opaque sources and does not infer a
+typo from a normalized environment variable. Client-only keys are not
+checked for members. There is no
+diagnostic for a supplied instance, mode `none` or the explicit Boot 3
+two-client configuration. Check your logging level if warnings are hidden.
+
+The starter JARs now describe client cluster, seed and routing keys.
+The shared runtime metadata describes the mode and precedence of shared
+cluster and seed settings. These are completion hints, not new defaults.
