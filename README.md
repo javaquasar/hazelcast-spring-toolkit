@@ -955,6 +955,12 @@ supported by this probe.
 
 ### Declarative Client Near Cache
 
+For a runnable Java 17 example, see the [tenant catalog and reader outage](example-spring-boot3/samples/cache-catalog/README.md).
+It exercises native Spring Cache and JCache separately from bounded
+IMap reads. A reconnected reader can still serve an old or deleted
+value. Choose a client without Near Cache for reads that cannot accept
+that risk, and handle unavailability explicitly.
+
 The 0.14.0 milestone introduced opt-in local caching for toolkit-managed
 Hazelcast clients. For example, cache `users` and maps starting with
 `catalog-`. Keep live prices for at most five seconds:

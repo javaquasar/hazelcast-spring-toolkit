@@ -103,6 +103,12 @@ other patches, mixed-version clusters, a 5.7 client against older servers
 or Enterprise-only features. The MULTI_MEMBER check reads configuration
 without opening an Enterprise connection.
 
+The [0.49 catalog checks](plan-0.49.0.md#packaged-acceptance) exercise
+tenant keys and eviction through both Spring managers. The bounded
+read and Near Cache exercises use IMap, not JCache. A passing cell
+requires correct direct reads and an explicit observation, not a
+freshness guarantee. See [the outage guide](../example-spring-boot3/samples/cache-catalog/README.md#interpret-the-outage).
+
 The [0.48 recovery checks](plan-0.48.0.md#packaged-acceptance) cover
 named member collisions, late monitoring through a disconnect and
 reconnect, and a failed Hibernate statistics lookup followed by retry.

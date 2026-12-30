@@ -1605,3 +1605,14 @@ provided separate Docker proof. The four tracing reports contained
 - Retry a failed [Hibernate metrics bind](micrometer-compatibility.md#hibernate-registration)
   explicitly. Do not bind the same registry concurrently or assign the
   same meter IDs to independent statistics sources.
+
+## 0.49.0 Tenant catalog and reader outage
+
+No runtime migration is required. The [example](../example-spring-boot3/samples/cache-catalog/README.md)
+keeps its versioned String keys and caches separate from the scalar
+sample. Applications adopting it should coordinate the switch, drain
+old writers, refill from the tenant-aware source and avoid legacy
+fallback. Check rollback isolation before reverting. Never treat a
+reconnect event as proof that a missed invalidation has been applied.
+Use bounded uncached IMap reads for the strict route and distinguish
+absence from offline, timeout and admission failure.

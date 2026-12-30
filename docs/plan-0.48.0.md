@@ -1,6 +1,6 @@
 # 0.48.0 plan: safe Spring startup and recovery
 
-**Status: implemented and verified locally, not released.** The maintainer approved
+**Status: [merged in PR #53](#merge-and-stage-a-review), not released.** The maintainer approved
 [Stage A before B, C and D](roadmap-to-1.0.md#approved-stages-to-100)
 and requested implementation. No publication or change of support
 policy is implied. Base: [PR #52](upgrade-guide.md#ci-confirmation-for-0470),
@@ -277,3 +277,22 @@ unit tests, 53 passed and the directory symlink test was skipped
 because Windows did not permit creating the link. This is separate
 from the Maven consumer application runs. Hosted CI and publication
 are not part of this local verification.
+
+## Merge and Stage A review
+
+[PR #53](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/53)
+merged as `327241338cedd3495794290a37f6c1fd7fad7ed3`. Its tree matches
+tested head `e8a1bdaebcb51fc4a9d5c442d9bc7911ac29bb2f`. All 32 checks
+passed on the first attempt. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52742272583)
+verified all 384 Gradle cases without skips, 22 JMH smoke cases, Boot 4
+AOT and [native comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52742272583/job/163242117132).
+The baseline and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52742272695)
+provided independent Docker proof. Four tracing reports each passed
+ten tests on the same head.
+
+The starter lifecycle tests cover close, failed refresh and explicit
+borrowing. All nine consumer cells exercised collision rejection,
+disconnect and recovery, and live metrics after retry. Together with
+the [migration guide](upgrade-guide.md#0480-member-ownership-and-recovery)
+this satisfies [Stage A](roadmap-to-1.0.md#approved-stages-to-100).
+No tag, GitHub Release or Maven Central publication followed.
