@@ -103,6 +103,12 @@ other patches, mixed-version clusters, a 5.7 client against older servers
 or Enterprise-only features. The MULTI_MEMBER check reads configuration
 without opening an Enterprise connection.
 
+The [0.48 recovery checks](plan-0.48.0.md#packaged-acceptance) cover
+named member collisions, late monitoring through a disconnect and
+reconnect, and a failed Hibernate statistics lookup followed by retry.
+These are Gradle consumer checks. HTTP status mapping, application
+overrides and concurrent meter registration have separate starter tests.
+
 The [0.47 consumer tests](plan-0.47.0.md#2-qualify-the-packaged-starter)
 load the [README rules](../README.md#which-maps-use-the-near-cache)
 and verify broad, specific, exact and unmatched lookups. A managed

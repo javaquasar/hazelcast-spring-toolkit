@@ -63,7 +63,12 @@ def main():
                       "nativeModeExposesLiveMetricsWithAndWithoutJCache",
                       "backsOffByConcreteTypeUnderAnotherNameWithOrWithoutApi")
         require_suite(module, f"Boot{boot}HibernateMetricsContractTest",
-                      "reflectiveStatisticsMetersPreserveInventoryAndReadings")
+                      "reflectiveStatisticsMetersPreserveInventoryAndReadings",
+                      "retriesAfterTransientUnwrapFailure",
+                      "retriesPartialRegistrationWithFreshLiveStatistics",
+                      "overlappingBindsFailFastWithoutBlockingAnotherRegistry",
+                      "rejectsPreexistingFunctionCounterWithoutTakingOwnership",
+                      "repeatedBindsRespectMicrometerFilters")
         require_suite(module, f"Boot{boot}MetricsIntegrationTest",
                       "publishesHibernateAndNearCacheMetersAndAutoRegistersRuntimeCaches")
         require_suite(module, f"Boot{boot}AutoConfigurationConditionTest",

@@ -10,6 +10,13 @@ for ordinary releases. Register deferred standalone milestones in the
 [release registry](release-registry.md). Use historical preparation only
 to ship one of them without including later work.
 
+**Approved route: A -> B -> C -> D.** The maintainer approved the
+sequential route following the [library audit](library-audit.md) and
+requested [0.48.0 implementation](plan-0.48.0.md) within A. See the
+[decision and exit criteria](#approved-stages-to-100) and
+[approval rule](../AGENTS.md#roadmap-approval). Delivery history through
+0.47.0 is separate from the plan below.
+
 ## Delivery order
 
 | Target | Main outcome | Evidence for completion |
@@ -50,6 +57,7 @@ to ship one of them without including later work.
 | [0.45.0](plan-0.45.0.md) | Stop fresh events reaching a closed Spring context after a transient removal failure | One bounded retry per eligible owned registration; prove close, failed refresh and safe replacement on a borrowed client |
 | [0.46.0](plan-0.46.0.md) | Keep unrelated lazy Compact serializers in parent contexts dormant | Use the visible bean's own type metadata; verify both factories, proxy advice, shadowing and ambiguity across Boot 2, 3 and 4 |
 | [0.47.0](plan-0.47.0.md) | Know when Near Cache rules bind and which maps actually cache reads | Separate conversion from validation; check YAML patterns, overrides and live hits on all nine JVM combinations |
+| [0.48.0](plan-0.48.0.md) (in development, A) | Safe Spring startup and recovery | Reject implicit member adoption, detect an existing outage and retry failed Hibernate meter registration across the three starters |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -559,26 +567,40 @@ the README example, verify effective TTLs and demonstrate a local IMap
 hit alongside an uncached control. Strict binding, Hazelcast's matcher
 and the public API are unchanged.
 
-## Proposed work after 0.47.0
+## 0.48.0 | Safe Spring startup and recovery
 
-These are planning slots, not promised releases or support commitments.
-Before accepting each topic, reproduce a consumer need, check existing
-Hazelcast and Spring capabilities and choose the smallest useful addition.
-Prioritize data integrity and startup failures over feature work. Each
-milestone needs regression tests, an example, an upgrade note and a
-decision on public API and compatibility. Reorder or defer a slot if
-its prerequisites are not met.
+**In development, Stage A.** The [plan](plan-0.48.0.md) groups the three
+[reproduced failures](library-audit.md#runtime-findings). Protect member
+ownership, align passive health with diagnostics during an outage and
+allow a failed Hibernate metrics bind to be retried. Preserve direct
+factory behavior and the existing endpoint and meter contracts.
 
-| Target | Consumer goal | Evidence required before declaring support |
+## Approved stages to 1.0.0
+
+**Decision:** following the audit of main at [PR #52](upgrade-guide.md#ci-confirmation-for-0470),
+the maintainer selected A -> B -> C -> D in the request to plan 0.48.0.
+Complete and review each stage before starting the next. Record evidence
+and remaining risks here at each transition. A stage is an outcome, not
+a promise of a separate release. Only the current plan has a version.
+
+| Stage | Consumer outcome | Exit criteria |
 |---|---|---|
-| 1.0.0 | Stabilize the public contract | Meet the [release criteria](#100--release-criteria); publish a migration path and explicitly exclude unfinished experiments. |
+| A. Safe startup and operation (in development) | A Spring context owns only its own member. An offline client cannot appear ready just because monitoring started late. Failed metrics registration is retriable. | Prove collision handling, close and failed refresh, offline startup and recovery, and retry without missing or duplicate meters across starters. Document migration for intentional sharing. |
+| B. Predictable cache reads (after A) | A runnable application demonstrates tenant-safe keys, updates and eviction, bounded reads and when to bypass Near Cache. | Verify native and JCache modes, tenant isolation, a disconnected reader and an uncached control. Document freshness limits. Distinguish absence, timeout and offline without implicit write replay or new defaults. |
+| C. Stable contracts (after B) | Consumers know which Java types, settings, diagnostics and integrations are stable and how to upgrade. | Review API and metadata differences, optional dependencies, adapter duplication, support tiers and deprecations. Rehearse unchanged binaries and rebuilds. Document supported versions, exclusions and migration windows before freezing contracts. |
+| D. Release candidate and 1.0 decision (after C) | Consumers can reproduce the direct upgrade and rollback with the intended artifacts. | Meet the [release criteria](#100--release-criteria) and [distribution checks](library-audit.md#distribution). Review the cumulative changes, final payloads, upgrade evidence and rollback. Stop on unresolved ownership, readiness or upgrade failures. |
 
-Use 50% features, 25% reliability, 15% architecture and performance,
-and 10% documentation and tooling as a rough planning guide across
-milestones, not a quota. Testing is part of every change. Consider a
-combined release after 0.34 only after reviewing all unpublished notes,
-the Boot 2 logging migration and the release checklist. Publication
-requires a separate decision.
+Keep regression tests, runnable examples and upgrade notes with each
+change. Decide on a public checkpoint separately. No tag, upload or
+publication follows from approval of this route.
+
+### Outside the approved route
+
+The [address validation candidate](bracketed-address-candidate.md),
+[member storage and conditional update pilots](library-audit.md#product-options),
+new public abstractions, changes to supported Boot lines and promotion
+of multiple clients or Native Image require a separate decision. Do not
+assign them to a version as part of these stages.
 
 ## Compatibility decisions before 1.0
 
@@ -605,17 +627,18 @@ Keep these gates for future upgrades; the public
 
 ### C2. Multiple clusters
 
-Use the [C2 blockers](multi-cluster-decision.md#conditions-to-reopen)
-as acceptance gates for [0.35.0](plan-0.35.0.md). Do not treat test-only
-wiring as a supported configuration or extend the single-instance
-compatibility grid based on that wiring.
+The [two-client experiment](multi-cluster-decision.md#0350-experiment)
+exists on Boot 3.5.7 and Hazelcast 5.7.0. Review the
+[C2 conditions](multi-cluster-decision.md#conditions-to-reopen) and
+partial detach failures before considering promotion. This is not failover
+or a reason to extend the single-instance compatibility grid.
 
 ### C3. Spring AOT and native images
 
 The [0.21.0 client experiment](plan-0.21.0.md) passed for one fixture.
 [0.22.0](plan-0.22.0.md) verified listener lifecycle integration. Keep
 [C3 experimental](aot-native-decision.md#0420-evidence-and-0430-scope).
-[0.43.0](plan-0.43.0.md) evaluates a consumer-owned recipe first.
+[0.43.0](plan-0.43.0.md) verified one consumer-owned recipe, not starter-wide support.
 The following starter-wide work is conditional on a separate decision.
 
 Inventory runtime scanning, reflective constructors, proxies and resource

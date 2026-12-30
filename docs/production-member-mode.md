@@ -70,6 +70,44 @@ The toolkit translates that alias to the Hazelcast Hibernate provider key
 required by the active topology. A conflicting explicit native-client flag or
 instance name stops startup with a configuration error.
 
+## Member ownership
+
+From 0.48.0-SNAPSHOT the starter's default factory creates a new member
+even when `hazelcast.toolkit.member.maps` is empty. Spring closes it on
+shutdown or if refresh fails after creation. If another member in the JVM
+already has the effective instance name, startup fails instead of silently
+adopting it. This includes a name set by a customizer. Changing only
+`cluster-name` does not resolve a name collision.
+
+For independent contexts omit `member.instance-name` or assign unique
+names. For intentional sharing, let one external component own the member.
+Supply the running instance to the borrowing context, for example:
+
+```java
+@Configuration(proxyBeanMethods = false)
+class BorrowedMemberConfiguration {
+    private final HazelcastInstance member;
+
+    BorrowedMemberConfiguration(ExternalClusterOwner owner) {
+        this.member = owner.runningMember();
+    }
+
+    @Bean(destroyMethod = "")
+    HazelcastInstance externalMember() {
+        return member;
+    }
+}
+```
+
+`ExternalClusterOwner` represents your application's existing owner,
+not a toolkit class. Pass the known reference rather than looking up a
+member by name. The starter backs off when this bean is present.
+The empty destroy method prevents Spring from inferring shutdown in the
+borrowing context. Configure maps on the owner, not through the borrower's
+member settings. Shut down the owner after all borrowers have closed.
+A custom factory is still responsible for what it returns; it is not a
+substitute for a non-destroying bean.
+
 ## Lite Member Fallback
 
 For an application that must join the cluster as a member but should not own

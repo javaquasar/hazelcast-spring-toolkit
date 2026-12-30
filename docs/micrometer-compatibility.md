@@ -6,6 +6,21 @@ IDs each, and a single Hibernate factory contributes seven. The tests
 use separate isolated registries for the two families. Do not expect
 23 IDs in a real application with arbitrary regions or other binders.
 
+## Hibernate registration
+
+From 0.48.0-SNAPSHOT a failed `HibernateL2MetricsBinder.bindTo` can
+be retried on the same binder and registry. Fix the underlying failure
+first. There is no automatic retry. A successful repeat is a no-op;
+overlapping attempts on that registry fail fast rather than waiting
+inside a Micrometer callback. Different registries remain independent.
+
+Some meters may be visible after a partial failure. On retry the binder
+reuses its own meters with the new statistics source and does not remove
+application meters. A conflicting meter from another source is an error:
+resolve the ID conflict before retrying. Registry filters still apply.
+The binder relies on synchronous meter-added callbacks; use a separate
+registry for independently owned sources with identical tags.
+
 ## IMap without JCache
 
 From 0.34.0-SNAPSHOT, a client application with Micrometer core and
@@ -131,8 +146,8 @@ these meter assertions.
 
 No exporter-specific naming, application tags or filters, HTTP response
 schema or multi-cluster support is implied. Keep synthetic target names
-in diagnostics. Hibernate binder retention in shared registries and retry
-after failed statistics extraction are separate lifecycle questions.
+in diagnostics. [Retry support](#hibernate-registration) does not add
+a detach operation for long-lived shared registries.
 See the [multi-cluster decision](multi-cluster-decision.md) before
 proposing new dimensions or changing ownership.
 

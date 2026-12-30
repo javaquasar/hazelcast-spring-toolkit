@@ -1,7 +1,9 @@
 package io.github.javaquasar.hazelcast.toolkit.springboot4.actuator;
 
+import com.hazelcast.client.Client;
 import com.hazelcast.cluster.Cluster;
 import com.hazelcast.cluster.ClusterState;
+import com.hazelcast.cluster.Endpoint;
 import com.hazelcast.cluster.Member;
 import com.hazelcast.config.Config;
 import com.hazelcast.core.HazelcastInstance;
@@ -16,13 +18,37 @@ import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAut
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.lang.reflect.Proxy;
+import java.net.InetSocketAddress;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class HazelcastToolkitHealthIndicatorTest {
+
+    @Test
+    void missingClientSocketSuppressesStaleMembershipWithoutAnEvent() {
+        Client endpoint = mock(Client.class);
+        HazelcastInstance client = hazelcastInstance(true, endpoint, () -> Set.of(member(false)));
+
+        try (var indicator = new HazelcastToolkitHealthIndicator(client, true)) {
+            Health down = indicator.health();
+            assertThat(down.getStatus()).isEqualTo(Status.DOWN);
+            assertThat(down.getDetails()).containsEntry("lifecycleRunning", true)
+                    .containsEntry("connected", false).containsEntry("reason", "CLIENT_DISCONNECTED")
+                    .containsEntry("memberCount", -1).containsEntry("dataMemberCount", -1)
+                    .containsEntry("liteMemberCount", -1);
+
+            when(endpoint.getSocketAddress()).thenReturn(new InetSocketAddress("127.0.0.1", 5701));
+            Health recovered = indicator.health();
+            assertThat(recovered.getStatus()).isEqualTo(Status.UP);
+            assertThat(recovered.getDetails()).containsEntry("connected", true)
+                    .containsEntry("dataMemberCount", 1).doesNotContainKey("reason");
+        }
+    }
 
     @Test
     void reportsUpWhenLifecycleRunsAndMembersAreVisible() {
@@ -172,7 +198,7 @@ class HazelcastToolkitHealthIndicatorTest {
                 failCluster ? null : () -> memberCount > 0 ? Set.of(member) : Set.of());
     }
 
-    private static HazelcastInstance hazelcastInstance(boolean running, Member local, Supplier<Set<Member>> members) {
+    private static HazelcastInstance hazelcastInstance(boolean running, Endpoint local, Supplier<Set<Member>> members) {
         LifecycleService lifecycleService = proxy(LifecycleService.class, (proxy, method, args) -> {
             if ("isRunning".equals(method.getName())) {
                 return running;

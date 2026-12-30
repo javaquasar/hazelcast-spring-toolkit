@@ -23,6 +23,10 @@ SCENARIOS = {
     },
     "HealthHttpTest": {
         "clientDisconnectReconnectAndStoppedLifecyclePrecedence",
+        "disconnectDuringMembershipReadInvalidatesHealth",
+        "disconnectDuringMembershipReadInvalidatesSummary",
+        "offlineSocketBeforeAnyEventFailsReadinessButNotLiveness",
+        "unknownClientSocketDoesNotProveDisconnection",
         "runningMemberReportsMemberDetails",
         "liteOnlyClientIsUpByDefault",
         "strictLiteOnlyClientFailsReadinessAndRejectsHttp200Mutation",

@@ -211,12 +211,30 @@ final class HttpFixture implements AutoCloseable {
         when(lifecycle.isRunning()).thenReturn(false);
     }
 
-    private void connectedSocket() {
+    void connectedSocket() {
         when(client.getSocketAddress()).thenReturn(new InetSocketAddress("192.0.2.31", 5701));
+    }
+
+    void failSocketInspection() {
+        when(client.getSocketAddress()).thenThrow(new IllegalStateException("private-socket"));
     }
 
     void disconnect() {
         emit(LifecycleEvent.LifecycleState.CLIENT_DISCONNECTED);
+    }
+
+    void disconnectDuringNextMembershipRead() {
+        var cached = cluster.getMembers();
+        when(cluster.getMembers()).thenAnswer(call -> {
+            disconnect();
+            return cached;
+        }).thenReturn(cached);
+        clearInvocations(cluster, client);
+    }
+
+    void verifySingleMembershipAndSocketRead() {
+        verify(cluster).getMembers();
+        verify(client).getSocketAddress();
     }
 
     void reconnect() {
