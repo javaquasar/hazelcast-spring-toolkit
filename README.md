@@ -959,11 +959,13 @@ For a runnable Java 17 example, see the [tenant catalog and reader outage](examp
 It exercises native Spring Cache and JCache separately from bounded
 IMap reads. A reconnected reader can still serve an old or deleted
 value. Choose a client without Near Cache for reads that cannot accept
-that risk, and handle unavailability explicitly.
+that risk, and handle unavailability explicitly. The [freshness comparison](example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route)
+shows how to test the uncached route and when local expiry can help.
 
 The 0.14.0 milestone introduced opt-in local caching for toolkit-managed
 Hazelcast clients. For example, cache `users` and maps starting with
-`catalog-`. Keep live prices for at most five seconds:
+`catalog-`. Give each local price entry a five-second TTL from insertion,
+not a five-second freshness guarantee after a write:
 
 ```yaml
 hazelcast:

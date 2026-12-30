@@ -9,6 +9,7 @@ Boot 3 test classpath, not in a published toolkit JAR.
 ./gradlew :toolkit-spring-boot3:runCacheCatalog -PcatalogMode=native
 ./gradlew :toolkit-spring-boot3:runCacheCatalog -PcatalogMode=jcache
 ./gradlew :toolkit-spring-boot3:runCacheCatalog -PcatalogMode=outage
+./gradlew :toolkit-spring-boot3:runCacheCatalog -PcatalogMode=freshness
 ```
 
 ## Rename one tenant's book
@@ -88,3 +89,67 @@ result fails the check. For reads that must reflect these writes, choose
 an uncached route up front and surface its failures. Never silently
 switch to cached data or infer consistency from readiness. A direct
 read avoids local stale hits; it does not add transactional guarantees.
+
+## Choose a read route
+
+The `freshness` mode runs two IMap scenarios. They assume an authorized
+tenant, a single live member, acknowledged writes and no competing writes.
+
+| Requirement | Route | Cost and failure policy |
+|---|---|---|
+| An old title or a deleted book is unacceptable | Use the uncached client from the first request. No exact or wildcard Near Cache rule may select `book-titles`. | Budget a remote read every time. Surface `Offline`, `Busy` or `Expired`; never treat them as absence or retry on the cached client. |
+| Old results are acceptable while local entries age | Keep invalidation on and use a positive [local TTL](../../../README.md#declarative-client-near-cache). | Expect more refills, including bursts. Measure remote load and tail latency. Max idle alone does not age out hot reads. |
+| Both policies on the same map | Wire distinct clients explicitly and keep their ownership separate. | Extra connections and lifecycle work. The sample does not enable automatic routing or starter-managed multi-client support. |
+
+[StrictReadScenario](java/sample/outage/StrictReadScenario.java) checks
+the member, writer and bounded service against the same keys while the
+warmed client is cut off, immediately after reconnect and after a second
+outage with a reinsert. Read `STRICT_SAMPLE` in order: `Missing` is a
+completed null only. An independent cutoff of the strict client must
+give `Offline` despite a warm alternative. Recovery reads a new sentinel
+on the original proxy. Neither a readiness signal nor one fresh key
+authorizes switching back.
+
+[LocalExpiryScenario](java/sample/outage/LocalExpiryScenario.java)
+uses the toolkit client factory with a per-map rule. It first checks
+connected invalidation and a hot key with no writes. It then
+repeats the outage pair on fresh fixtures with local TTL off and on
+(five seconds **for the test**). Member TTL, idle expiry, loader,
+eviction pressure, batching and periodic reconciliation are off. Group
+`EXPIRY_SAMPLE` by case and run. Times are monotonic within a fixture.
+Compare fill, write acknowledgements, disconnect, reconnect and the first
+refetch of each key. The seven-second observation continues after three
+matches. Do not count offline reads as misses after reconnect.
+
+The TTL starts at **local insertion**, not at acknowledgement or
+reconnect. The original copies must still hit on the first read.
+An expiration counter alone is insufficient: each key must refetch
+the expected value, with no competing eviction or unexplained
+invalidation. Both background and on-read heap expiry count an
+invalidation request on the tested versions. On-read expiry can
+refetch without incrementing misses. An early refresh,
+missing attribution or subsequent divergence blocks the TTL claim.
+Do not turn this workload's timing into an application deadline.
+
+## Investigate reconciliation separately
+
+Run the optional Java 17 experiment once per version (`5.5.0`, `5.6.0`,
+`5.7.0`). It is outside `build` and staged tests.
+
+```bash
+./gradlew :toolkit-spring-boot3:runReconciliationExperiment -PreconciliationHazelcastVersion=5.7.0
+```
+
+The [runner](test/sample/outage/ReconciliationExperiment.java) checks
+the provider JAR and probes negative property values before running
+four independent loopback clusters concurrently. Record stdout and
+stderr. Expect two deliberate negative probes (`REJECTED`); the
+provider may log a listener error for each before the trials begin.
+Group `RECONCILIATION` by trial and run ID. All readers have
+zero TTL and idle expiry. Requested interval in seconds / tolerated
+misses: `60/10`, `60/0`, `30/0` and `0/0` (periodic scan disabled).
+Every trial polls for 130 seconds after reconnect, even on agreement;
+the process watchdog is five minutes. Parsing a property and starting
+a handler do not prove a scan ran or repaired either key. See the
+[experiment results](../../../docs/plan-0.50.0.md#provider-experiment).
+These settings are not production advice.

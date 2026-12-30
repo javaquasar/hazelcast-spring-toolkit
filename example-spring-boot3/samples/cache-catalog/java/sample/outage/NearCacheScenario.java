@@ -46,7 +46,37 @@ public final class NearCacheScenario {
                               int unavailableUpdate, int unavailableDelete) {}
 
     public static Observation run() throws Exception {
+        return run(null);
+    }
+
+    // The consumer baseline never sets either property or waits for a periodic scan.
+    enum Trial {
+        DEFAULTS(60, 10), ZERO_TOLERANCE(60, 0), SHORTER_PERIOD(30, 0), NO_PERIODIC_SCAN(0, 0);
+
+        static final String PERIOD = "hazelcast.invalidation.reconciliation.interval.seconds";
+        static final String TOLERANCE = "hazelcast.invalidation.max.tolerated.miss.count";
+        final int seconds;
+        final int misses;
+
+        Trial(int seconds, int misses) {
+            this.seconds = seconds;
+            this.misses = misses;
+        }
+
+        void configure(ClientConfig reader) {
+            reader.setProperty(PERIOD, Integer.toString(seconds));
+            reader.setProperty(TOLERANCE, Integer.toString(misses));
+        }
+
+        void verifyInputs(ClientConfig reader) {
+            assertThat(reader.getProperty(PERIOD)).isEqualTo(Integer.toString(seconds));
+            assertThat(reader.getProperty(TOLERANCE)).isEqualTo(Integer.toString(misses));
+        }
+    }
+
+    static Observation run(Trial trial) throws Exception {
         var log = new Observations();
+        log.trial = trial;
         String clusterName = "near-cache-outage-" + log.id;
         var member = Hazelcast.newHazelcastInstance(memberConfig(clusterName));
         try {
@@ -72,8 +102,14 @@ public final class NearCacheScenario {
                         .setTimeToLiveSeconds(0).setMaxIdleSeconds(0);
                 nearCache.getEvictionConfig().setEvictionPolicy(EvictionPolicy.NONE);
                 readerConfig.addNearCacheConfig(nearCache);
+                if (trial != null) trial.configure(readerConfig);
                 var reader = HazelcastClient.newHazelcastClient(readerConfig);
                 try {
+                    if (trial != null) {
+                        trial.verifyInputs(readerConfig);
+                        log.record("reader=" + reader.getName() + " requestedSeconds=" + trial.seconds
+                                + " requestedMisses=" + trial.misses);
+                    }
                     log.record("versions member=" + local.getVersion()
                             + " client=" + HazelcastClient.class.getPackage().getImplementationVersion()
                             + " java=" + Runtime.version() + " memberId=" + local.getUuid()
@@ -179,11 +215,12 @@ public final class NearCacheScenario {
     private static Observation observeConvergence(Reading first, IMap<String, String> direct, IMap<String, String> cached,
                                            NearCacheStats stats, Events readerEvents, Observations log)
             throws InterruptedException {
-        long cutoff = log.reconnect + TimeUnit.SECONDS.toNanos(WATCHDOG_SECONDS);
+        boolean diagnostic = log.trial != null;
+        long cutoff = log.reconnect + TimeUnit.SECONDS.toNanos(diagnostic ? 130 : WATCHDOG_SECONDS);
         int consecutive = first.agrees() ? 1 : 0;
-        while (consecutive < STABLE_SAMPLES && System.nanoTime() < cutoff) {
-            readerEvents.requireQuiet(100);
-            if (System.nanoTime() >= cutoff) {
+        while ((diagnostic || consecutive < STABLE_SAMPLES) && System.nanoTime() < cutoff) {
+            readerEvents.requireQuiet(diagnostic ? 500 : 100);
+            if (!diagnostic && System.nanoTime() >= cutoff) {
                 break;
             }
             var current = sample("poll", cached, stats, log);
@@ -341,6 +378,7 @@ public final class NearCacheScenario {
     }
 
     static final class Observations {
+        private Trial trial;
         private final UUID id = UUID.randomUUID();
         private final long start = System.nanoTime();
         private volatile long updateAck;
@@ -388,7 +426,8 @@ public final class NearCacheScenario {
         }
 
         void recordAt(long at, String message) {
-            System.out.printf("B3_NEAR_CACHE run=%s %s %s%n", id, offsets(at), message);
+            String label = trial == null ? "B3_NEAR_CACHE" : "RECONCILIATION trial=" + trial;
+            System.out.printf("%s run=%s %s %s%n", label, id, offsets(at), message);
         }
 
         String offsets(long at) {

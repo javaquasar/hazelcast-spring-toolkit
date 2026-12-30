@@ -2,7 +2,9 @@ package sample;
 
 import sample.catalog.TenantCatalogScenario;
 import sample.outage.BoundedTenantScenario;
+import sample.outage.LocalExpiryScenario;
 import sample.outage.NearCacheScenario;
+import sample.outage.StrictReadScenario;
 
 public final class CacheCatalog {
     private CacheCatalog() {}
@@ -15,7 +17,11 @@ public final class CacheCatalog {
                 BoundedTenantScenario.run();
                 NearCacheScenario.run();
             }
-            default -> throw new IllegalArgumentException("Expected native, jcache or outage");
+            case "freshness" -> {
+                System.out.println("strict " + StrictReadScenario.run());
+                System.out.println("ttl " + LocalExpiryScenario.run());
+            }
+            default -> throw new IllegalArgumentException("Expected native, jcache, outage or freshness");
         }
     }
 }

@@ -109,6 +109,14 @@ read and Near Cache exercises use IMap, not JCache. A passing cell
 requires correct direct reads and an explicit observation, not a
 freshness guarantee. See [the outage guide](../example-spring-boot3/samples/cache-catalog/README.md#interpret-the-outage).
 
+The [0.50 freshness checks](plan-0.50.0.md#verification-and-handoff)
+add two staged cases per JVM cell. One exercises a third, uncached
+client including an independent disconnect. The other compares
+connected invalidation, hot-key expiry and two matched outage pairs.
+An inconclusive TTL attribution fails qualification. Stale hits without
+TTL are observations, not required outcomes. The long reconciliation
+experiment runs separately on the Boot 3 sample, not in this matrix.
+
 The [0.48 recovery checks](plan-0.48.0.md#packaged-acceptance) cover
 named member collisions, late monitoring through a disconnect and
 reconnect, and a failed Hibernate statistics lookup followed by retry.

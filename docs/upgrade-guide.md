@@ -1616,3 +1616,14 @@ fallback. Check rollback isolation before reverting. Never treat a
 reconnect event as proof that a missed invalidation has been applied.
 Use bounded uncached IMap reads for the strict route and distinguish
 absence from offline, timeout and admission failure.
+
+## 0.50.0 Read freshness
+
+No migration or new default. If a reader must not return a local copy
+after a missed update or deletion, audit **all** matching rules on its
+actual client, including wildcards and late customizers. Check the
+injected IMap, not just the writer. Use a separate application-owned
+client only when the same map also needs a cached path. Keep the
+uncached path on failure and during rollback. Do not clear the shared
+map to refresh one client. For tolerant reads, measure refill load and
+latency before choosing a positive local TTL. See the [decision table](../example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route).
