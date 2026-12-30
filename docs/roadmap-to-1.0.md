@@ -49,6 +49,7 @@ to ship one of them without including later work.
 | [0.44.0](plan-0.44.0.md) | Make the first startup reproducible and diagnose misplaced keys | Minimal Gradle and Maven apps, value-free warnings before connection and checked IDE metadata on Boot 2, 3 and 4 |
 | [0.45.0](plan-0.45.0.md) | Stop fresh events reaching a closed Spring context after a transient removal failure | One bounded retry per eligible owned registration; prove close, failed refresh and safe replacement on a borrowed client |
 | [0.46.0](plan-0.46.0.md) | Keep unrelated lazy Compact serializers in parent contexts dormant | Use the visible bean's own type metadata; verify both factories, proxy advice, shadowing and ambiguity across Boot 2, 3 and 4 |
+| [0.47.0](plan-0.47.0.md) | Know when Near Cache rules bind and which maps actually cache reads | Separate conversion from validation; check YAML patterns, overrides and live hits on all nine JVM combinations |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -548,7 +549,17 @@ bean's owning factory, preserving compatible proxies and local shadowing.
 client and member configuration separately on all nine combinations.
 No wire format or public API change.
 
-## Proposed work after 0.46.0
+## 0.47.0 | Near Cache binding and map selection
+
+The [baseline experiment](plan-0.47.0.md#baseline-experiment) showed
+that disabling rules does not disable type conversion. An unbracketed
+wildcard also lost its star during binding on every tested classpath.
+The [packaged tests](plan-0.47.0.md#local-implementation-evidence) load
+the README example, verify effective TTLs and demonstrate a local IMap
+hit alongside an uncached control. Strict binding, Hazelcast's matcher
+and the public API are unchanged.
+
+## Proposed work after 0.47.0
 
 These are planning slots, not promised releases or support commitments.
 Before accepting each topic, reproduce a consumer need, check existing

@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.47.0 milestone (in development)
+
+The [Near Cache example](../README.md#which-maps-use-the-near-cache)
+now runs against the packaged starters. It demonstrates wildcard and
+exact-name precedence, a local hit and an uncached control. The
+[upgrade note](upgrade-guide.md#0470-near-cache-binding) distinguishes
+Spring binding from client rule validation. No runtime or API change.
+
 ## 0.46.0 milestone (in development)
 
 Spring client and member configuration now checks the owning context's
