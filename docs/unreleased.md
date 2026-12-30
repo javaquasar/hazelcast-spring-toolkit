@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.50.0 milestone (in development)
+
+The [read freshness example](../example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route)
+compares bounded uncached reads and local expiry after missed invalidations.
+The [separate experiment](plan-0.50.0.md#provider-experiment) observed stale
+hits throughout 130 seconds after reconnect, even with zero miss tolerance.
+No starter default or public API changes.
+
 ## 0.49.0 milestone (in development)
 
 The [Stage B example](../example-spring-boot3/samples/cache-catalog/README.md)

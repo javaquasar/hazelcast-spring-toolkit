@@ -12,11 +12,11 @@ to ship one of them without including later work.
 
 **Approved route: A -> B -> C -> D.** The maintainer approved the
 sequential route following the [library audit](library-audit.md) and
-requested [0.49.0 implementation](plan-0.49.0.md) within B after reviewing
-[Stage A evidence](plan-0.48.0.md#merge-and-stage-a-review). See the
+approved [0.50.0 implementation](plan-0.50.0.md) within B after the
+[0.49.0 observations](plan-0.49.0.md#merge-and-stage-b-review). See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval). Delivery history through
-0.48.0 is separate from the plan below.
+0.49.0 is separate from the plan below.
 
 ## Delivery order
 
@@ -59,7 +59,8 @@ requested [0.49.0 implementation](plan-0.49.0.md) within B after reviewing
 | [0.46.0](plan-0.46.0.md) | Keep unrelated lazy Compact serializers in parent contexts dormant | Use the visible bean's own type metadata; verify both factories, proxy advice, shadowing and ambiguity across Boot 2, 3 and 4 |
 | [0.47.0](plan-0.47.0.md) | Know when Near Cache rules bind and which maps actually cache reads | Separate conversion from validation; check YAML patterns, overrides and live hits on all nine JVM combinations |
 | [0.48.0](plan-0.48.0.md) (A, merged) | Safe Spring startup and recovery | Reject implicit member adoption, detect an existing outage and retry failed Hibernate meter registration across the three starters |
-| [0.49.0](plan-0.49.0.md) (B, in development) | Predictable cache reads | Exercise tenant keys, targeted updates and eviction in both Spring adapters, bounded IMap reads and a disconnected Near Cache reader against an uncached control |
+| [0.49.0](plan-0.49.0.md) (B, merged) | Predictable cache reads | Exercise tenant keys, targeted updates and eviction in both Spring adapters, bounded IMap reads and a disconnected Near Cache reader against an uncached control |
+| [0.50.0](plan-0.50.0.md) (B, in development) | Choose a read route after missed invalidations | Prove bounded uncached reads on the affected keys and compare local expiry with the unchanged cached control. Review freshness limits before C. |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -580,7 +581,7 @@ can expose some meters until retry. See the [migration notes](upgrade-guide.md#0
 
 ## 0.49.0 | Predictable cache reads
 
-**Stage B, in development.** The [plan](plan-0.49.0.md) turns the
+**Stage B, merged without release.** The [plan](plan-0.49.0.md) turns the
 [cache application proposal](library-audit.md#product-options) into
 a runnable tenant catalog and a failure exercise. Demonstrate two
 Spring adapters separately from the IMap read policy. Keep one member
@@ -589,7 +590,23 @@ without Near Cache. No inferred freshness guarantee, new public API or
 changed default. [Local observations](plan-0.49.0.md#local-stage)
 showed stale values for both keys throughout the 15-second window on
 all nine combinations. The direct client returned the correct values.
-Review this risk before closing B or moving to C.
+[Hosted checks](plan-0.49.0.md#merge-and-stage-b-review) reproduced
+the finding. The direct control was the writer, not a separate bounded
+reader. Stage B remains open.
+
+## 0.50.0 | Read freshness after missed invalidations
+
+**Stage B, in development.** The maintainer approved options 1 and 2
+and research into option 3 only. Keep the provider tuning experiment
+outside normal CI. Client replacement is deferred. The [plan](plan-0.50.0.md) compares a
+bounded uncached reader with a cached reader against the same live
+member. Keep the 0.49 control, verify local TTL separately and distinguish
+expiry from reconciliation. The [options](plan-0.50.0.md#options)
+are not changes to starter defaults or a promise of bounded staleness.
+Review the strict route, acceptable stale data and remaining failure
+modes explicitly before moving to C. In the [local experiment](plan-0.50.0.md#provider-experiment),
+none of the twelve no-TTL trials refreshed either changed key during
+130 seconds after reconnect. Do not recommend tuning as a strict route.
 
 ## Approved stages to 1.0.0
 

@@ -11,11 +11,28 @@ sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache
 
 tasks.register('runCacheCatalog', JavaExec) {
     group = 'verification'
-    description = 'Run the tenant catalog or reader outage example (-PcatalogMode=native|jcache|outage).'
+    description = 'Run the catalog sample (-PcatalogMode=native|jcache|outage|freshness).'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'sample.CacheCatalog'
     args providers.gradleProperty('catalogMode').getOrElse('native')
     timeout = Duration.ofMinutes(3)
+}
+
+// Separate process and provider, never part of build or consumer qualification.
+tasks.register('runReconciliationExperiment', JavaExec) {
+    group = 'verification'
+    description = 'Observe four missed-invalidation trials (-PreconciliationHazelcastVersion=5.x.0).'
+    def hz = providers.gradleProperty('reconciliationHazelcastVersion').getOrElse(hazelcastVersion)
+    if (!(hz in ['5.5.0', '5.6.0', '5.7.0'])) throw new GradleException("Unsupported provider: $hz")
+    def provider = configurations.detachedConfiguration(dependencies.create("com.hazelcast:hazelcast:$hz"))
+    classpath = sourceSets.test.output + provider + configurations.testRuntimeClasspath.filter {
+        it.name.startsWith('assertj-core-')
+    }
+    mainClass = 'sample.outage.ReconciliationExperiment'
+    args hz
+    jvmArgs '-XX:ActiveProcessorCount=2'
+    systemProperty 'hazelcast.logging.type', 'jdk'
+    timeout = Duration.ofMinutes(5)
 }
 
 // Keep even the ordinary starter tests free of the sample's SDK.

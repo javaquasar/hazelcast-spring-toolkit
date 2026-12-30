@@ -1,6 +1,6 @@
 # 0.49.0 plan: predictable cache reads
 
-**Status: implemented and verified locally; Stage B review pending, not released.** The maintainer requested
+**Status: [merged in PR #54](#merge-and-stage-b-review), Stage B still open, not released.** The maintainer requested
 implementation of [Stage B](roadmap-to-1.0.md#approved-stages-to-100) after
 [Stage A passed review](plan-0.48.0.md#merge-and-stage-a-review).
 Base: main `327241338cedd3495794290a37f6c1fd7fad7ed3`, 0.48.0-SNAPSHOT.
@@ -321,7 +321,7 @@ they are observations, not future assertions or latency targets.
 **Freshness decision remains open.** On the tested standalone member,
 with invalidation enabled and no TTL or idle expiry, both cached keys
 remained stale during the 15-second observation window on all nine
-combinations. The strict route checked the revised title, the removed
+combinations. The uncached writer checked the revised title, the removed
 key and the untouched tenant after acknowledgement, at reconnect and
 at observation end. This is not a measurement of eventual repair time
 or a claim about all deployments. Do not close B or move to C without
@@ -332,3 +332,25 @@ for B1 and B3, a coordinator for B2, shared contracts, build, runner,
 evidence and docs, and a `gpt-6.3-astra` high reviewer. The reviewer
 also requested tests for full permit recovery and invalid direct
 results; these are covered by the focused suite.
+
+## Merge and Stage B review
+
+[PR #54](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/54)
+merged without publication as `505d69fb2d6f5b9d9e489f1d23953b66fb4ddc34`.
+Its tree matched tested head `7ad01fb3d4cdcd890ffd975fa53e07faa5de9a9b`.
+All 32 checks passed on the first attempt. The
+[Compatibility run](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52770127774)
+verified 420 tests across nine cells, 22 JMH smoke cases, Boot 4 AOT
+and [native comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52770127774/job/163336758955).
+The baseline and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52770127772)
+provided separate Docker evidence. The four tracing reports contained
+40 passing tests on that head.
+
+All nine hosted observations reported `NOT_CONVERGED`: in each cell,
+149 of 149 post-reconnect pairs still returned both stale values.
+No reads in those pairs were unavailable. Isolation and direct reads
+were verified. B2 exercised a bounded reader in a separate fixture;
+B3 used synchronous reads by the writer as its direct control. Neither
+proves that a distinct bounded reader stays correct during that outage.
+Continue [Stage B in 0.50.0](plan-0.50.0.md); do not infer a repair
+deadline, a provider defect or permission to start C from green CI.

@@ -157,6 +157,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
         systemProperty 'near.cache.run', invocation
         systemProperty 'runtime.recovery.run', invocation
         systemProperty 'predictable.reads.run', invocation
+        systemProperty 'freshness.run', invocation
+        systemProperty 'freshness.manifest', manifestDigest
+        systemProperty 'freshness.provider', expected
         systemProperty 'near.cache.readme', rootProject.file('README.md').absolutePath
     }
     def loggingCheck = tasks.register('verifyLogging', Exec) {
@@ -232,6 +235,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def cleanupClass = 'io.github.javaquasar.hazelcast.toolkit.consumer.ListenerCleanupCompatibilityTest'
             def consumerPackage = 'io.github.javaquasar.hazelcast.toolkit.consumer.'
             def verifiedSuites = [
+                (consumerPackage + 'ReadFreshnessCompatibilityTest'): [
+                    label: 'Read freshness', marker: 'READ_FRESHNESS_RUN=',
+                    expected: ['localExpiryAfterMissedInvalidations()', 'strictTenantReadsStayUncached()'], observed: []],
                 (consumerPackage + 'PredictableCacheReadsCompatibilityTest'): [
                     label: 'Predictable reads', marker: 'PREDICTABLE_READS_RUN=',
                     expected: ['boundedTenantReadOutcomes()', 'jcacheTenantLifecycle()',
@@ -254,6 +260,9 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                 }
                 fileTree(suite.reports.junitXml.outputLocation).matching { include 'TEST-*.xml' }.each { report ->
                     def xml = new XmlSlurper().parse(report)
+                    if (xml.@name.text() == consumerPackage + 'ReadFreshnessCompatibilityTest') {
+                        verifyFreshness(xml.'system-out'.text().readLines(), invocation, manifestDigest, expected)
+                    }
                     if (xml.@name.text() == consumerPackage + 'PredictableCacheReadsCompatibilityTest') {
                         def records = xml.'system-out'.text().readLines().findAll { it.startsWith('CACHE_OBSERVATION=') }
                         def prefix = "CACHE_OBSERVATION=$invocation isolated=true direct=verified status="
@@ -349,6 +358,69 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                 if (counts[test] < minimum) throw new GradleException("Expected $minimum tests in $test; ran ${counts[test]}")
             }
             logger.lifecycle("{} / Hazelcast {}: {} passed, no skips", example.name, expected, counts.values().sum())
+        }
+    }
+}
+
+// Terminal records alone cannot demonstrate isolation, the deleted key or a local expiry.
+void verifyFreshness(List lines, String run, String manifest, String provider) {
+    def prefix = "READ_FRESHNESS=$run manifest=$manifest provider=$provider mode="
+    def records = lines.findAll { it.startsWith('READ_FRESHNESS=') }.sort()
+    if (records != [prefix + 'strict cycles=2 isolated=true strict=verified reinsert=verified offline=verified fallback=0',
+                    prefix + 'ttl connected=verified isolated=true direct=verified ttlSeconds=5 expiry=verified']) {
+        throw new GradleException('Invalid freshness terminal records')
+    }
+
+    def strictPrefix = "STRICT_SAMPLE invocation=$run phase=".toString()
+    def strict = lines.findAll { it.startsWith('STRICT_SAMPLE ') }.collect {
+        if (!it.startsWith(strictPrefix)) throw new GradleException('Mixed freshness strict runs')
+        it.substring(strictPrefix.length())
+    }
+    def isolated = strict.findAll { it.startsWith('isolated ') }
+    def offline = strict.findAll { it.startsWith('strict-offline ') }
+    def reads = strict - isolated - offline
+    if (reads != ['initial update=original second=remove me neighbor=other tenant',
+                  'cycle-1-isolated update=revised-1 second=Missing neighbor=other tenant',
+                  'cycle-1-first-reconnect update=revised-1 second=Missing neighbor=other tenant',
+                  'cycle-2-isolated update=revised-2 second=reinserted neighbor=other tenant',
+                  'cycle-2-first-reconnect update=revised-2 second=reinserted neighbor=other tenant',
+                  'end update=revised-2 second=reinserted neighbor=other tenant'] ||
+            isolated.collect { it.contains('-cached opened=') ? 'cached' : 'strict' } != ['cached', 'cached', 'strict'] ||
+            isolated.collect { it.split(' opened=')[0].replaceFirst(/-(cached|strict)$/, '') }.unique().size() != 1 ||
+            !isolated.every { it ==~ /isolated client=strict-freshness-[a-f0-9-]+-(cached|strict) opened=[1-9]\d* rejectedDelta=[1-9]\d*/ } ||
+            offline.size() != 1 || !(offline[0] ==~ /strict-offline result=Offline budgetNs=2000000000 elapsedNs=\d+ dispatches=1 fallback=0 recovered=sentinel strictId=[a-f0-9-]+/)) {
+        throw new GradleException('Invalid freshness strict samples')
+    }
+
+    def fixtures = lines.findAll { it.startsWith('EXPIRY_SAMPLE ') }.groupBy { it.split(' ', 4)[1] }
+    def cases = ['connected', 'connected-hot', 'outage-no-ttl-1', 'outage-ttl-1', 'outage-no-ttl-2', 'outage-ttl-2']
+    if (fixtures.keySet() != cases.collect { 'case=' + it }.toSet()) {
+        throw new GradleException('Missing or unexpected freshness fixtures')
+    }
+    def ids = [] as Set
+    cases.each { label ->
+        def samples = fixtures['case=' + label]
+        def groups = samples.collect { it.split(' ', 4)[2] }.unique()
+        def outage = label.startsWith('outage')
+        def keys = label == 'connected-hot' ? 1 : label.startsWith('outage-ttl-') ? 2 : 0
+        def endings = samples.findAll { it.contains(' observation-end ') }
+        def scans = samples.findAll { it.contains(' expiry-attributed ') }
+        def refills = samples.findAll { it.contains(' first-refetch ') }.collect { it.split('key=')[1].split(' ')[0] }
+        def events = samples.findAll { it.contains(' lifecycle=') }.collect { it.split(' lifecycle=')[1] }
+        if (groups.size() != 1 || !ids.add(groups.first()) ||
+                samples.any { !it.contains(" invocation=$run elapsedNs=") || it.contains(' failed reason=') } ||
+                samples.count { it.contains(" config provider=$provider ttl=${keys ? 5 : 0} idle=0 eviction=NONE invalidate=true reconciliation=0 missTolerance=10 ") } != 1 ||
+                events != (outage ? ['CLIENT_DISCONNECTED', 'CLIENT_CONNECTED'] : []) ||
+                samples.count { it.contains(' isolated rejected=') } != (outage ? 1 : 0) ||
+                samples.count { it.contains(' connected-invalidation-control ') } != (label == 'connected' ? 1 : 0) ||
+                (label != 'connected-hot' && samples.count { it.contains(' delete-ack previous=removed title') } != 1) ||
+                (keys && samples.count { it.contains(' first key=') && it.contains('offline=false, delta=Stats[hits=1, misses=0, expirations=0,') } != keys) ||
+                samples.count { it.contains(' offline-cold ') && it.contains('offline=true') } != (outage ? 1 : 0) ||
+                endings.size() != 1 || ((!outage || keys) && !endings.first().contains(' stable=true diverged=false ')) ||
+                refills.sort() != ['v2:8:tenant-a:3:one', 'v2:8:tenant-a:3:two'].take(keys) ||
+                scans.size() != (keys ? 1 : 0) || (keys && (!scans.first().contains(" keys=$keys ") ||
+                        !scans.first().endsWith("expirations=$keys, invalidations=$keys, evictions=0]")))) {
+            throw new GradleException("Invalid freshness expiry samples: $label")
         }
     }
 }
