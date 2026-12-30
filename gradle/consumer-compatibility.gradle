@@ -48,6 +48,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
     sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/topic-events/java'))
     sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bounded-reads/java'))
     sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/java'))
+    sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-catalog/java'))
     if (override) {
         configurations.configureEach {
             resolutionStrategy.force "com.hazelcast:hazelcast:$expected", "com.hazelcast:hazelcast-spring:$expected"
@@ -155,6 +156,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
         systemProperty 'compact.hierarchy.run', invocation
         systemProperty 'near.cache.run', invocation
         systemProperty 'runtime.recovery.run', invocation
+        systemProperty 'predictable.reads.run', invocation
         systemProperty 'near.cache.readme', rootProject.file('README.md').absolutePath
     }
     def loggingCheck = tasks.register('verifyLogging', Exec) {
@@ -230,6 +232,10 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def cleanupClass = 'io.github.javaquasar.hazelcast.toolkit.consumer.ListenerCleanupCompatibilityTest'
             def consumerPackage = 'io.github.javaquasar.hazelcast.toolkit.consumer.'
             def verifiedSuites = [
+                (consumerPackage + 'PredictableCacheReadsCompatibilityTest'): [
+                    label: 'Predictable reads', marker: 'PREDICTABLE_READS_RUN=',
+                    expected: ['boundedTenantReadOutcomes()', 'jcacheTenantLifecycle()',
+                               'nativeTenantLifecycle()', 'nearCacheReaderReconnect()'], observed: []],
                 (consumerPackage + 'CompactHierarchyCompatibilityTest'): [
                     label: 'Compact hierarchy', marker: 'COMPACT_HIERARCHY_RUN=',
                     expected: ['clientSkipsUnrelatedParent()', 'memberSkipsUnrelatedParent()'], observed: []],
@@ -248,6 +254,21 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                 }
                 fileTree(suite.reports.junitXml.outputLocation).matching { include 'TEST-*.xml' }.each { report ->
                     def xml = new XmlSlurper().parse(report)
+                    if (xml.@name.text() == consumerPackage + 'PredictableCacheReadsCompatibilityTest') {
+                        def records = xml.'system-out'.text().readLines().findAll { it.startsWith('CACHE_OBSERVATION=') }
+                        def prefix = "CACHE_OBSERVATION=$invocation isolated=true direct=verified status="
+                        if (records.size() != 1 || !records[0].startsWith(prefix)) {
+                            throw new GradleException("Missing or stale Near Cache observation: $report")
+                        }
+                        def result = records[0].substring(prefix.length()) =~ /^(CONVERGED|NOT_CONVERGED) samples=([1-9][0-9]*) staleUpdate=([0-9]+) staleDelete=([0-9]+) unavailableUpdate=([0-9]+) unavailableDelete=([0-9]+)$/
+                        if (!result.matches()) throw new GradleException("Incomplete Near Cache observation: $report")
+                        def samples = result.group(2).toLong()
+                        def good = result.group(1) == 'CONVERGED' ? 3 : 0
+                        if ((3..4).any { result.group(it).toLong() + result.group(it + 2).toLong() + good > samples }) {
+                            throw new GradleException("Invalid Near Cache observation counts: $report")
+                        }
+                        logger.lifecycle(records[0])
+                    }
                     if (suite.name == 'minimalTest' && xml.@name.text() == 'firststart.MinimalConsumerTest'
                             && !xml.'system-out'.text().readLines().contains('FIRST_START_OK')) {
                         throw new GradleException("Missing first-start completion marker: $report")

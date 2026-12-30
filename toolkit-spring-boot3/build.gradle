@@ -6,6 +6,17 @@ sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bound
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/bounded-reads/test'))
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/java'))
 sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-annotations/test'))
+sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-catalog/java'))
+sourceSets.test.java.srcDir(rootProject.file('example-spring-boot3/samples/cache-catalog/test'))
+
+tasks.register('runCacheCatalog', JavaExec) {
+    group = 'verification'
+    description = 'Run the tenant catalog or reader outage example (-PcatalogMode=native|jcache|outage).'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'sample.CacheCatalog'
+    args providers.gradleProperty('catalogMode').getOrElse('native')
+    timeout = Duration.ofMinutes(3)
+}
 
 // Keep even the ordinary starter tests free of the sample's SDK.
 sourceSets {

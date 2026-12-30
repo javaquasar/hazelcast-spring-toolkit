@@ -12,10 +12,11 @@ to ship one of them without including later work.
 
 **Approved route: A -> B -> C -> D.** The maintainer approved the
 sequential route following the [library audit](library-audit.md) and
-requested [0.48.0 implementation](plan-0.48.0.md) within A. See the
+requested [0.49.0 implementation](plan-0.49.0.md) within B after reviewing
+[Stage A evidence](plan-0.48.0.md#merge-and-stage-a-review). See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval). Delivery history through
-0.47.0 is separate from the plan below.
+0.48.0 is separate from the plan below.
 
 ## Delivery order
 
@@ -57,7 +58,8 @@ requested [0.48.0 implementation](plan-0.48.0.md) within A. See the
 | [0.45.0](plan-0.45.0.md) | Stop fresh events reaching a closed Spring context after a transient removal failure | One bounded retry per eligible owned registration; prove close, failed refresh and safe replacement on a borrowed client |
 | [0.46.0](plan-0.46.0.md) | Keep unrelated lazy Compact serializers in parent contexts dormant | Use the visible bean's own type metadata; verify both factories, proxy advice, shadowing and ambiguity across Boot 2, 3 and 4 |
 | [0.47.0](plan-0.47.0.md) | Know when Near Cache rules bind and which maps actually cache reads | Separate conversion from validation; check YAML patterns, overrides and live hits on all nine JVM combinations |
-| [0.48.0](plan-0.48.0.md) (in development, A) | Safe Spring startup and recovery | Reject implicit member adoption, detect an existing outage and retry failed Hibernate meter registration across the three starters |
+| [0.48.0](plan-0.48.0.md) (A, merged) | Safe Spring startup and recovery | Reject implicit member adoption, detect an existing outage and retry failed Hibernate meter registration across the three starters |
+| [0.49.0](plan-0.49.0.md) (B, in development) | Predictable cache reads | Exercise tenant keys, targeted updates and eviction in both Spring adapters, bounded IMap reads and a disconnected Near Cache reader against an uncached control |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -569,11 +571,25 @@ and the public API are unchanged.
 
 ## 0.48.0 | Safe Spring startup and recovery
 
-**In development, Stage A.** The [plan](plan-0.48.0.md) groups the three
-[reproduced failures](library-audit.md#runtime-findings). Protect member
-ownership, align passive health with diagnostics during an outage and
-allow a failed Hibernate metrics bind to be retried. Preserve direct
-factory behavior and the existing endpoint and meter contracts.
+**Stage A complete, merged without release.** [PR #53 and CI](plan-0.48.0.md#merge-and-stage-a-review)
+covered ownership on close and failed refresh, late health monitoring
+and recovery, and explicit Hibernate registration retry on all three
+starters. All 32 checks passed. Remaining constraints: intentional
+sharing needs an external owner, health is passive, and a partial bind
+can expose some meters until retry. See the [migration notes](upgrade-guide.md#0480-member-ownership-and-recovery).
+
+## 0.49.0 | Predictable cache reads
+
+**Stage B, in development.** The [plan](plan-0.49.0.md) turns the
+[cache application proposal](library-audit.md#product-options) into
+a runnable tenant catalog and a failure exercise. Demonstrate two
+Spring adapters separately from the IMap read policy. Keep one member
+alive during reader isolation and verify the same keys through a client
+without Near Cache. No inferred freshness guarantee, new public API or
+changed default. [Local observations](plan-0.49.0.md#local-stage)
+showed stale values for both keys throughout the 15-second window on
+all nine combinations. The direct client returned the correct values.
+Review this risk before closing B or moving to C.
 
 ## Approved stages to 1.0.0
 
@@ -585,8 +601,8 @@ a promise of a separate release. Only the current plan has a version.
 
 | Stage | Consumer outcome | Exit criteria |
 |---|---|---|
-| A. Safe startup and operation (in development) | A Spring context owns only its own member. An offline client cannot appear ready just because monitoring started late. Failed metrics registration is retriable. | Prove collision handling, close and failed refresh, offline startup and recovery, and retry without missing or duplicate meters across starters. Document migration for intentional sharing. |
-| B. Predictable cache reads (after A) | A runnable application demonstrates tenant-safe keys, updates and eviction, bounded reads and when to bypass Near Cache. | Verify native and JCache modes, tenant isolation, a disconnected reader and an uncached control. Document freshness limits. Distinguish absence, timeout and offline without implicit write replay or new defaults. |
+| A. Safe startup and operation (complete) | A Spring context owns only its own member. An offline client cannot appear ready just because monitoring started late. Failed metrics registration is retriable. | Prove collision handling, close and failed refresh, offline startup and recovery, and retry without missing or duplicate meters across starters. Document migration for intentional sharing. |
+| B. Predictable cache reads (in development) | A runnable application demonstrates tenant-safe keys, updates and eviction, bounded reads and when to bypass Near Cache. | Verify native and JCache modes, tenant isolation, a disconnected reader and an uncached control. Document freshness limits. Distinguish absence, timeout and offline without implicit write replay or new defaults. |
 | C. Stable contracts (after B) | Consumers know which Java types, settings, diagnostics and integrations are stable and how to upgrade. | Review API and metadata differences, optional dependencies, adapter duplication, support tiers and deprecations. Rehearse unchanged binaries and rebuilds. Document supported versions, exclusions and migration windows before freezing contracts. |
 | D. Release candidate and 1.0 decision (after C) | Consumers can reproduce the direct upgrade and rollback with the intended artifacts. | Meet the [release criteria](#100--release-criteria) and [distribution checks](library-audit.md#distribution). Review the cumulative changes, final payloads, upgrade evidence and rollback. Stop on unresolved ownership, readiness or upgrade failures. |
 

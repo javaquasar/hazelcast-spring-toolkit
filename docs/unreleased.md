@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.49.0 milestone (in development)
+
+The [Stage B example](../example-spring-boot3/samples/cache-catalog/README.md)
+covers tenant-scoped Spring Cache
+keys, bounded IMap lookups and a disconnected Near Cache reader. The
+sample is test-only; no starter setting or existing key format changes.
+
 ## 0.48.0 milestone (in development)
 
 The default Spring member factory now rejects instance name collisions
