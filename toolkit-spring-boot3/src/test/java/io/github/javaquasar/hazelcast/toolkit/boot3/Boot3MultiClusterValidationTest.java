@@ -110,6 +110,29 @@ class Boot3MultiClusterValidationTest {
     }
 
     @Test
+    void pairedModeRejectsHealthIndicatorOptIn() {
+        assertPairedModeRejectsOptIn("hazelcast.toolkit.health.enabled");
+    }
+
+    @Test
+    void pairedModeRejectsNearCacheCheckOptIn() {
+        assertPairedModeRejectsOptIn("hazelcast.toolkit.actuator.near-cache-check.enabled");
+    }
+
+    @Test
+    void pairedModeRejectsToolkitEndpointOptIn() {
+        assertPairedModeRejectsOptIn("hazelcast.toolkit.actuator.toolkit-endpoint.enabled");
+    }
+
+    private void assertPairedModeRejectsOptIn(String property) {
+        app.withPropertyValues(ENABLED, property + "=true")
+                .withBean(MultiClientBindings.class, Boot3MultiClusterValidationTest::pair)
+                .run(ctx -> assertThat(ctx.getStartupFailure())
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage(property + " is not supported with hazelcast.toolkit.multi-client.enabled"));
+    }
+
+    @Test
     void cannotBypassTheStarterExclusionWithBindings() {
         app.withPropertyValues(ENABLED, "spring.autoconfigure.exclude=" +
                         "io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitAutoConfiguration")

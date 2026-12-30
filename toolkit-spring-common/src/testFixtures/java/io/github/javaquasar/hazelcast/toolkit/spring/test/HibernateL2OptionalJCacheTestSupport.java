@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
+import org.springframework.util.ClassUtils;
 
 import javax.cache.CacheManager;
 import java.io.IOException;
@@ -154,6 +155,35 @@ public abstract class HibernateL2OptionalJCacheTestSupport<T> {
     }
 
     @Test
+    protected void jcachePresentBacksOffL2WithoutPersistenceApi() throws IOException {
+        var application = jcacheL2Context();
+        application.run(this::assertHealthyJCacheL2);
+
+        runWithClassLoader(application, new FilteredClassLoader(entityManagerFactoryType.getPackageName()), context -> {
+            assertThat(context).hasNotFailed().hasSingleBean(CacheManager.class)
+                    .hasSingleBean(entityManagerFactoryType)
+                    .doesNotHaveBean(publicConfiguration).doesNotHaveBean(customizerType)
+                    .doesNotHaveBean(HibernateL2MetricsBinder.class).doesNotHaveBean(CUSTOMIZER).doesNotHaveBean(BINDER);
+            assertThat(ClassUtils.isPresent(CacheManager.class.getName(), context.getClassLoader())).isTrue();
+            assertThat(ClassUtils.isPresent(entityManagerFactoryType.getName(), context.getClassLoader())).isFalse();
+        });
+    }
+
+    @Test
+    protected void jcachePresentKeepsCustomizerWithoutMeterRegistryClass() throws IOException {
+        var application = jcacheL2Context();
+        application.run(this::assertHealthyJCacheL2);
+
+        runWithClassLoader(application, new FilteredClassLoader(MeterRegistry.class), context -> {
+            assertThat(context).hasNotFailed().hasSingleBean(entityManagerFactoryType)
+                    .doesNotHaveBean(publicConfiguration).doesNotHaveBean(HibernateL2MetricsBinder.class)
+                    .doesNotHaveBean(BINDER);
+            assertThat(ClassUtils.isPresent(MeterRegistry.class.getName(), context.getClassLoader())).isFalse();
+            assertJCacheCustomizer(context);
+        });
+    }
+
+    @Test
     protected void filteredJCacheHonorsRecordedOriginalExclusionForCustomizerAndBinder() throws IOException {
         var excluded = withEntityManagerFactory(runner).withPropertyValues(L2_ENABLED, METRICS_ENABLED)
                 // Supply the report entry Boot records for either exclusion form.
@@ -238,6 +268,25 @@ public abstract class HibernateL2OptionalJCacheTestSupport<T> {
         assertThat(metrics.matchIfMissing()).isFalse();
     }
 
+    private ApplicationContextRunner jcacheL2Context() {
+        return withStub(withEntityManagerFactory(runner), CacheManager.class)
+                .withPropertyValues(L2_ENABLED, EXTENDED, METRICS_ENABLED, "hazelcast.toolkit.spring-cache.mode=none");
+    }
+
+    private void assertHealthyJCacheL2(AssertableApplicationContext context) {
+        assertThat(context).hasNotFailed().hasSingleBean(publicConfiguration).hasSingleBean(entityManagerFactoryType)
+                .hasSingleBean(HibernateL2MetricsBinder.class).hasBean(BINDER);
+        assertJCacheCustomizer(context);
+    }
+
+    private void assertJCacheCustomizer(AssertableApplicationContext context) {
+        assertThat(context).hasSingleBean(CacheManager.class).hasSingleBean(customizerType).hasBean(CUSTOMIZER);
+        var properties = new HashMap<String, Object>();
+        customize.accept(context.getBean(CUSTOMIZER, customizerType), properties);
+        assertThat(properties).containsEntry(L2_SWITCH, true);
+        assertThat(properties.get("hibernate.javax.cache.cache_manager")).isSameAs(context.getBean(CacheManager.class));
+    }
+
     private ApplicationContextRunner withEntityManagerFactory(ApplicationContextRunner contextRunner) {
         return withStub(contextRunner, entityManagerFactoryType);
     }
@@ -251,10 +300,15 @@ public abstract class HibernateL2OptionalJCacheTestSupport<T> {
                                     String... additionalPackages) throws IOException {
         var packages = new ArrayList<>(List.of(additionalPackages));
         packages.add("javax.cache");
+        runWithClassLoader(contextRunner, new FilteredClassLoader(packages.toArray(String[]::new)), assertions);
+    }
+
+    private static void runWithClassLoader(ApplicationContextRunner contextRunner, FilteredClassLoader loader,
+                                           Consumer<AssertableApplicationContext> assertions) throws IOException {
         var thread = Thread.currentThread();
         var originalLoader = thread.getContextClassLoader();
         // Filter Spring's condition and provider lookups; the Maven probe owns actual JVM linkage coverage.
-        try (var loader = new FilteredClassLoader(packages.toArray(String[]::new))) {
+        try (loader) {
             thread.setContextClassLoader(loader);
             contextRunner.withClassLoader(loader).run(assertions::accept);
         } finally {

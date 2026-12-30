@@ -53,6 +53,28 @@ def _caller(work: Path, jdk: Path, old: Path | str, new: Path | str, name: str, 
     _compile(jdk, source, directory / "new", new, diagnostic)
 
 
+def _selection(work, jdk, old, new):
+    source = work / "Selection.java"
+    source.write_text("""
+        public class Selection {
+            public static void main(String[] args) {
+                String actual = fixture.Api.send("value");
+                if (!actual.equals(args[0])) throw new AssertionError(actual);
+            }
+        }
+    """, encoding="utf-8")
+    for lane, compile_api, run_api, expected in (
+        ("control", old, old, "Object"),
+        ("unchanged", None, new, "Object"),
+        ("no-change", old, old, "Object"),
+        ("rebuilt", new, new, "String"),
+    ):
+        classes = work / (lane if compile_api else "control")
+        if compile_api:
+            _compile(jdk, source, classes, compile_api)
+        _run(jdk / "bin" / "java", "-cp", f"{classes}{os.pathsep}{run_api}", "Selection", expected)
+
+
 def _expect(report: dict, member: str, **attributes) -> None:
     for item in report["findings"]:
         if member in item["symbol"] and all(item[key] == value for key, value in attributes.items()):
@@ -99,6 +121,14 @@ def run_fixtures(work: Path, jdk: Path, compare) -> None:
     source = compare(old, changed, [], [])
     _expect(source, "send", category="overload", binaryCompatible=True)
     _expect(source, "values", binaryCompatible=True, sourceCompatible=False)
+
+    wide = 'public static String send(Object value) { return "Object"; }'
+    narrow = 'public static String send(String value) { return "String"; }'
+    single = api("single", wide)
+    additional = api("additional", wide + narrow)
+    _selection(work, jdk, single, additional)
+    _expect(compare(single, additional, [], []), "send", category="overload",
+            binaryCompatible=True, sourceCompatible=True)
 
     base = _jar(work / "base", jdk, "RequiredBase", "{ public static void send(String value) {} }")
     original_child = _jar(work / "original-child", jdk, "Api", "extends RequiredBase {}", base)

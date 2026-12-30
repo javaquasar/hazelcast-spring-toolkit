@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from api_inputs import GROUP, read, sha, verified_inputs, write
+import callers
 
 
 def compare_graphs(old, new, version):
@@ -202,7 +203,7 @@ def rehearse(config, work, report):
     before, baseline = inventory(config, "baseline", old)
     after, candidate = inventory(config, "candidate", new)
     compare_graphs(before, after, config["version"])
-    report.update(revision=git("rev-parse", "HEAD").decode().strip(), stage=digest,
+    report.update(revision=git("rev-parse", "HEAD").decode().strip(), stage=digest, run=config["run"],
                   boot=config["spring"], published=pins["version"], candidate=config["version"],
                   profiles=materialize(boot, work), classpaths={"baseline": before, "candidate": after})
     report["phase"] = "compile"
@@ -232,6 +233,9 @@ def rehearse(config, work, report):
     report["loaded"]["candidate"] = observed_digests(observed)
     if report["control"] != report["upgrade"] or sha(jar) != binary:
         raise ValueError("Consumer or observations changed")
+    report["phase"] = "callers"
+    report["callers"] = callers.rehearse(config, work, env, baseline, candidate, before, after, execute)
+    callers.validate(report["callers"], boot, config["run"], before, after)
     report["phase"] = "passed"
     print(f"Boot {boot}: baseline and candidate passed, consumer SHA-256 {binary}")
 

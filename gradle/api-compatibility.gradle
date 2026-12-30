@@ -7,6 +7,7 @@ import java.security.MessageDigest
 def baselineFile = file('gradle/api-baseline.json')
 def toolkitGroup = project.group.toString()
 def candidateVersion = project.version.toString()
+def apiRun = UUID.randomUUID().toString()
 def jdk = project(':toolkit-core').extensions.getByType(JavaToolchainService).launcherFor {
     languageVersion = JavaLanguageVersion.of(17)
 }
@@ -23,7 +24,7 @@ def compare = { task, boolean fixtures, boolean metadata ->
         if (!fixtures) {
             directory.mkdirs()
             status.text = '{"status":"incomplete"}'
-            ['report.json', 'summary.md', 'findings.json'].each { new File(directory, it).delete() }
+            ['report.json', 'summary.md', 'findings.json', 'review.json'].each { new File(directory, it).delete() }
         }
         def baseline = new JsonSlurper().parse(baselineFile)
         def tool, home
@@ -53,6 +54,8 @@ def compare = { task, boolean fixtures, boolean metadata ->
                 return
             }
             run(['scripts/api_findings_test.py'])
+            run(['scripts/api_review_test.py'])
+            run(['scripts/api_review_gate_test.py'])
             run(['scripts/api_compatibility.py', home, 'fixtures'])
             return
         }
@@ -99,6 +102,7 @@ def compare = { task, boolean fixtures, boolean metadata ->
         def config = new File(task.temporaryDir, 'inputs.json')
         def inputs = [group: toolkitGroup, version: candidateVersion, modules: modules,
                       expectedDigest: providers.gradleProperty('expectedManifestDigest').orNull]
+        if (!metadata) inputs.run = apiRun
         config.setText(JsonOutput.toJson(inputs), 'UTF-8')
         def runner = metadata ? ['scripts/metadata_report.py'] : ['scripts/api_compatibility.py', home]
         run(runner + [config, input, directory])
@@ -107,5 +111,17 @@ def compare = { task, boolean fixtures, boolean metadata ->
 
 tasks.register('apiCompatibilityFixtures') { task -> compare(task, true, false) }
 tasks.register('apiCompatibilityReport') { task -> compare(task, false, false) }
+tasks.register('apiCompatibilityReview', Exec) {
+    group = 'verification'
+    dependsOn 'apiCompatibilityReport'
+    doFirst {
+        def expected = providers.gradleProperty('expectedManifestDigest').orNull
+        if (!expected) throw new GradleException('Review requires -PexpectedManifestDigest')
+        commandLine providers.gradleProperty('apiPython').getOrElse('python'), '-B',
+                'scripts/api_review_gate.py', layout.buildDirectory.dir('reports/api-compatibility').get().asFile,
+                file(providers.gradleProperty('apiCandidateRepo').getOrElse('build/development-repo')),
+                candidateVersion, expected, apiRun, new File(tasks.apiCompatibilityReport.temporaryDir, 'inputs.json')
+    }
+}
 tasks.register('metadataFixtures') { task -> compare(task, true, true) }
 tasks.register('metadataReport') { task -> compare(task, false, true) }

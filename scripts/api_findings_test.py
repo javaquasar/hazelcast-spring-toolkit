@@ -42,6 +42,7 @@ ADDITIONS = """
 
 OLD = """package pilot;
 public class Api implements Contract<String> {
+    @Deprecated(since="1") public void annotated() {}
     public Api(String value) {}
     public void send(String value) {}
     private void send(int[][] value) {}
@@ -65,6 +66,7 @@ interface Getter { Object value(); }
 """
 NEW = """package pilot;
 public class Api {
+    @Deprecated(since="2") public void annotated() {}
     public Api(String value) {}
     protected Api(Integer value) {}
     public void send(String value) {}
@@ -139,6 +141,14 @@ class RealReportTest(unittest.TestCase):
         cls.scratch = cls.work / "edited.xml"
         cls.result = normalize(cls.changed)
         cls.findings = cls.result["findings"]
+
+    def test_same_annotation_status_different_values(self):
+        edited = ET.parse(self.changed)
+        value = edited.find(".//method[@name='annotated']//newElementValue")
+        self.assertEqual(value.get("value"), "2")
+        value.set("value", "3")
+        edited.write(self.scratch)
+        self.assertNotEqual(self.result, normalize(self.scratch))
 
     def test_inventory_and_identical_control(self):
         self.assertEqual(normalize(self.identical), {"types": 5, "findings": []})

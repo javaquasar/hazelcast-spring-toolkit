@@ -9,7 +9,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from api_findings import normalize
-from api_inputs import GROUP, read, sha, verified_inputs, write
+from api_inputs import GROUP, ROOT, read, sha, verified_inputs, write
 
 
 def class_hashes(jar):
@@ -96,7 +96,9 @@ def report(config, repo, output, jdk, tool):
     for graph in (before, after):
         graph["hazelcast-toolkit-metrics-spring"].append("hazelcast-toolkit-runtime")
     java = subprocess.check_output([jdk / "bin/java", "--version"], text=True).splitlines()[0]
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
     data = {"schema": 1, "group": GROUP, "previous": pins["version"], "revision": pins["revision"],
+            "candidateRevision": head.stdout.strip() if not head.returncode else None, "run": config["run"],
             "candidate": config["version"], "manifest": digest, "tool": pins["tool"],
             "jdk": java, "inputs": {}, "modules": {}}
     metrics = "hazelcast-toolkit-metrics-spring"
