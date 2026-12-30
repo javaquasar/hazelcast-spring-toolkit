@@ -1512,3 +1512,35 @@ as a shortcut for removing one subscription. Inspect removal warnings
 before replacing a failed context. Even successful removal cannot
 recall already dispatched callbacks. Keep handlers idempotent and see
 the [runnable example](../README.md#closing-a-listener-context).
+
+### CI confirmation for 0.45.0
+
+[PR #50](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/50)
+merged without publication as `fb84b4df54416797c1f5334633252201d403f4d3`.
+Its tree matches tested head `7eff349aa2feee90fdb822cf87f6ee1e7360aedf`.
+All 32 checks passed. [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52624805053)
+verified 321 tests without skips across nine Gradle cells, including
+four listener cleanup cases per cell, 29 Maven variants and 22 JMH
+smoke cases. Both independent Boot 4 catalog builds passed. Their
+[comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52624805053/job/162852244401)
+confirmed matching inputs, not byte-identical executables.
+The [baseline](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52624805053/job/162848087005)
+and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52624805245)
+provided independent Docker evidence. The four tracing reports covered
+40 passing tests on the same head.
+
+## 0.46.0 Compact serializer lookup
+
+No migration is required. Previously, building a client or member
+configuration in a child context could instantiate an unrelated lazy
+Compact serializer from an ancestor and fail on its missing dependency.
+The resolver now consults the nearest visible definition. A local
+singleton without a definition still hides a same-name ancestor.
+
+Declare the serializer's value type on `@Bean` methods when possible.
+Do not rely on eager side effects of unrelated serializers. Raw or
+inconclusive metadata may still require bean creation. Errors creating
+an eligible bean still propagate. A unique managed proxy retains its
+advice; `@Primary` does not break ties. Constructor fallback still
+requires a no-argument constructor when no matching bean exists.
+See the [parent and child example](../README.md#parent-and-child-contexts).

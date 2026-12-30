@@ -1,6 +1,6 @@
 # 0.45.0 plan: listener cleanup on borrowed clients
 
-**Status: implemented locally; PR review and CI pending, not released.** Base:
+**Status: merged in [PR #50](upgrade-guide.md#ci-confirmation-for-0450), not released.** Base:
 [PR #49](upgrade-guide.md#ci-confirmation-for-0440), main
 `dec75b6284ee40478d57f039b2762e92f786714a`.
 [Roadmap](roadmap-to-1.0.md#0450--listener-cleanup-on-borrowed-clients)
@@ -276,6 +276,5 @@ line endings. API and configuration metadata findings match 0.44.
   Docker address and single-member routing check passed. The focused
   cases overlap these totals; do not add them together.
 
-Same-head CI remains pending, including frozen upgrade rehearsals,
-the fenced lock checks, the remaining tracing runs, JMH and both
-independent native builds with comparison. This is not a release.
+[Same-head CI](upgrade-guide.md#ci-confirmation-for-0450) passed all
+32 checks. The merge tree matches the tested head. No publication.
