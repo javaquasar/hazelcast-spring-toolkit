@@ -103,6 +103,13 @@ other patches, mixed-version clusters, a 5.7 client against older servers
 or Enterprise-only features. The MULTI_MEMBER check reads configuration
 without opening an Enterprise connection.
 
+The [0.47 consumer tests](plan-0.47.0.md#2-qualify-the-packaged-starter)
+load the [README rules](../README.md#which-maps-use-the-near-cache)
+and verify broad, specific, exact and unmatched lookups. A managed
+client reads two maps on an isolated member. Only the matching map
+must record a local Near Cache hit. This check is for client IMap
+reads, not member-side caching, JCache or expiry timing.
+
 The [0.46 hierarchy tests](plan-0.46.0.md#3-prove-the-packaged-behavior)
 build client and member configurations separately using the packaged
 starter. Each must use the child serializer without invoking a lazy,

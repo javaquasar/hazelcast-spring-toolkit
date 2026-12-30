@@ -1544,3 +1544,34 @@ an eligible bean still propagate. A unique managed proxy retains its
 advice; `@Primary` does not break ties. Constructor fallback still
 requires a no-argument constructor when no matching bean exists.
 See the [parent and child example](../README.md#parent-and-child-contexts).
+
+### CI confirmation for 0.46.0
+
+[PR #51](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/51)
+merged without publication as `05ecb9a2d106645e8edd6088aff541020524dff6`.
+Its tree matches tested head `dea38db5432333745599abf473f90bdcb82c44e7`.
+All 32 checks passed on the first attempt.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52649866679)
+passed all nine Gradle cells with the two required Compact hierarchy
+cases, [Maven consumers](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52649866679/job/162932900314),
+22 JMH smoke cases, Boot 4 AOT and both catalog builds with
+[independent comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52649866679/job/162935835315).
+The baseline and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52649866479)
+passed their Docker checks. Both workflows together retained four
+tracing reports for the reviewed head.
+
+## 0.47.0 Near Cache binding
+
+No migration or new setting is required. The default remains disabled.
+When a client and a member share configuration, keep all values
+convertible even if one of them does not apply the rules.
+
+| Symptom | When it occurs | Action |
+|---|---|---|
+| An unknown `eviction.policy` prevents startup | Spring binds the shared properties, including for a disabled client or member | Use `LRU`, `LFU`, `RANDOM` or `NONE`, or remove the invalid entry. |
+| A negative TTL is rejected | An enabled client applies the rule before customizers | Set a nonnegative TTL. Zero disables expiration by age. |
+| Some map reads never hit the local cache | The bound map key no longer contains its wildcard | Use `"[orders-*]"` in YAML and check the effective lookup, not just the input text. |
+
+The switch does not disable user customizers. An enabled member-side
+map setting is independent of these client rules. See the
+[tested YAML and troubleshooting example](../README.md#which-maps-use-the-near-cache).

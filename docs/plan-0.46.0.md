@@ -1,6 +1,6 @@
 # 0.46.0 plan: Compact serializers in Spring context hierarchies
 
-**Status: implemented and verified locally; PR and CI pending, not released.** Base:
+**Status: merged in [PR #51](upgrade-guide.md#ci-confirmation-for-0460), not released.** Base:
 [PR #50](upgrade-guide.md#ci-confirmation-for-0450), main
 `fb84b4df54416797c1f5334633252201d403f4d3`.
 [Roadmap](roadmap-to-1.0.md#0460--compact-serializers-in-spring-context-hierarchies)
@@ -237,5 +237,5 @@ The full Java 17 build passed with 1,034 tests and zero skips in
 module and example reports, including 78 HTTP and ten tracing tests.
 The meter and HTTP contract checks and the Docker mapped-address and
 single-member routing case passed. Focused tests overlap these counts.
-Same-head Compatibility and Integration Tests, including the independent
-native comparison, remain PR gates. No publication was requested.
+[Same-head CI](upgrade-guide.md#ci-confirmation-for-0460) passed all 32
+checks including the independent native comparison. No publication.

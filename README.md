@@ -996,10 +996,52 @@ structures.** Hazelcast matches by name, so a JCache cache or ReplicatedMap
 matching an IMap rule can also acquire a Near Cache. The toolkit does not
 translate Hibernate region names or configure member-side Near Caches.
 
-Set `hazelcast.toolkit.near-cache.enabled=false` (the default) to ignore the
-declarative rules. Existing client customizers still run. The toolkit never
+With `hazelcast.toolkit.near-cache.enabled=false` (the default), the client
+skips **applying** the rules, not **binding** them. Existing client
+customizers still run. The toolkit never
 applies these settings in `member` or `none` mode or to an externally
 provided instance. A replacement client factory owns its own configuration.
+
+#### Which maps use the Near Cache?
+
+The [consumer test](gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/NearCacheCompatibilityTest.java)
+loads this YAML with a local member and a toolkit-managed client:
+
+```yaml
+hazelcast:
+  toolkit:
+    instance:
+      mode: client
+    near-cache:
+      enabled: true
+      maps:
+        "[orders-*]":
+          time-to-live-seconds: 60
+        "[orders-eu-*]":
+          time-to-live-seconds: 30
+        orders-eu-live:
+          time-to-live-seconds: 5
+```
+
+The effective TTL is 60 seconds for `orders-us-1`, 30 for `orders-eu-1`
+and 5 for `orders-eu-live`. The map `other` has no matching rule.
+Changing the broad TTL does not alter the other two.
+
+**Troubleshooting**
+
+- **Startup fails even when disabled.** Spring converts
+  `maps.users.eviction.policy` to an enum while binding the shared
+  properties. Correct or remove an unknown policy even in member mode.
+  A negative TTL, by contrast, binds as an integer and is rejected
+  when an enabled client applies the rule, before user customizers.
+- **A map is unexpectedly uncached.** Quotes alone do not protect
+  `*` from Spring's map-key normalization. Use `"[orders-*]"`, not
+  `"orders-*"`. Check `clientConfig.getNearCacheConfig("orders-us-1")`
+  on the effective client configuration. A null result means no match.
+  For a live client, read an existing key, record
+  `map.getLocalMapStats().getNearCacheStats().getHits()` if statistics
+  are present, then repeat the read. An increased hit count on an
+  otherwise idle map confirms a local hit; equal values alone do not.
 
 ### Client Connection Resilience
 

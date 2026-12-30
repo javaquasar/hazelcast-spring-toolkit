@@ -153,6 +153,8 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
     tasks.named('test', Test) {
         systemProperty 'listener.cleanup.run', invocation
         systemProperty 'compact.hierarchy.run', invocation
+        systemProperty 'near.cache.run', invocation
+        systemProperty 'near.cache.readme', rootProject.file('README.md').absolutePath
     }
     def loggingCheck = tasks.register('verifyLogging', Exec) {
         dependsOn verify, tasks.named('testClasses')
@@ -225,8 +227,15 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def annotationCases = []
             def cleanupCases = []
             def cleanupClass = 'io.github.javaquasar.hazelcast.toolkit.consumer.ListenerCleanupCompatibilityTest'
-            def hierarchyClass = 'io.github.javaquasar.hazelcast.toolkit.consumer.CompactHierarchyCompatibilityTest'
-            def hierarchyCases = []
+            def consumerPackage = 'io.github.javaquasar.hazelcast.toolkit.consumer.'
+            def verifiedSuites = [
+                (consumerPackage + 'CompactHierarchyCompatibilityTest'): [
+                    label: 'Compact hierarchy', marker: 'COMPACT_HIERARCHY_RUN=',
+                    expected: ['clientSkipsUnrelatedParent()', 'memberSkipsUnrelatedParent()'], observed: []],
+                (consumerPackage + 'NearCacheCompatibilityTest'): [
+                    label: 'Near Cache', marker: 'NEAR_CACHE_RUN=',
+                    expected: ['bracketedRulesSelectExpectedMaps()', 'wildcardReadHitsOnlyMatchingMap()'], observed: []]
+            ]
             def minimalCases = []
             example.tasks.withType(Test).each { suite ->
                 if (!suite.state.executed || suite.state.skipped || !suite.state.didWork) {
@@ -242,15 +251,18 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         throw new GradleException("Skipped or failed consumer test: $report")
                     }
                     counts[xml.@name.text().tokenize('.').last()] += xml.testcase.size()
-                    if (xml.@name.text() == hierarchyClass || xml.testcase.any { it.@classname.text() == hierarchyClass }) {
-                        if (suite.name != 'test' || xml.@name.text() != hierarchyClass ||
-                                xml.@tests.text() != '2' || xml.testcase.size() != 2 ||
+                    verifiedSuites.each { className, contract ->
+                        if (xml.@name.text() != className && !xml.testcase.any { it.@classname.text() == className }) return
+                        def size = contract.expected.size()
+                        def markers = xml.'system-out'.text().readLines().findAll { it.startsWith(contract.marker) }
+                        if (suite.name != 'test' || xml.@name.text() != className ||
+                                xml.@tests.text() != size.toString() || xml.testcase.size() != size ||
                                 xml.@failures.text() != '0' || xml.@errors.text() != '0' || xml.@skipped.text() != '0' ||
-                                xml.testcase.any { it.@classname.text() != hierarchyClass } ||
-                                !xml.'system-out'.text().readLines().contains("COMPACT_HIERARCHY_RUN=$invocation".toString())) {
-                            throw new GradleException("Missing or stale Compact hierarchy evidence: $report")
+                                xml.testcase.any { it.@classname.text() != className } ||
+                                markers != [contract.marker + invocation]) {
+                            throw new GradleException("Missing or stale ${contract.label} evidence: $report")
                         }
-                        hierarchyCases.addAll(xml.testcase.collect { it.@name.text() })
+                        contract.observed.addAll(xml.testcase.collect { it.@name.text() })
                     }
                     xml.testcase.each { test ->
                         if (test.@classname.text() == cleanupClass) {
@@ -287,8 +299,10 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                                         'reliableCloseRetainsForeignListener()', 'topicCloseHandlesLostConfirmation()']) {
                 throw new GradleException("Missing, duplicate or unexpected listener cleanup tests: $cleanupCases")
             }
-            if (hierarchyCases.sort() != ['clientSkipsUnrelatedParent()', 'memberSkipsUnrelatedParent()']) {
-                throw new GradleException("Missing, duplicate or unexpected Compact hierarchy tests: $hierarchyCases")
+            verifiedSuites.values().each { contract ->
+                if (contract.observed.sort() != contract.expected) {
+                    throw new GradleException("Missing, duplicate or unexpected ${contract.label} tests: ${contract.observed}")
+                }
             }
             if (mapCases.sort() != ['lfuEvictsInsertedKey()', 'lruEvictsInsertedKey()',
                                    'maxIdleExpiresOnlyInactiveKey()', 'ttlExpiresDespiteReads()']) {
