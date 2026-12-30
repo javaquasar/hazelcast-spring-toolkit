@@ -104,13 +104,17 @@ add itself to readiness automatically.
 | Running with a data member | 200 UP | 200 UP | 200 UP |
 | Only lite members, default policy | 200 UP | 200 UP | 200 UP |
 | Only lite members, strict policy | 200 DOWN | 503 DOWN | 200 UP |
-| Disconnect event or unavailable membership | 200 DOWN | 503 DOWN | 200 UP |
+| Disconnected client, missing client socket or unavailable membership | 200 DOWN | 503 DOWN | 200 UP |
 | Reconnected with a data member | 200 UP | 200 UP | 200 UP |
 
 Use the readiness group, not the summary HTTP code, for traffic routing.
-Before a disconnect event the summary also checks the local client
-socket. A missing socket can suppress stale counts there while health
-still sees the previous membership view.
+From 0.48.0-SNAPSHOT both views check the local client socket even
+when the monitor missed the disconnect event. A null socket on a known
+client means disconnected; an exception inspecting it is not by itself
+proof of disconnection. A disconnect observed during membership inspection
+invalidates the counts. A stopped lifecycle takes precedence. Recovery
+requires a usable local connection and membership satisfying the configured
+policy. Neither view sends a probe to a map.
 
 The aggregate summary omits names. Visible health details can include
 instance and cluster names and, if inspection throws, exception text.

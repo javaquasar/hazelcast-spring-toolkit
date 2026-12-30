@@ -1,5 +1,6 @@
 package io.github.javaquasar.hazelcast.toolkit.springboot2.config;
 
+import com.hazelcast.core.Hazelcast;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.spi.properties.ClusterProperty;
 import com.hazelcast.spring.context.SpringManagedContext;
@@ -28,6 +29,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+
+import java.util.List;
 
 /** Core bean definitions shared by the two mutually exclusive starter entries. */
 abstract class HazelcastToolkitBeans {
@@ -74,8 +77,21 @@ abstract class HazelcastToolkitBeans {
                                                 ObjectProvider<HazelcastMemberConfigCustomizer> customizers) {
         var compact = new CompactClientConfigSupport(scanner, properties.getCompact().getBasePackages(),
                 new SpringCompactSerializerResolver(beans));
-        return HazelcastMemberFactory.withMaps(compact, customizers.orderedStream().toList(),
-                properties.getMember().getMaps());
+        var ordered = customizers.orderedStream().toList();
+        var maps = properties.getMember().getMaps();
+        if (!maps.isEmpty()) {
+            return HazelcastMemberFactory.withMaps(compact, ordered, maps);
+        }
+        // Spring will shut down this bean. Unlike direct factory callers it must never adopt a named member.
+        return new HazelcastMemberFactory(compact, ordered) {
+            @Override
+            public HazelcastInstance createMember(String name, String cluster, boolean lite, int port,
+                                                  boolean increment, String address, boolean autoDetection,
+                                                  boolean multicast, List<String> seeds, String basePackage) {
+                return Hazelcast.newHazelcastInstance(createMemberConfig(name, cluster, lite, port, increment,
+                        address, autoDetection, multicast, seeds, basePackage));
+            }
+        };
     }
 
     @Bean

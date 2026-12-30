@@ -154,6 +154,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
         systemProperty 'listener.cleanup.run', invocation
         systemProperty 'compact.hierarchy.run', invocation
         systemProperty 'near.cache.run', invocation
+        systemProperty 'runtime.recovery.run', invocation
         systemProperty 'near.cache.readme', rootProject.file('README.md').absolutePath
     }
     def loggingCheck = tasks.register('verifyLogging', Exec) {
@@ -234,7 +235,11 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     expected: ['clientSkipsUnrelatedParent()', 'memberSkipsUnrelatedParent()'], observed: []],
                 (consumerPackage + 'NearCacheCompatibilityTest'): [
                     label: 'Near Cache', marker: 'NEAR_CACHE_RUN=',
-                    expected: ['bracketedRulesSelectExpectedMaps()', 'wildcardReadHitsOnlyMatchingMap()'], observed: []]
+                    expected: ['bracketedRulesSelectExpectedMaps()', 'wildcardReadHitsOnlyMatchingMap()'], observed: []],
+                (consumerPackage + 'RuntimeRecoveryCompatibilityTest'): [
+                    label: 'Runtime recovery', marker: 'RUNTIME_RECOVERY_RUN=',
+                    expected: ['failedHibernateBindCanBeRetried()', 'lateHealthTracksDisconnectAndRecovery()',
+                               'managedMemberRejectsAnExistingOwner()'], observed: []]
             ]
             def minimalCases = []
             example.tasks.withType(Test).each { suite ->

@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.48.0 milestone (in development)
+
+The default Spring member factory now rejects instance name collisions
+even without map declarations. See [member ownership](upgrade-guide.md#0480-member-ownership-and-recovery)
+before upgrading applications that share a JVM. Passive health detects
+a client disconnected before monitoring began. Hibernate metrics allow
+another explicit bind after a failed attempt.
+
 ## 0.47.0 milestone (in development)
 
 The [Near Cache example](../README.md#which-maps-use-the-near-cache)

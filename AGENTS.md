@@ -5,6 +5,22 @@ the current branch, diff and resolved dependencies before making assumptions
 about versions. Preserve unrelated work and published release notes.
 Use English for repository documentation.
 
+## Roadmap approval
+
+- Discuss any direction not already approved by the maintainer before
+  assigning it to a version, creating a milestone branch or plan, or
+  starting implementation. This also applies to material scope changes.
+  An audit, a candidate list, an agent recommendation, "continue" or a
+  request to plan the next version is not approval of a new direction.
+- Until explicit approval, keep proposals unnumbered and separate from
+  the delivery order. Present the consumer problem, evidence, alternatives,
+  costs, compatibility risks and acceptance criteria. Ask which scope
+  and priorities to adopt. Keep rejected or deferred items out of delivery.
+- Record the approved scope and decision in the roadmap before scheduling
+  it. Group related small fixes with an approved outcome instead of making
+  a milestone for each finding. Tests and fixes within an agreed scope
+  may proceed normally. Roadmap approval does not authorize publication.
+
 ## Hybrid release strategy
 
 - Default to [main and release tags](docs/release-publishing.md#hybrid-release-strategy).

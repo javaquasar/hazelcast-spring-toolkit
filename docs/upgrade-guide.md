@@ -955,8 +955,9 @@ option to modify a running cluster. Test with disposable data first.
   A matching wildcard is not merged into the exact declaration.
 - Nonempty lists require a fresh, non-lite member with toolkit-managed
   properties, factory and instance. Named collisions fail instead of
-  reusing a member with different rules. Without maps, existing reuse
-  behavior is unchanged. For application-owned members configure
+  reusing a member with different rules. Without maps, 0.36 retained reuse
+  until the [0.48 ownership change](#0480-member-ownership-and-recovery).
+  For application-owned members configure
   Hazelcast directly.
 
 ## 0.36.0 local review
@@ -1575,3 +1576,32 @@ convertible even if one of them does not apply the rules.
 The switch does not disable user customizers. An enabled member-side
 map setting is independent of these client rules. See the
 [tested YAML and troubleshooting example](../README.md#which-maps-use-the-near-cache).
+
+### CI confirmation for 0.47.0
+
+[PR #52](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/52)
+merged without publication as `ca3a37746793fad4931269283ac85f1bf19e813a`.
+Its tree matches tested head `2c8dd59377f9cdb6af894688e2adb3d1ec28215a`.
+All 32 checks passed on the first attempt.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52715459705)
+verified 357 tests across nine Gradle cells without skips, including
+both Near Cache cases per cell. Maven consumers, 22 JMH smoke cases,
+Boot 4 AOT and both native builds with
+[independent comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52715459705/job/163150997582)
+passed. The baseline and
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52715459701)
+provided separate Docker proof. The four tracing reports contained
+40 passing tests on the same head.
+
+## 0.48.0 Member ownership and recovery
+
+- Check the final member name after customizers. The default starter
+  now rejects a collision even without map declarations. Use distinct
+  names within the JVM or [supply a borrowed bean](production-member-mode.md#member-ownership).
+  Direct calls to the runtime factory retain their existing reuse rules.
+- A client disconnected before monitoring began can now make readiness
+  fail even when the previous member list is still available. Keep
+  [liveness separate](actuator-operations.md#passive-http-contract-tests).
+- Retry a failed [Hibernate metrics bind](micrometer-compatibility.md#hibernate-registration)
+  explicitly. Do not bind the same registry concurrently or assign the
+  same meter IDs to independent statistics sources.

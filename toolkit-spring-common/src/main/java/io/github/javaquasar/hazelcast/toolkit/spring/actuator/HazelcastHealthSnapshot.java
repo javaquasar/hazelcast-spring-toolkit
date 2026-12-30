@@ -1,5 +1,6 @@
 package io.github.javaquasar.hazelcast.toolkit.spring.actuator;
 
+import com.hazelcast.client.Client;
 import com.hazelcast.cluster.Cluster;
 import com.hazelcast.cluster.Member;
 import com.hazelcast.config.Config;
@@ -40,16 +41,22 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
         }
 
         public HazelcastHealthSnapshot capture(boolean requireDataMember) {
-            return HazelcastHealthSnapshot.capture(instance, requireDataMember, disconnected, true);
+            return HazelcastHealthSnapshot.capture(this, requireDataMember, true);
         }
 
         HazelcastHealthSnapshot summary(boolean requireDataMember) {
-            // A monitor installed during an outage did not see CLIENT_DISCONNECTED. A 5.7
-            // client can retain stale membership while it has no local connection.
-            boolean offline = disconnected || read(() ->
-                    instance.getLocalEndpoint() instanceof com.hazelcast.client.Client client
-                            && client.getSocketAddress() == null, true);
-            return HazelcastHealthSnapshot.capture(instance, requireDataMember, offline, false);
+            return HazelcastHealthSnapshot.capture(this, requireDataMember, false);
+        }
+
+        private boolean isClientOffline() {
+            if (disconnected) {
+                return true;
+            }
+            // A late monitor may see stale members without ever seeing CLIENT_DISCONNECTED.
+            boolean socketAbsent = read(() -> instance.getLocalEndpoint() instanceof Client client
+                    && client.getSocketAddress() == null, false);
+            // A disconnect event may have arrived during the socket lookup.
+            return socketAbsent || disconnected;
         }
 
         @Override
@@ -61,8 +68,9 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
         }
     }
 
-    private static HazelcastHealthSnapshot capture(HazelcastInstance instance, boolean requireDataMember,
-                                                    boolean disconnected, boolean includeDetails) {
+    private static HazelcastHealthSnapshot capture(Monitor monitor, boolean requireDataMember, boolean includeDetails) {
+        HazelcastInstance instance = monitor.instance;
+        boolean disconnected = monitor.isClientOffline();
         Map<String, Object> details = new LinkedHashMap<>();
         if (includeDetails) {
             details.put("instanceName", instance.getName());
@@ -74,7 +82,6 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
             }
             return "client";
         }, "unknown");
-        details.put("mode", mode);
         if (includeDetails) {
             details.put("clusterName", clusterName(instance));
         }
@@ -83,12 +90,21 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
         details.put("lifecycleRunning", running);
         // A disconnected client may retain the entire last membership view.
         Cluster cluster = disconnected ? null : read(instance::getCluster, null);
-        if (includeDetails) {
-            details.put("clusterState", cluster == null ? "unknown" :
-                    read(() -> String.valueOf(cluster.getClusterState()), "unknown"));
-        }
-
+        String clusterState = includeDetails && cluster != null
+                ? read(() -> String.valueOf(cluster.getClusterState()), "unknown") : "unknown";
         Membership members = Membership.inspect(cluster);
+        // A disconnect during inspection invalidates the entire view, even if getMembers succeeded.
+        if (!disconnected && monitor.disconnected) {
+            disconnected = true;
+            mode = "client";
+            details.remove("liteMember");
+            clusterState = "unknown";
+            members = Membership.UNAVAILABLE;
+        }
+        details.put("mode", mode);
+        if (includeDetails) {
+            details.put("clusterState", clusterState);
+        }
         details.put("memberCount", members.total());
         details.put("dataMemberCount", members.data());
         details.put("liteMemberCount", members.lite());

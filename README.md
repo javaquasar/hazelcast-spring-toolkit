@@ -237,6 +237,11 @@ scaled microservices should usually stay in client mode.
 For production guidance, Kubernetes warnings, TLS notes, and client/member/mixed
 examples, see [docs/production-member-mode.md](docs/production-member-mode.md).
 
+From 0.48.0-SNAPSHOT the default Spring member factory always creates
+a fresh member. Give independent contexts different instance names within
+one JVM. To share an existing member intentionally, supply a
+[borrowed bean](docs/production-member-mode.md#member-ownership).
+
 Minimal member-mode configuration:
 
 ```yaml

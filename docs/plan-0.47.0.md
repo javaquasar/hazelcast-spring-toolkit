@@ -1,6 +1,6 @@
 # 0.47.0 plan: Near Cache binding and map selection
 
-**Status: implemented and verified locally; PR and CI pending, not released.** Base:
+**Status: merged in [PR #52](upgrade-guide.md#ci-confirmation-for-0470), not released.** Base:
 [PR #51](upgrade-guide.md#ci-confirmation-for-0460), main
 `05ecb9a2d106645e8edd6088aff541020524dff6`.
 [Roadmap](roadmap-to-1.0.md#0470--near-cache-binding-and-map-selection)
@@ -248,5 +248,5 @@ The Java 17 build passed 1,061 tests without skips in the module and
 example reports, including 78 HTTP and ten tracing cases. Focused
 tests overlap this total. The meter and HTTP contract checkers and
 the Docker mapped-address and single-member routing case passed.
-Same-head Compatibility and Integration Tests remain PR gates.
-No release or publication was performed.
+[Same-head CI](upgrade-guide.md#ci-confirmation-for-0470) passed all
+32 checks. No release or publication was performed.

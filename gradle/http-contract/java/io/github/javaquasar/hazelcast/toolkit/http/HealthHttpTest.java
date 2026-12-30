@@ -45,6 +45,57 @@ class HealthHttpTest {
     }
 
     @Test
+    void disconnectDuringMembershipReadInvalidatesHealth() throws Exception {
+        try (var fixture = HttpFixture.start()) {
+            fixture.disconnectDuringNextMembershipRead();
+            var down = health(fixture.get(COMPONENT), 503, "DOWN", COMPONENT);
+            assertDetails(down, COMPONENT, false, true, "unknown", -1, -1, -1, "CLIENT_DISCONNECTED");
+            fixture.verifySingleMembershipAndSocketRead();
+
+            fixture.reconnect();
+            fixture.stopLifecycle();
+            fixture.disconnectDuringNextMembershipRead();
+            var stopped = health(fixture.get(COMPONENT), 503, "DOWN", COMPONENT);
+            assertDetails(stopped, COMPONENT, false, false, "unknown", -1, -1, -1, "LIFECYCLE_NOT_RUNNING");
+            fixture.verifySingleMembershipAndSocketRead();
+        }
+    }
+
+    @Test
+    void disconnectDuringMembershipReadInvalidatesSummary() throws Exception {
+        try (var fixture = HttpFixture.start()) {
+            fixture.disconnectDuringNextMembershipRead();
+            SummaryHttpTest.assertStateSummary(fixture, "disconnect during membership read",
+                    "DOWN", false, -1, -1, -1);
+            fixture.verifySingleMembershipAndSocketRead();
+            fixture.verifyPassive();
+        }
+    }
+
+    @Test
+    void offlineSocketBeforeAnyEventFailsReadinessButNotLiveness() throws Exception {
+        try (var fixture = HttpFixture.offline()) {
+            assertState(fixture, "offline at startup with stale members", false, true, "unknown",
+                    -1, -1, -1, "CLIENT_DISCONNECTED");
+
+            fixture.reconnect();
+            assertState(fixture, "reconnect event before local socket is visible", false, true, "unknown",
+                    -1, -1, -1, "CLIENT_DISCONNECTED");
+
+            fixture.connectedSocket();
+            assertState(fixture, "local socket restored", false, true, "ACTIVE", 1, 1, 0, null);
+        }
+    }
+
+    @Test
+    void unknownClientSocketDoesNotProveDisconnection() throws Exception {
+        try (var fixture = HttpFixture.start()) {
+            fixture.failSocketInspection();
+            assertState(fixture, "client socket inspection failed", false, true, "ACTIVE", 1, 1, 0, null);
+        }
+    }
+
+    @Test
     void runningMemberReportsMemberDetails() throws Exception {
         try (var fixture = HttpFixture.member()) {
             assertState(fixture, "running member", true, true, "ACTIVE", 1, 1, 0, null);

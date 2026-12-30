@@ -9,4 +9,29 @@ class Boot3HibernateMetricsContractTest {
     void reflectiveStatisticsMetersPreserveInventoryAndReadings() {
         HibernateMetricsTestSupport.assertReflectiveStatisticsContracts();
     }
+
+    @Test
+    void retriesAfterTransientUnwrapFailure() {
+        HibernateMetricsTestSupport.assertRetryAfterUnwrapFailure();
+    }
+
+    @Test
+    void retriesPartialRegistrationWithFreshLiveStatistics() {
+        HibernateMetricsTestSupport.assertRetryAfterPartialRegistration();
+    }
+
+    @Test
+    void overlappingBindsFailFastWithoutBlockingAnotherRegistry() throws Exception {
+        HibernateMetricsTestSupport.assertConcurrentRegistration();
+    }
+
+    @Test
+    void rejectsPreexistingFunctionCounterWithoutTakingOwnership() {
+        HibernateMetricsTestSupport.assertPreexistingCounterConflict();
+    }
+
+    @Test
+    void repeatedBindsRespectMicrometerFilters() {
+        HibernateMetricsTestSupport.assertFilteredRegistration();
+    }
 }
