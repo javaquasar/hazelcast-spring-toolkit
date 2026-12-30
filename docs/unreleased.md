@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.51.0 milestone (in development)
+
+The [Java upgrade checks](plan-0.51.0.md) review the changes since
+0.17.0 and compare metrics binder calls from unchanged binaries and
+rebuilt source. These checks do not change runtime APIs or defaults.
+
 ## 0.50.0 milestone (in development)
 
 The [read freshness example](../example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route)

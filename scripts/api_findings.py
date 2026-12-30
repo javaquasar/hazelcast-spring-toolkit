@@ -1,5 +1,6 @@
 """Normalize full protected-access japicmp 0.23.1 XML reports."""
 
+import json
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -96,6 +97,22 @@ def _generic_changes(node):
                 yield f"{label}.{suffix}: {old} -> {new}"
 
 
+def _annotation_values(annotation):
+    # Keep array order and nested values. Bind each value to its annotation,
+    # not just to a common element name such as "value".
+    def value(item):
+        nested = [value(child) for child in _one(item, "values")]
+        return [item.attrib, nested] if nested else item.attrib
+
+    for element in _items(annotation, "elements"):
+        if _status(element) == "UNCHANGED":
+            continue
+        sides = [[value(item) for item in _items(element, side + "ElementValues")]
+                 for side in ("old", "new")]
+        label = _attr(annotation, "fullyQualifiedName") + "." + _attr(element, "name")
+        yield label + ": " + " -> ".join(json.dumps(s, sort_keys=True) for s in sides)
+
+
 def _evidence(node):
     # Class compatibility is aggregated over members. Keep their evidence on
     # their own symbols, including changes under parameters and return types.
@@ -130,6 +147,8 @@ def _evidence(node):
                 label = item.get("fullyQualifiedName") or item.get("name") or ""
                 if item.tag == "modifier":
                     label = f"{_attr(item, 'oldValue')}->{_attr(item, 'newValue')}"
+                elif item.tag == "annotation":
+                    details.extend(_annotation_values(item))
                 elif item.tag == "superclass":
                     label = f"{_attr(item, 'superclassOld')}->{_attr(item, 'superclassNew')}"
                 elif item.tag in {"classType", "genericTemplate"}:

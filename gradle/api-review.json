@@ -1,0 +1,475 @@
+{
+  "schema": 1,
+  "modules": {
+    "hazelcast-toolkit-core": {"owner": "toolkit-core", "groups": []},
+    "hazelcast-toolkit-metrics-spring": {
+      "owner": "toolkit-metrics-spring",
+      "groups": [
+        {
+          "id": "combined-binder-alias-constructor",
+          "classification": "compatibility-candidate",
+          "reason": "A fifth argument adds explicit client tagging to the combined JCache and IMap binder. Keep the two-argument (CacheManager, HazelcastInstance) and four-argument (plus include and exclude lists) legacy constructors and their untagged behavior.",
+          "action": "no-action",
+          "guidance": "Keep the old call or constructor reference. To opt into client tags, pass a valid non-null logical client ID; a null alias is not a request for the legacy behavior.",
+          "evidence": [
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#taggedConstructorsRequireLogicalIds",
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#twoLegacyBindingsStillShareEightIdsAndBothBlockTaggedBinding",
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#filtersExistingAndNewNamesWithExclusionsTakingPrecedence",
+            "docs/micrometer-compatibility.md#two-client-meters",
+            "experiments/upgrade/callers/LegacyTwo.java",
+            "experiments/upgrade/callers/LegacyFour.java",
+            "experiments/upgrade/callers/TaggedCombined.java",
+            "experiments/upgrade/callers/Probe.java"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheMetricsBinder#<init>", "overload", "(Ljavax/cache/CacheManager;Lcom/hazelcast/core/HazelcastInstance;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)V", "23971c1655243a3c549ab4e07f26e46c6cc356d94e3bc1b0b050aedcdbd24d9a"]
+          ]
+        },
+        {
+          "id": "imap-binder-constructors",
+          "classification": "compatibility-candidate",
+          "reason": "The IMap-only binder did not exist in 0.17.0. Its three-argument constructor is untagged; its four-argument constructor takes a logical client ID. Neither takes a JCache manager.",
+          "action": "no-action",
+          "guidance": "Keep the combined binder for JCache meters. For IMap-only meters choose the untagged constructor or opt into tags with a valid non-null alias.",
+          "evidence": [
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#taggedConstructorsRequireLogicalIds",
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#mapOnlyBinderIgnoresOtherObjectsAndOwnsItsListener",
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#taggedClientsIsolateSameNameKindsAndLateCallbacks",
+            "docs/micrometer-compatibility.md#imap-without-jcache",
+            "experiments/upgrade/callers/IMapThree.java",
+            "experiments/upgrade/callers/TaggedIMap.java",
+            "experiments/upgrade/callers/Probe.java"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder#<init>", "overload", "(Lcom/hazelcast/core/HazelcastInstance;Ljava/util/List;Ljava/util/List;)V", "4bc2311e3a5cc56cadf6f587d243cd4fd7dcbd3683e7d5bd4f2be3b5b50ec2c1"],
+            ["io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder#<init>", "overload", "(Lcom/hazelcast/core/HazelcastInstance;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)V", "390db1f43a35b3fce7dc385161d3fa9bdbc99dfa5a15643105c045e293d1426d"]
+          ]
+        },
+        {
+          "id": "imap-binder-lifecycle",
+          "classification": "compatibility-candidate",
+          "reason": "The IMap-only type binds IMap Near Cache meters and detaches its own meters and listener on destroy without taking ownership of the supplied Hazelcast client.",
+          "action": "no-action",
+          "guidance": "No change for combined-binder users. Direct users of the new binder should bind their registry and destroy the binder on shutdown.",
+          "evidence": [
+            "toolkit-metrics-spring/src/test/java/io/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastNearCacheMetricsBinderTest.java#mapOnlyBinderIgnoresOtherObjectsAndOwnsItsListener",
+            "docs/micrometer-compatibility.md#imap-without-jcache"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder", "class", "Lio/github/javaquasar/hazelcast/toolkit/metrics/spring/HazelcastIMapNearCacheMetricsBinder;", "60be5f1812cba4dc9ac2837396ff54a7f94c07d558b963fc5be2fd9f00d8ea4e"],
+            ["io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder#bindTo", "method", "(Lio/micrometer/core/instrument/MeterRegistry;)V", "fc2c86324595e3629a93dfb7d005a53365e71238cf8f89e0c8c73776ac89be2d"],
+            ["io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastIMapNearCacheMetricsBinder#destroy", "method", "()V", "4149bf7027533fea24422f9d5849a356d6486dc4c019f6b1f1a175362bf3049a"]
+          ]
+        }
+      ]
+    },
+    "hazelcast-toolkit-runtime": {
+      "owner": "toolkit-runtime",
+      "groups": [
+        {
+          "id": "member-map-entry-points",
+          "classification": "compatibility-candidate",
+          "reason": "The supported entry points are member.maps binding with MemberMapProperties (including its Eviction bean) and HazelcastMemberFactory.withMaps. The factory applies declared maps before ordered Config customizers without replacing the existing factory constructors.",
+          "action": "no-action",
+          "guidance": "Leave maps omitted to retain existing customization. Opt into the documented properties or use withMaps for programmatic construction; do not bind the internal record directly.",
+          "evidence": [
+            "docs/upgrade-guide.md#member-map-configuration-in-0360",
+            "toolkit-runtime/src/test/java/io/github/javaquasar/hazelcast/toolkit/hazelcast/HazelcastMemberFactoryTest.java#memberMapSettingsAreAvailableBeforeTheFirstCustomizer",
+            "gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/MemberMapCompatibilityTest.java#ttlExpiresDespiteReads",
+            "gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/MemberMapCompatibilityTest.java#maxIdleExpiresOnlyInactiveKey",
+            "gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/MemberMapCompatibilityTest.java#lruEvictsInsertedKey",
+            "gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/MemberMapCompatibilityTest.java#lfuEvictsInsertedKey"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastMemberFactory#withMaps", "method", "(Lio/github/javaquasar/hazelcast/toolkit/hazelcast/compact/CompactClientConfigSupport;Ljava/util/List;Ljava/util/List;)Lio/github/javaquasar/hazelcast/toolkit/hazelcast/HazelcastMemberFactory;", "c359b3fa6a663cb8d31f6b596fae536e6fc209a7a1feda46f45c26bee7641382"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Member#getMaps", "method", "()Ljava/util/List;", "62c1a0e2ff99ef3a69bcb19192cca5892f4e44e41035a069cdb36df4e968466f"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties$Member#setMaps", "method", "(Ljava/util/List;)V", "a8e29f797acfdfead4db0fec669b9acfa9f1f608c0742e0abd26421708ab0fc2"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties", "class", "Lio/github/javaquasar/hazelcast/toolkit/hazelcast/config/MemberMapProperties;", "8f56bf44db6bcbc6263a1713dfe14bb428c2ff49fca6f09bf668abb21d2a2d54"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#<init>", "constructor", "()V", "c2d0c81f0839e9c35111d56e16d778569d0b3ea6b17aae3a5aef81aa2856517c"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#getEviction", "method", "()Lio/github/javaquasar/hazelcast/toolkit/hazelcast/config/MemberMapProperties$Eviction;", "9c409f5365a73b71d18fce491a8ce7e9d1e3ec00d942b91c70736aed84581026"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#getMaxIdleSeconds", "method", "()Ljava/lang/Integer;", "55aeaffe7a0cf1eaf228005b1c3b8af6c320557a986d2003a24afb6c85148223"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#getName", "method", "()Ljava/lang/String;", "877e3b71a5f32446bb87c3c7f9c8aee60f8180b7f749836a23ef9b4f3464302b"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#getTimeToLiveSeconds", "method", "()Ljava/lang/Integer;", "d22e094caf2d2a4efef50fdbbf346f19a5d048e9575b47bbf0815d91359bed1e"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#setEviction", "method", "(Lio/github/javaquasar/hazelcast/toolkit/hazelcast/config/MemberMapProperties$Eviction;)V", "42272ee7761b466b7b1c15d28678a0b472d004cd6c2ae84021a936ebae27f41e"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#setMaxIdleSeconds", "method", "(Ljava/lang/Integer;)V", "5dcf459b00fe23f00197efa6a1fff98ce3f7d21b01d4cf5239955d834c284cf0"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#setName", "method", "(Ljava/lang/String;)V", "891e656724aece2631438a3bd64d57be3d9b4665d701fda8d40d9e079117b685"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties#setTimeToLiveSeconds", "method", "(Ljava/lang/Integer;)V", "a3ae307a4a1177c0d0a61ec87f4be5230b75705b984d427b362c669caa89d150"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties$Eviction", "class", "Lio/github/javaquasar/hazelcast/toolkit/hazelcast/config/MemberMapProperties$Eviction;", "dca6d22273d9d25aba71c91632b2d71dbee23f85ce0628db64168e895a1ff6cd"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties$Eviction#<init>", "constructor", "()V", "3f6874d15cbe0c2888b404f96d733cf016b5c0f8123eddb98b321b5605832661"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties$Eviction#getPolicy", "method", "()Ljava/lang/String;", "dce2a090f547c274d0838364e9f52c1356da301a27549f33c9b3f7eadb11ccbf"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties$Eviction#getSize", "method", "()Ljava/lang/Integer;", "50a7f523e4f01ba7303839aefc6b204291cb018bdccf12922b047f2f8e612525"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties$Eviction#setPolicy", "method", "(Ljava/lang/String;)V", "8a781af26d6bc83798cb5c386f3631d29cf70ceaa5651c53a2854619aeff6acb"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties$Eviction#setSize", "method", "(Ljava/lang/Integer;)V", "9185623c8756f3d5efdfe18fee4587f26d2abfbea5d70e32b488a5a446c03386"]
+          ]
+        },
+        {
+          "id": "member-map-settings-record",
+          "classification": "implementation-exposure",
+          "reason": "MemberMapSettings is the public-for-wiring validated record behind member.maps, including its constructor, accessors, conversion and record methods. The internal package is not permission to remove any exposed descriptor.",
+          "action": "no-action",
+          "guidance": "Use MemberMapProperties and HazelcastMemberFactory.withMaps for direct use; do not introduce new dependencies on the record layout or validation helpers.",
+          "evidence": [
+            "toolkit-runtime/src/main/java/io/github/javaquasar/hazelcast/toolkit/hazelcast/internal/MemberMapSettings.java",
+            "toolkit-runtime/src/test/java/io/github/javaquasar/hazelcast/toolkit/hazelcast/HazelcastMemberFactoryTest.java#memberMapSettingsAreAvailableBeforeTheFirstCustomizer",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberMapBindingTestSupport.java#reportsBothDuplicateIndicesAndDoesNotStartForAnInvalidLaterRecord"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings", "class", "Lio/github/javaquasar/hazelcast/toolkit/hazelcast/internal/MemberMapSettings;", "e79bfe1ffcd123259f108366bc45115aa217108d6f8aca606f2d6944a8e223af"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#<init>", "constructor", "(Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lcom/hazelcast/config/EvictionPolicy;)V", "1c2158ba3408883f0194a5f98145e407848aa44e868a51e8bbd97b18ad3b7fa9"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#PREFIX", "field", "Ljava/lang/String;", "cb7e9b2d9c5cb1aff5f08052400e41d913c14621092d26453cb08bf7ffe291f9"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#equals", "method", "(Ljava/lang/Object;)Z", "a66beb03ad0531dd20c16de7e00c49786ac93d540f7368b01a7688dfc90db785"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#hashCode", "method", "()I", "59166c542b5e2251bed73eb0db277d74ff1f49cce668b7a44f9244dfc55a40f5"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#idle", "method", "()Ljava/lang/Integer;", "3fb793fe0c2826ed5116393000d448df0948c33a3fa779341f85b5b18561930a"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#name", "method", "()Ljava/lang/String;", "8bb93478ac85471cd648b91022586f4678d2df16e7c3d02345fd2af937c9ec51"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#policy", "method", "()Lcom/hazelcast/config/EvictionPolicy;", "0661fdfc3c6a9a6e140f102235cd20ec7e4b82f296eaa149bc6f08eb4ba5ba55"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#size", "method", "()Ljava/lang/Integer;", "2964486444555d5f2afd866698f8e1205762000be45d8faf50c02471a838a636"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#toConfig", "method", "()Lcom/hazelcast/config/MapConfig;", "62755f8cd0ad91ff6ad0f30d4132d8c6ba3502db8ddc06b4a1c82e8db4bf05d4"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#toString", "method", "()Ljava/lang/String;", "86760f7a421882834d0c9ede0fae1cd15a726be4cfb3b7292a8c89b592f2b9bf"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#ttl", "method", "()Ljava/lang/Integer;", "cacbf5519d3d4b261f23932098c992b65adb0d11ee03829a482e70ccc203a6e6"],
+            ["io.github.javaquasar.hazelcast.toolkit.hazelcast.internal.MemberMapSettings#validate", "method", "(Ljava/util/List;)Ljava/util/List;", "2c4d159a0a8a43664797aa1ffdf07d6b6ee1d1075a027d45715992998d95b34a"]
+          ]
+        }
+      ]
+    },
+    "hazelcast-toolkit-scan-api": {"owner": "toolkit-scan-api", "groups": []},
+    "hazelcast-toolkit-scan-reflections": {"owner": "toolkit-scan-reflections", "groups": []},
+    "hazelcast-toolkit-spring-boot2": {
+      "owner": "toolkit-spring-boot2",
+      "groups": [
+        {
+          "id": "hibernate-jcache-guard",
+          "classification": "framework-wiring",
+          "reason": "The existing L2 configuration can now be skipped before Spring inspects its JCache-typed factory. The no-JCache classpath selects separate wiring rather than dropping all L2 services.",
+          "wiring": "The public configuration previously required HibernatePropertiesCustomizer alone. It now also requires MeterRegistry, javax.persistence.EntityManagerFactory and javax.cache.CacheManager. With JCache and Micrometer present but the persistence API hidden, neither L2 bean is selected. Hiding only MeterRegistry keeps the customizer but not the binder. Without JCache, separate wiring handles the minimal customizer and optional metrics.",
+          "action": "no-action",
+          "guidance": "Keep existing L2 opt-in and dependencies for JCache-backed modes. Do not select extended JCache without its provider and manager.",
+          "evidence": [
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#jcachePresentBacksOffL2WithoutPersistenceApi",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#jcachePresentKeepsCustomizerWithoutMeterRegistryClass",
+            "experiments/maven-consumer/verify.py",
+            "toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2HibernateL2OptionalJCacheTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#filteredJCacheKeepsMinimalCustomizerAndMetricsBinder",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#applicationCustomizerKeepsToolkitBinderWithoutJCache",
+            "docs/upgrade-guide.md#hibernate-l2-without-jcache"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastHibernateL2AutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot2/config/HazelcastHibernateL2AutoConfiguration;", "a2539405a16e37c57f4ec89d3549d04aff8b35190dba97b3c0a9a73954a5924e"]
+          ]
+        },
+        {
+          "id": "spring-jcache-adapter-guard",
+          "classification": "framework-wiring",
+          "reason": "The Spring Cache adapter is optional independently of the JCache API and native CacheManager. Guarding the factory keeps the latter available without Spring's JCache integration.",
+          "wiring": "springCacheManager requires org.springframework.cache.jcache.JCacheCacheManager and backs off for an application Spring CacheManager. Absence of the adapter is not a fallback to native Spring Cache mode.",
+          "action": "no-action",
+          "guidance": "Keep spring-context-support on the classpath when relying on the toolkit's Spring JCache adapter; do not add it solely to use javax.cache.CacheManager directly.",
+          "evidence": [
+            "toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2OptionalCacheMetricsTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#applicationManagersOverrideIndependently"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastJCacheAutoConfiguration#springCacheManager", "method", "(Ljavax/cache/CacheManager;)Lorg/springframework/cache/CacheManager;", "b63b3c576181686db3101bbf47d239ec9e49d43f3473da71281ef6d6b89b5dae"]
+          ]
+        },
+        {
+          "id": "toolkit-configuration-selection",
+          "classification": "framework-wiring",
+          "reason": "The public configuration now extends its line's HazelcastToolkitBeans instead of Object. Spring gets shared wiring without inspecting factories with JCache signatures when the API is absent.",
+          "wiring": "ConditionalOnClass(javax.cache.CacheManager) selects the public configuration; the separate no-JCache configuration shares the parent wiring. Check client/member HazelcastInstance selection, back-off for user beans and optional diagnostic/metrics factories.",
+          "action": "no-action",
+          "guidance": "Use the starter's configuration and published bean overrides; do not switch to the internal superclass or instantiate the alternate configuration.",
+          "evidence": [
+            "toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2AutoConfigurationConditionTest.java#userDefinedBeansTakePrecedence",
+            "toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2OptionalCacheMetricsTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#noApiHonorsPropertyAndAnnotationExclusions",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#defaultClientExposesLiveIMapMetricsWithoutJCache"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastToolkitAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot2/config/HazelcastToolkitAutoConfiguration;", "6adf094e1c9b97899d127b3c38f6f78d9cfcf3636d46dd68892b7c056bc64cbf"]
+          ]
+        }
+      ]
+    },
+    "hazelcast-toolkit-spring-boot3": {
+      "owner": "toolkit-spring-boot3",
+      "groups": [
+        {
+          "id": "actuator-single-client",
+          "classification": "framework-wiring",
+          "reason": "The legacy Near Cache Actuator bean targets one persistence unit, not an alias in the opt-in paired-client experiment.",
+          "wiring": "SingleClient admits absent/false multi-client.enabled; hazelcastNearCacheEndpoint still requires the Actuator Endpoint and Jakarta EntityManagerFactory classes, an EntityManagerFactory bean and explicit opt-in, and backs off for a replacement.",
+          "action": "no-action",
+          "guidance": "Keep single-client mode for this endpoint. Do not enable the single-client Actuator companion in the paired experiment.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3SingleClientConditionTest.java#nearCacheCheckBacksOffInMultiClientMode",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterValidationTest.java#pairedModeRejectsNearCacheCheckOptIn",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3AutoConfigurationConditionTest.java#actuatorEndpointRequiresExplicitPropertyAndEntityManagerFactory",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3AutoConfigurationConditionTest.java#actuatorEndpointBacksOffWithoutEntityManagerFactoryBean",
+            "toolkit-spring-boot3/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot3/multiclient/MultiClientAutoConfiguration.java"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastActuatorAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastActuatorAutoConfiguration;", "0b1b26425f2e96b3efe6f1c0324bfc157336a9c46788e7cd86caf63a149cf103"]
+          ]
+        },
+        {
+          "id": "health-single-client",
+          "classification": "framework-wiring",
+          "reason": "Suppress the unqualified health indicator in the opt-in paired-client experiment; it cannot represent two client aliases.",
+          "wiring": "SingleClient gates hazelcastToolkitHealthIndicator in addition to the Actuator HealthIndicator class, a HazelcastInstance bean and health.enabled. A user bean with the same name takes precedence.",
+          "action": "no-action",
+          "guidance": "Keep single-client mode for the normal health indicator. In the experiment inspect each client's own status rather than interpreting one aggregate indicator.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3SingleClientConditionTest.java#healthIndicatorBacksOffInMultiClientMode",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterValidationTest.java#pairedModeRejectsHealthIndicatorOptIn",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3AutoConfigurationConditionTest.java#healthIndicatorRequiresExplicitPropertyAndHazelcastInstance",
+            "toolkit-spring-boot3/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot3/multiclient/MultiClientAutoConfiguration.java",
+            "docs/multi-cluster-decision.md#0350-experiment"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHealthAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastHealthAutoConfiguration;", "f4131c8e9089c608c71f8cd1829917f761c3df302c5543c33b5712e1e143c458"]
+          ]
+        },
+        {
+          "id": "hibernate-single-client-and-jcache-guard",
+          "classification": "framework-wiring",
+          "reason": "Isolate JCache-typed L2 wiring from classpaths without the API; do not auto-select a client for a paired-mode persistence unit.",
+          "wiring": "The public configuration previously required HibernatePropertiesCustomizer alone. It now also requires MeterRegistry, jakarta.persistence.EntityManagerFactory and javax.cache.CacheManager. SingleClient also excludes paired mode. With JCache and Micrometer present but the persistence API hidden, neither L2 bean is selected. Hiding only MeterRegistry keeps the customizer but not the binder. Without JCache, separate wiring handles the minimal customizer and optional metrics.",
+          "action": "no-action",
+          "guidance": "Keep existing L2 opt-in in single-client mode and retain the manager for JCache modes. Paired mode requires explicit persistence-unit wiring as demonstrated by the experiment.",
+          "evidence": [
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#jcachePresentBacksOffL2WithoutPersistenceApi",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#jcachePresentKeepsCustomizerWithoutMeterRegistryClass",
+            "experiments/maven-consumer/verify.py",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3HibernateL2OptionalJCacheTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#filteredJCacheKeepsMinimalCustomizerAndMetricsBinder",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterValidationTest.java#rejectsSingleClientOptions",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterHibernateTest.java#onlyOrdersBacksThePersistenceUnit"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastHibernateL2AutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastHibernateL2AutoConfiguration;", "284aba44b05f19b02b1b792407dcb52feb0c16075cc3e293226a5a1fc77940c3"]
+          ]
+        },
+        {
+          "id": "jcache-single-client",
+          "classification": "framework-wiring",
+          "reason": "The existing JCache manager and optional Spring wrapper must not select one implicit client when paired mode is enabled.",
+          "wiring": "SingleClient gates hazelcastJCacheManager and springCacheManager. The configuration still requires javax.cache.CacheManager and backs off for application managers; paired mode uses explicit alias bindings where needed.",
+          "action": "no-action",
+          "guidance": "Keep default single-client selection for legacy callers. In paired mode bind each supplied manager explicitly.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsTest.java#routesByBindingRegardlessOfOrderNameOrPrimary",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsCacheTest.java#borrowsBothManagersWithAndWithoutApplicationSpringAdapters",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#applicationManagersOverrideIndependently"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastJCacheAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastJCacheAutoConfiguration;", "0a62ffa808438b295c793312324ba3e17d440f9fbb0d87bf2563ba4b8bada173"]
+          ]
+        },
+        {
+          "id": "spring-jcache-adapter-guard",
+          "classification": "framework-wiring",
+          "reason": "JCache can remain available without Spring's optional JCache wrapper.",
+          "wiring": "springCacheManager now requires org.springframework.cache.jcache.JCacheCacheManager. It backs off for a user Spring CacheManager and does not fall back to the native adapter. Its parent configuration also requires single-client mode.",
+          "action": "no-action",
+          "guidance": "Keep spring-context-support when using the toolkit Spring JCache wrapper; javax.cache alone is sufficient only for the JCache API, not the Spring adapter.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3OptionalCacheMetricsTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#applicationManagersOverrideIndependently"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastJCacheAutoConfiguration#springCacheManager", "method", "(Ljavax/cache/CacheManager;)Lorg/springframework/cache/CacheManager;", "d3615990c1e7c38f5a4c1568df2a5e874c8ead78ab382d495a400ccd6a1cde67"]
+          ]
+        },
+        {
+          "id": "native-spring-cache-single-client",
+          "classification": "framework-wiring",
+          "reason": "A native Spring Cache manager wrapping one unqualified instance must not claim any default alias in paired mode.",
+          "wiring": "SingleClient gates hazelcastSpringCacheManager and the missing-dependency diagnostic. Single-client native mode requires com.hazelcast.spring.cache.HazelcastCacheManager and backs off for an application Spring CacheManager.",
+          "action": "no-action",
+          "guidance": "Keep hazelcast-spring in native single-client mode. Paired mode does not support selecting this implicit adapter.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3SpringCacheModeAutoConfigurationTest.java#nativeModeFailsFastWhenHazelcastSpringIsMissing",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3SpringCacheModeAutoConfigurationTest.java#userDefinedSpringCacheManagerWins",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterValidationTest.java#rejectsSingleClientOptions"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastNativeSpringCacheAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastNativeSpringCacheAutoConfiguration;", "38a550fddccfabe9cc6e7dc2335c23e94ae12404a3032d43bd65c34976626a04"]
+          ]
+        },
+        {
+          "id": "toolkit-configuration-selection",
+          "classification": "framework-wiring",
+          "reason": "HazelcastToolkitBeans replaces Object as the public configuration superclass to share wiring with the no-JCache configuration. Both paths are single-client only.",
+          "wiring": "ConditionalOnClass(javax.cache.CacheManager) selects the old public entry point and SingleClient bypasses it in paired mode. Check HazelcastInstance selection and back-off, registrar routing, and the optional diagnostic/binder branches rather than just class linkage.",
+          "action": "no-action",
+          "guidance": "Use starter selection and normal bean overrides for single-client applications; do not instantiate the superclass or the no-JCache alternate.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterSelectionTest.java#suppliedInstanceBacksOffAndFeedsTheRegistrar",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsTest.java#routesByBindingRegardlessOfOrderNameOrPrimary",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3OptionalCacheMetricsTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#defaultClientExposesLiveIMapMetricsWithoutJCache"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastToolkitAutoConfiguration;", "e801ee54868aa84f9b68b3db072c740417923273f287c5e6b732e33c36070b11"]
+          ]
+        },
+        {
+          "id": "toolkit-endpoint-single-client",
+          "classification": "framework-wiring",
+          "reason": "The existing read-only toolkit endpoint selects one HazelcastInstance and is not an alias endpoint for paired mode.",
+          "wiring": "SingleClient gates hazelcastToolkitEndpoint. The endpoint still requires the Actuator Endpoint class, one selected HazelcastInstance bean and explicit opt-in; it backs off for an existing endpoint bean.",
+          "action": "no-action",
+          "guidance": "Keep the usual endpoint opt-in in single-client mode. For the experiment use per-alias diagnostics; do not expose the single-client endpoint for both clients.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3SingleClientConditionTest.java#toolkitEndpointBacksOffInMultiClientMode",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterValidationTest.java#pairedModeRejectsToolkitEndpointOptIn",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastToolkitEndpointTest.java#endpointRequiresActuator",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastToolkitEndpointTest.java#enabledEndpointRequiresHazelcastInstance",
+            "toolkit-spring-boot3/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot3/multiclient/MultiClientAutoConfiguration.java"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitEndpointAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastToolkitEndpointAutoConfiguration;", "d65d4b1bca4a100c9a9a89e3fef5320bda0d2d9a77255f95b3dfa87611b6aaca"]
+          ]
+        },
+        {
+          "id": "client-registry-experiment",
+          "classification": "experimental",
+          "reason": "The registry exposes alias lookup, status and diagnostics plus attach/detach lifecycle for the Boot 3 paired-client experiment. Recovery of the original proxies does not imply failover or rerouting to the peer.",
+          "action": "no-action",
+          "guidance": "No migration for single-client consumers. Experimental consumers must opt in and keep explicit ownership and alias-specific wiring; do not treat this as a supported failover API.",
+          "evidence": [
+            "docs/multi-cluster-decision.md#0350-experiment",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsTest.java#bothOutagesRecoverTheOriginalProxiesListenersAndIndependentMeters",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsTest.java#detachedBindingStaysDetachedAcrossReconnectAndDoubleClose"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/multiclient/HazelcastClientRegistry;", "6f945f11d16505e37854c20bafef9b69512f5f14026ca454b215619c955bb9d6"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#afterSingletonsInstantiated", "method", "()V", "ed333c378ef7275468f0514add22c06f320c473501315e5431b2639bbcbb41eb"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#client", "method", "(Ljava/lang/String;)Lcom/hazelcast/core/HazelcastInstance;", "495dbcc43b8ca03c321477f822f037c92223380fe9ca19b7e6d873af4cd69c1f"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#close", "method", "()V", "ebbf81a11427e5cc4c0e3fcb25cf515d729b003e2053a3dd6458004e00618bc7"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#detach", "method", "(Ljava/lang/String;)V", "f5680e402f5913fbd87a0cd8f26a777a137bba1448557feb0cabb1bd125be308"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#diagnostics", "method", "(Ljava/lang/String;)Ljava/util/Map;", "d079de2a1a0fdc95e03f39f39921e61a98fe5db53e7bd34e3cd880fbc9ee13e7"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#ready", "method", "()Z", "fe9f0fc082aff723ba54bc349adc65fdaeef67db6722cf4acb5acb103fa2e935"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.HazelcastClientRegistry#status", "method", "(Ljava/lang/String;)Ljava/lang/String;", "248394796dff8ffccbe6c5d97c5e7b58c02ac05ba8c5e0c3eb80659b14423d1a"]
+          ]
+        },
+        {
+          "id": "client-bindings-experiment",
+          "classification": "experimental",
+          "reason": "MultiClientBindings and nested Binding records declare the default alias, exact client/manager bean names and listeners. Route by binding rather than by Primary or injection point name. Visibility does not promote the experiment or justify changing the record constructors.",
+          "action": "no-action",
+          "guidance": "No migration for single-client consumers. Keep existing experimental record shapes, explicit aliases, qualified integration and ownership; no failover or support expansion is implied.",
+          "evidence": [
+            "docs/multi-cluster-decision.md#0350-experiment",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsTest.java#routesByBindingRegardlessOfOrderNameOrPrimary",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterBindingsCacheTest.java#borrowsBothManagersWithAndWithoutApplicationSpringAdapters",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/boot3/Boot3MultiClusterValidationTest.java#requiresExactlyOneExplicitDefinitionAndOptIn"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/multiclient/MultiClientBindings;", "9cb7db8ec85cbc4f065e052599bd7a3cd3db64761fa99a7840f4279b97bf5276"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings#<init>", "constructor", "(Ljava/lang/String;Ljava/util/List;)V", "d87703432ca3801c59025a0155b3e31be27ecd81b6dbd6a4c1895abe21a5c7ef"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings#bindings", "method", "()Ljava/util/List;", "143c4546a78796331a338f6c023ec90db5de3b0a690283a40bc82b668bb9684d"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings#defaultId", "method", "()Ljava/lang/String;", "27a27661200f8a7f38fc3964b5d4c275f097c2bf0a0bf55bc1b40e584356ce04"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings#equals", "method", "(Ljava/lang/Object;)Z", "dd07e94d6930f85c46e0393b0b52786fdf964115f18a4e77f09cabc60df20647"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings#hashCode", "method", "()I", "25845c54861801590729cb6c26e11a898583692684fc8f4906ccfc53844f1522"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings#toString", "method", "()Ljava/lang/String;", "269dc20e3843d2b0bce9c8b881bc91f7a59370112a7650453078a148b7f51deb"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/multiclient/MultiClientBindings$Binding;", "6cacaaac276beb2307b05b0f8a2dcc0058e3c12328af0a6a28954f5c354aa018"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#<init>", "constructor", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V", "68c85e8b2adfe64a06071ccd6356199b6d6cb690bc03318a150308394efe6073"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#clientBean", "method", "()Ljava/lang/String;", "a5f2b9cb967c8d58b8d4d41cf7c7045d105829b8488cc5ed0eed47d0e97ff1ee"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#equals", "method", "(Ljava/lang/Object;)Z", "7bb724d7231f1cf58f6c7e07f3bea27489d97cf032fad8777b7e14a20c5dc53a"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#hashCode", "method", "()I", "4130d04e43ef034a0926241cfd9e51efd6e73006581652b90830d50674de16be"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#id", "method", "()Ljava/lang/String;", "afa0e2a4c1766d27fe87204ac95c33e30f1be54f37a6baf6296266e78a2e8c26"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#listenerBeans", "method", "()Ljava/util/List;", "9533c28374f7877ab4648b204473b5bc4a63c61dc5ece17f1169668992f1d041"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#managerBean", "method", "()Ljava/lang/String;", "835636e1d764e0acd9ede893933b2b10a0dd984126daed31a1bddaf894f45cab"],
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.multiclient.MultiClientBindings$Binding#toString", "method", "()Ljava/lang/String;", "1ca33fc1032e136bb54a09d65784c2f003e23860d4ec55a89935f6cfd9c33a90"]
+          ]
+        }
+      ]
+    },
+    "hazelcast-toolkit-spring-boot4": {
+      "owner": "toolkit-spring-boot4",
+      "groups": [
+        {
+          "id": "hibernate-jcache-guard",
+          "classification": "framework-wiring",
+          "reason": "Spring skips the JCache-typed L2 configuration when the API is missing; the Boot 4-specific alternative owns the no-JCache path.",
+          "wiring": "The public configuration previously required HibernatePropertiesCustomizer alone. It now also requires MeterRegistry, jakarta.persistence.EntityManagerFactory and javax.cache.CacheManager. With JCache and Micrometer present but the persistence API hidden, neither L2 bean is selected. Hiding only MeterRegistry keeps the customizer but not the binder. Without JCache, separate wiring handles the minimal customizer and optional metrics.",
+          "action": "no-action",
+          "guidance": "Keep the existing mode and dependencies for JCache-backed L2. Use the documented no-JCache path only for modes that do not require a JCache manager.",
+          "evidence": [
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#jcachePresentBacksOffL2WithoutPersistenceApi",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#jcachePresentKeepsCustomizerWithoutMeterRegistryClass",
+            "experiments/maven-consumer/verify.py",
+            "toolkit-spring-boot4/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot4/config/Boot4HibernateL2OptionalJCacheTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#filteredJCacheKeepsMinimalCustomizerAndMetricsBinder",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java#applicationBinderKeepsToolkitCustomizerWithoutJCache",
+            "docs/upgrade-guide.md#hibernate-l2-without-jcache"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastHibernateL2AutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot4/config/HazelcastHibernateL2AutoConfiguration;", "68780ce524a03a6856fee58c46e1fb2ce90ed8f16a6f53a7102a19b67ace8ce0"]
+          ]
+        },
+        {
+          "id": "member-map-validation-bean",
+          "classification": "framework-wiring",
+          "reason": "The added static factory is a Spring post-processor entry, not a member map configuration API for direct application use.",
+          "wiring": "checkMemberMapSettings registers the early BeanFactoryPostProcessor in HazelcastToolkitAutoConfiguration so member.maps validation can reject unsupported instance and factory selections before Hazelcast starts. It adds no optional JCache/metrics class requirement.",
+          "action": "no-action",
+          "guidance": "Configure member.maps on a toolkit-owned member; do not call or override the validation factory directly.",
+          "evidence": [
+            "toolkit-spring-boot4/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot4/config/Boot4MemberMapBindingTest.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberMapBindingTestSupport.java#rejectsApplicationOwnedInstancesAndReplacementFactories",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberMapBindingTestSupport.java#discoversMemberMapsWithoutJCache"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot4.config.HazelcastToolkitAutoConfiguration#checkMemberMapSettings", "method", "(Lorg/springframework/core/env/Environment;)Lorg/springframework/beans/factory/config/BeanFactoryPostProcessor;", "7b2aefed0c15324b1998bf47fb0286c5ca5dad86392fc8de3a25562130d6c60c"]
+          ]
+        }
+      ]
+    },
+    "hazelcast-toolkit-spring-common": {
+      "owner": "toolkit-spring-common",
+      "groups": [
+        {
+          "id": "member-map-cross-module-check",
+          "classification": "implementation-exposure",
+          "reason": "MemberMapConfiguration.check is exposed so the Boot starters can share early member map validation. This is wiring, not a separate consumer map configuration API or a reason to remove the public descriptor.",
+          "action": "no-action",
+          "guidance": "Use the starter configuration and member.maps or the runtime factory. Do not call the cross-module post-processor helper from application code.",
+          "evidence": [
+            "toolkit-spring-common/src/main/java/io/github/javaquasar/hazelcast/toolkit/spring/config/MemberMapConfiguration.java",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberMapBindingTestSupport.java#discoversAndAppliesYamlBeforeAllOrderedMemberCustomizers",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberMapBindingTestSupport.java#rejectsClientNoneAndLiteMembers"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.spring.config.MemberMapConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/spring/config/MemberMapConfiguration;", "9a7d0dd4056d49af46d2ac3dafa1b87935e0512fc8890285ab3f9f0972c08b82"],
+            ["io.github.javaquasar.hazelcast.toolkit.spring.config.MemberMapConfiguration#check", "method", "(Lorg/springframework/core/env/Environment;Ljava/lang/Class;Z)Lorg/springframework/beans/factory/config/BeanFactoryPostProcessor;", "ff4eeea77d44edf8a447155f845725bd177f6364176f0b54f1668fb06844c4d2"]
+          ]
+        }
+      ]
+    },
+    "hazelcast-toolkit-test": {"owner": "toolkit-test", "groups": []}
+  },
+  "retainedNotes": [
+    {
+      "artifact": "hazelcast-toolkit-scan-api",
+      "symbols": ["io.github.javaquasar.hazelcast.toolkit.scan.api.ClassScanner"],
+      "note": "The unchanged scanner SPI remains a compatibility candidate. ClassScanner.findAnnotated is discovery, not serializer registration.",
+      "evidence": ["docs/java-api-compatibility.md#0230-review", "docs/upgrade-guide.md#optional-scanner-migration"]
+    },
+    {
+      "artifact": "hazelcast-toolkit-scan-reflections",
+      "symbols": [
+        "io.github.javaquasar.hazelcast.toolkit.scan.reflections.compat.CompactClassesScanner",
+        "io.github.javaquasar.hazelcast.toolkit.scan.reflections.compat.CompactScanResult"
+      ],
+      "note": "Retained and deprecated since 0.9.0, with no removal date. No migration is required. For an optional migration, separate discovery, the split between reflective types and explicit CompactSerializer implementations, and registration via CompactClientConfigSupport; discovery alone does not register serializers.",
+      "evidence": [
+        "docs/upgrade-guide.md#optional-scanner-migration",
+        "experiments/upgrade/scanner/java/upgrade/scanner/ScannerExample.java#verify"
+      ]
+    }
+  ]
+}

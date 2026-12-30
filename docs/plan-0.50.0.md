@@ -1,6 +1,6 @@
 # 0.50.0 plan: read freshness after missed invalidations
 
-**Status: in development, not released.** The maintainer approved
+**Status: merged without release. Stage B complete.** The maintainer approved
 uncached reads, local TTL and a separate reconciliation experiment within
 [Stage B](roadmap-to-1.0.md#approved-stages-to-100), not a new product
 direction. Base: main `505d69fb2d6f5b9d9e489f1d23953b66fb4ddc34`,
@@ -199,11 +199,7 @@ the coordinator owns shared contracts, build, runner and verification.
 Use independent review for outage races and one read-only monitor for
 a requested PR. Token usage unknown.
 
-**Stage B exit:** review actual observations, cost and limitations with
-the maintainer. Record which reads must bypass Near Cache, whether any
-staleness is acceptable for other reads, the decision on optional
-diagnosis and unresolved risks. Without agreement, leave B open. No
-automatic transition to C.
+**Stage B exit:** [accepted by the maintainer](#merge-and-stage-b-decision).
 
 ## Local evidence
 
@@ -310,3 +306,28 @@ This is a lower bound for these runs, not a defect diagnosis, a claim
 that repair never occurs or a latency estimate. Do not select provider
 tuning as a replacement for the uncached route. One fixture per arm,
 one member, two changed keys and no further writes limit generalization.
+
+## Merge and Stage B decision
+
+[PR #55](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/55)
+merged to main as `b5d7cc3788258f469143d3c31a10c98d32bbbfcb`, without
+publication. Its tree matched checked head
+`dbf1c458094213254291c368fabde057cc92e2e2`. All 32 checks passed on
+the first attempt, with no skips or cancellations.
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52790945004)
+covered 438 staged tests including 18 new cases, 29 Maven variants,
+22 JMH smoke cases, 30 tracing tests and Boot 4 AOT. The
+[independent native comparison](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52790945004/job/163407752419)
+passed; output hashes differed. Both the baseline and
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52790945058)
+verified Docker execution. Integration also supplied ten separate
+tracing tests. The long reconciliation experiment was local, not CI.
+
+The maintainer approved closing B after reviewing the results. Use the
+bounded uncached service for reads that cannot tolerate local stale
+hits. Handle its failure instead of switching routes. Keep TTL optional
+for explicitly tolerant workloads; neither the example nor a readiness
+event defines a freshness budget. Remote read capacity, refill bursts
+and concurrent writes still need application-specific assessment.
+Do not promote provider tuning or client replacement. Proceed to
+[Stage C planning](plan-0.51.0.md), not a release or a contract freeze.

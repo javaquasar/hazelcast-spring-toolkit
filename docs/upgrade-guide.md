@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.34.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.51.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.34.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.51.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -52,7 +52,7 @@ set -euo pipefail
 version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
 ./gradlew clean stageCompatibility
 digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
-./gradlew apiCompatibilityFixtures metadataFixtures apiCompatibilityReport metadataReport \
+./gradlew apiCompatibilityFixtures metadataFixtures apiCompatibilityReview metadataReport \
   "-PexpectedManifestDigest=$digest"
 ./gradlew -p experiments/upgrade checkUpgrade \
   "-PtoolkitStagingRepo=$PWD/build/development-repo" \
@@ -86,6 +86,31 @@ selected lines. A complete report ends at `phase: passed` and includes
 the stage digest, application and resource hashes, both dependency graphs,
 loaded toolkit hashes and observations. Only these reports are uploaded
 by CI. The adjacent local `inputs.json` files contain machine-specific paths.
+
+## Java callers in 0.51.0
+
+Keep the two- or four-argument `HazelcastNearCacheMetricsBinder` call
+for existing untagged meters. To add the client tag, use the five-argument
+constructor with a valid logical client alias after the include and exclude
+lists. A null alias is invalid, not a way to disable the tag. For IMap
+meters alone, `HazelcastIMapNearCacheMetricsBinder` takes the instance,
+include and exclude lists, and optionally the alias. Neither the new type
+nor the five-argument call compiles against 0.17.0. Keep old calls while
+you still build for that baseline.
+
+Inspect `experiments/upgrade/build/bootN/report.json` for the selected
+line. The [caller probes](../experiments/upgrade/callers/) are separate
+from the frozen application. Compare `callers.control` with `unchanged`
+(same bytes, different toolkit) and `rebuilt` (same sources recompiled).
+Check direct calls and typed references, not only startup. Null expressions
+probe Java selection, not support for null filter lists. The `new` and
+`negative` cases check the candidate-only signatures. Boot 3 also rebuilds
+the [scanner example](#optional-scanner-migration). These graphs include
+JCache; they cannot establish behavior without it.
+
+See the [review decisions](java-api-compatibility.md#reviewing-changes)
+before relying on exposed helpers or Spring configuration classes.
+The [Boot 2 logging change](#boot-2-logging) has its own rehearsal.
 
 ## Expected Observations
 

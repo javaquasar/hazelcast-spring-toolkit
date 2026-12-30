@@ -105,6 +105,9 @@ def published = pins.artifacts.keySet().collectEntries { name ->
 def prepare = tasks.register('verifyUpgradeControls', Exec) {
     commandLine python, '-B', 'test_upgrade.py'
 }
+def callerControls = tasks.register('verifyCallerControls', Exec) {
+    commandLine python, '-B', 'callers_test.py'
+}
 def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
 def inputsFor = {
     def baseline = published.collectEntries { name, pair ->
@@ -189,20 +192,26 @@ bootVersions.each { line, bootVersion ->
     def old = graph(line, pins.version, 'Baseline')
     def candidate = graph(line, snapshot, 'Candidate')
     def run = tasks.register("upgradeBoot$line", Exec) {
-        dependsOn prepare
+        dependsOn prepare, callerControls
+        def revision = providers.exec { commandLine 'git', 'rev-parse', 'HEAD' }.standardOutput.asText
+        def invocation = UUID.randomUUID().toString()
         def inputsFile = layout.buildDirectory.file("boot$line/inputs.json")
         doFirst {
             def dest = inputsFile.get().asFile
             dest.parentFile.mkdirs()
             new File(dest.parentFile, 'report.json').setText('{"phase":"resolving"}', 'UTF-8')
-            def config = inputsFor() + [boot: line, spring: bootVersion,
+            def config = inputsFor() + [boot: line, spring: bootVersion, run: invocation,
                                         baseline: inventory(old), candidate: inventory(candidate)]
             dest.setText(JsonOutput.toJson(config), 'UTF-8')
             commandLine python, '-B', 'upgrade.py', dest.absolutePath
         }
         doLast {
             def report = new JsonSlurper().parse(new File(inputsFile.get().asFile.parentFile, 'report.json'))
+            def cases = ['control', 'unchanged', 'rebuilt', 'new', 'negative'] as Set
+            if (line == '3') cases.add('scanner')
             if (report.phase != 'passed' || report.boot != bootVersion || report.stage != expected ||
+                    report.run != invocation || report.revision != revision.get().trim() ||
+                    report.callers?.keySet() != cases || !report.callers.values().every { it } ||
                     report.candidate != snapshot || report.published != pins.version ||
                     !report.control || report.control != report.upgrade ||
                     report.baselineAsCandidate != 'rejected' ||

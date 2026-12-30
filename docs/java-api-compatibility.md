@@ -12,8 +12,11 @@ Use `-PapiPython=python3` if needed. Run from a clean snapshot checkout:
 ```sh
 ./gradlew apiCompatibilityFixtures
 ./gradlew clean stageCompatibility
-./gradlew apiCompatibilityReport -PapiCandidateRepo=build/development-repo
-./gradlew apiCompatibilityReport -PapiCandidateRepo=build/development-repo --offline --rerun-tasks
+digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
+./gradlew apiCompatibilityReport "-PexpectedManifestDigest=$digest"
+sha256sum build/reports/api-compatibility/findings.json > build/findings.sha256
+./gradlew apiCompatibilityReview "-PexpectedManifestDigest=$digest" --offline --rerun-tasks
+sha256sum --check build/findings.sha256
 ```
 
 The report never builds toolkit binaries. Provide the staging directory
@@ -22,6 +25,9 @@ which redirects the entire toolkit group. A cold offline cache is not
 sufficient. [CI](../.github/workflows/hazelcast-compatibility.yml) checks
 the digest from the stage job, compares the same inputs twice, verifies
 the normalized findings hash and uploads the output even on report errors.
+The CI artifact keeps the successful initial comparison in `first/`
+before the offline attempt. Check each attempt's own status; a successful
+first comparison cannot substitute for a failed review.
 
 Inspect `build/reports/api-compatibility/status.json` first. Only a
 successful task with status `complete` is usable. The review files are:
@@ -32,9 +38,42 @@ successful task with status `complete` is usable. The review files are:
   snapshot filenames, absolute paths or run metadata.
 - `report.json`: the findings plus Java and comparator versions, manifest
   digest, input hashes, sibling modules and external coordinates per side.
+- `review.json`: separate review status, register and findings hashes and
+  coverage per module. Only the review task produces it.
+
+## Reviewing changes
+
+`apiCompatibilityReport` is advisory. `apiCompatibilityReview` runs it
+again, requires the stage digest and checks the raw files against the
+stage, pins and current invocation. The published baseline is `revision`;
+`candidateRevision` is the checkout HEAD, also checked against
+`EXPECTED_SHA` in CI. A local dirty checkout can share HEAD with another
+build; identify the tested binaries by manifest and hashes, not HEAD alone.
+Review failure leaves the comparison available for diagnosis.
+
+Read [the register](../gradle/api-review.json) alongside `findings.json`.
+Each entry lists a symbol, category, JVM descriptor and fingerprint of the
+full normalized finding. A shared decision applies only to the listed
+entries. Changes to values of changed annotation elements, including the
+classes required by Spring conditions, require another review even when
+the method descriptor and change status stay the same. Compare old and
+new details before using [fingerprint](../scripts/api_review.py) for a
+reviewed entry. Never regenerate decisions to clear a failing check.
+
+The [0.51.0 review](plan-0.51.0.md) distinguishes compatibility candidates,
+Spring wiring, exposed implementation details and experimental APIs.
+Use documented map configuration and factory entry points instead of
+depending on internal settings records. The Boot 3 multi-client experiment
+is not promoted. Retained deprecated scanner types are notes, not changes.
+The register records decisions, not proof of test execution: inspect
+the [caller results](upgrade-guide.md#java-callers-in-0510), Spring tests
+and any evidence gaps separately. A fixture demonstrates why: adding
+`send(String)` beside `send(Object)` is compatible, but the same source
+can silently select the new overload when rebuilt.
 
 Missing, duplicate, malformed or unverifiable inputs are errors. Changes
-themselves do not fail this milestone's report. For each binary, source
+themselves do not fail the raw report. The review rejects unmatched
+findings, orphaned decisions and binary or source breaks. For each binary, source
 or review risk, record the affected call, evidence, owner and migration
 or follow-up decision. Inspect all additions for overload ambiguity and
 changed target selection, including compatible additions. Recompile a
@@ -84,6 +123,27 @@ the classes. Neither tool proves compatibility for every source call,
 reflection, constants inlined by a compiler, or external implementations.
 The fixture suite runs unchanged consumer bytecode, recompiles the same
 source, and separates a missing method from an ambiguous overload.
+
+## 0.51.0 review
+
+The staged 0.51.0 snapshot compared with 0.17.0 has 77 findings in ten
+module pairs, with no reported binary or source breaks. This is not a
+fixed count for future reviews. The 21 decisions cover 25 findings on
+compatibility candidates, 13 on Spring wiring, 15 on exposed implementation
+details and 24 on experimental APIs. Four pairs have no changes. The
+review checks the retained scanner types in both sets of JARs.
+
+| Consumer question | Decision |
+|---|---|
+| Can I keep the old Near Cache binder call? | Yes for the two tested arities and their typed references. The extra alias argument opts into tagging. See [the upgrade guide](upgrade-guide.md#java-callers-in-0510). |
+| Can I call the public member map types? | Prefer `MemberMapProperties` and `HazelcastMemberFactory.withMaps`. Do not couple application code to `MemberMapSettings` or Spring post-processors. |
+| Will Hibernate L2 still activate? | On all three lines the public configuration now also requires MeterRegistry, EntityManagerFactory and JCache CacheManager. With JCache present, hiding only MeterRegistry keeps the customizer but not the metrics binder. Hiding persistence instead, while retaining Micrometer, selects neither bean in the tested context. Check [the separate no-JCache paths](../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/HibernateL2OptionalJCacheTestSupport.java). |
+| Will the Boot 3 single-client health and endpoint beans pick an alias? | No. Paired mode rejects their explicit opt-ins. The [isolated conditions](../toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3SingleClientConditionTest.java) also suppress the beans without relying on startup rejection. |
+
+Spring class filters test selection, not physical absence of dependencies
+from the JVM. The [Maven variants](../experiments/maven-consumer/verify.py)
+`l2-with-core` and `l2-no-core` check packaged Micrometer graphs, not
+the absence of the persistence API. See [local verification](plan-0.51.0.md#local-verification).
 
 ## 0.23.0 review
 

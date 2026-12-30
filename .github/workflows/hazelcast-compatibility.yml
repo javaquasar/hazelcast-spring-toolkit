@@ -167,7 +167,7 @@ jobs:
         with:
           name: staged-consumers
           path: build
-      - name: Run one frozen consumer on both toolkit versions
+      - name: Run the frozen consumer and compare legacy and rebuilt callers
         env:
           DIGEST: ${{ needs.stage.outputs.digest }}
           VERSION: ${{ needs.stage.outputs.version }}
@@ -223,14 +223,19 @@ jobs:
           path: build
       - name: Compare verified Java APIs and repeat offline
         env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           DIGEST: ${{ needs.stage.outputs.digest }}
           VERSION: ${{ needs.stage.outputs.version }}
         run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
           chmod +x ./gradlew
-          ./gradlew apiCompatibilityFixtures apiCompatibilityReport "-PreleaseVersion=$VERSION"
+          ./gradlew apiCompatibilityFixtures apiCompatibilityReport "-PreleaseVersion=$VERSION" "-PexpectedManifestDigest=$DIGEST"
+          reports=build/reports/api-compatibility
+          mkdir "$reports/first"
+          cp "$reports"/{status.json,findings.json,report.json,summary.md} "$reports/first/"
           sha256sum build/reports/api-compatibility/findings.json > build/findings.sha256
-          ./gradlew apiCompatibilityReport "-PreleaseVersion=$VERSION" --offline --rerun-tasks
+          ./gradlew apiCompatibilityReview "-PreleaseVersion=$VERSION" "-PexpectedManifestDigest=$DIGEST" --offline --rerun-tasks
           sha256sum --check build/findings.sha256
           echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
           cat build/reports/api-compatibility/summary.md >> "$GITHUB_STEP_SUMMARY"
