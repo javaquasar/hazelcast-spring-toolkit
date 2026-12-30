@@ -398,6 +398,35 @@ Outside Spring, `new CompactClientConfigSupport(scanner, List.of("com.example.ca
 adds roots to the original single-package registration method and retains
 constructor-based creation. A custom resolver may supply instances instead.
 
+##### Parent and child contexts
+
+Suppose a shared parent context defines a lazy string serializer and a
+child scans `@HzCompact(serializer = OrderEntryCompactSerializer.class)`.
+The child can configure a client or member without initializing the
+unrelated parent bean:
+
+```java
+// Parent configuration
+@Bean
+@Lazy
+CompactSerializer<String> textSerializer(TextCodec codec) {
+    return new TextSerializer(codec);
+}
+
+// Child configuration
+@Bean
+OrderEntryCompactSerializer orderSerializer(OrderCodec codec) {
+    return new OrderEntryCompactSerializer(codec);
+}
+```
+
+Keep the generic value type on the parent factory method. Spring can
+then rule out the string serializer for an order. A raw declaration
+or a compatible wildcard may still require creating the bean to check
+its target class. A child bean hides a parent of the same name; two
+visible matches with different names are still ambiguous. See the
+[executable client and member cases](gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/CompactHierarchyCompatibilityTest.java).
+
 ### IMap Listeners — `@HzIMapListener`
 
 Annotate any Spring bean that implements `MapListener` or `EntryListener`:

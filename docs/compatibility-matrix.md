@@ -103,6 +103,12 @@ other patches, mixed-version clusters, a 5.7 client against older servers
 or Enterprise-only features. The MULTI_MEMBER check reads configuration
 without opening an Enterprise connection.
 
+The [0.46 hierarchy tests](plan-0.46.0.md#3-prove-the-packaged-behavior)
+build client and member configurations separately using the packaged
+starter. Each must use the child serializer without invoking a lazy,
+incompatible parent supplier. These tests run without a cluster and
+do not establish new wire compatibility or native-image support.
+
 The [0.45 cleanup tests](plan-0.45.0.md#3-qualify-the-packaged-implementation)
 exercise the packaged starter on each JVM combination above. They inject
 an exception before removing a map or reliable topic listener, after

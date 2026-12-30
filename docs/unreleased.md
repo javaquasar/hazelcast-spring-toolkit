@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.46.0 milestone (in development)
+
+Spring client and member configuration now checks the owning context's
+type metadata before creating an ancestor's Compact serializer. A lazy
+serializer with an incompatible value type can stay dormant. Compatible
+managed proxies remain eligible. No new property, dependency, public
+API or wire format. See the [upgrade note](upgrade-guide.md#0460-compact-serializer-lookup).
+
 ## 0.45.0 milestone (in development)
 
 The shared listener registrar gives a failed map or topic removal one
