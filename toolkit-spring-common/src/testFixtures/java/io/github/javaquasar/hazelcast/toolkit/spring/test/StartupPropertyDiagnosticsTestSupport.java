@@ -50,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public abstract class StartupPropertyDiagnosticsTestSupport {
 
@@ -346,9 +348,25 @@ public abstract class StartupPropertyDiagnosticsTestSupport {
                 });
     }
 
+    @Test
+    protected void warningContractRejectsHiddenValues() {
+        var record = new LogRecord(Level.WARNING, MODE_WARNING);
+        records.add(record);
+        assertEquals(List.of(MODE_WARNING), warnings());
+        record.setParameters(new Object[]{SECRET});
+        assertThrows(AssertionError.class, this::warnings);
+        record.setParameters(new Object[0]);
+        assertEquals(List.of(MODE_WARNING), warnings());
+        record.setThrown(new IllegalArgumentException(SECRET));
+        assertThrows(AssertionError.class, this::warnings);
+    }
+
     protected final List<String> warnings() {
         return records.stream().map(record -> {
             assertEquals(Level.WARNING, record.getLevel());
+            assertTrue(record.getParameters() == null || record.getParameters().length == 0,
+                    "Startup warnings must not carry parameters");
+            assertTrue(record.getThrown() == null, "Startup warnings must not carry an exception");
             return record.getMessage();
         }).toList();
     }

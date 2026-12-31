@@ -8,6 +8,9 @@ on:
       - "build.gradle"
       - "gradle/**"
       - "scripts/api_*.py"
+      - "scripts/junit_contract.py"
+      - "scripts/check_operational_tests.py"
+      - "scripts/test_operational_checks.py"
       - "scripts/check_meter_tests.py"
       - "scripts/check_testkit_container.py"
       - "scripts/*tracing*.py"
@@ -645,6 +648,11 @@ jobs:
           name: testkit-container-proof
           path: ${{ runner.temp }}/testkit.json
           if-no-files-found: error
+
+      - name: Require startup diagnostics and interrupted health observations
+        run: |
+          python3 -B scripts/test_operational_checks.py
+          python3 -B scripts/check_operational_tests.py
 
       - name: Require executed Micrometer contracts on all Boot lines
         run: |

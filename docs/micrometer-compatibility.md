@@ -58,7 +58,12 @@ including two independent hit counters. Exclusions win over includes.
 Do not use mutable endpoint details or tenant data as client IDs.
 
 Both public Near Cache binder types also accept a trailing logical ID
-after the include and exclude lists. Existing constructors keep the
+after the include and exclude lists. Use 1 to 32 characters matching
+`[a-z][a-z0-9-]{0,31}`, for example `orders-eu`. The
+[0.53.0 tests](plan-0.53.0.md#meter-compatibility) exercise both
+constructors at the length boundary and verify independent readings
+with either client registered first. No meter name, tag, query or
+default changes in this milestone. Existing constructors keep the
 two-tag schema. Do not mix schemas in one registry or reuse an active
 ID, even before maps exist. Filters must preserve the three identifying
 tags and meter names. Reserve these IDs for the binder. Cleanup skips

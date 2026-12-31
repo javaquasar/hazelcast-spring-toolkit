@@ -11,6 +11,7 @@ import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /** A single passive health observation, independent of the Boot Actuator version. */
@@ -24,7 +25,8 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
         private final HazelcastInstance instance;
         private final LifecycleService lifecycle;
         private UUID registration;
-        private volatile boolean disconnected;
+        // Null while disconnected. Each uninterrupted connection has a distinct identity.
+        private final AtomicReference<Object> connection = new AtomicReference<>(new Object());
 
         public Monitor(HazelcastInstance instance) {
             this.instance = instance;
@@ -32,8 +34,8 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
             if (lifecycle != null && !read(() -> instance.getLocalEndpoint() instanceof Member, false)) {
                 registration = read(() -> lifecycle.addLifecycleListener(event -> {
                     switch (event.getState()) {
-                        case CLIENT_DISCONNECTED -> disconnected = true;
-                        case CLIENT_CONNECTED -> disconnected = false;
+                        case CLIENT_DISCONNECTED -> connection.set(null);
+                        case CLIENT_CONNECTED -> connection.compareAndSet(null, new Object());
                         default -> { }
                     }
                 }), null);
@@ -48,15 +50,10 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
             return HazelcastHealthSnapshot.capture(this, requireDataMember, false);
         }
 
-        private boolean isClientOffline() {
-            if (disconnected) {
-                return true;
-            }
+        private boolean missingClientSocket() {
             // A late monitor may see stale members without ever seeing CLIENT_DISCONNECTED.
-            boolean socketAbsent = read(() -> instance.getLocalEndpoint() instanceof Client client
+            return read(() -> instance.getLocalEndpoint() instanceof Client client
                     && client.getSocketAddress() == null, false);
-            // A disconnect event may have arrived during the socket lookup.
-            return socketAbsent || disconnected;
         }
 
         @Override
@@ -70,7 +67,9 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
 
     private static HazelcastHealthSnapshot capture(Monitor monitor, boolean requireDataMember, boolean includeDetails) {
         HazelcastInstance instance = monitor.instance;
-        boolean disconnected = monitor.isClientOffline();
+        Object connection = monitor.connection.get();
+        boolean disconnected = connection == null || monitor.missingClientSocket()
+                || monitor.connection.get() != connection;
         Map<String, Object> details = new LinkedHashMap<>();
         if (includeDetails) {
             details.put("instanceName", instance.getName());
@@ -94,7 +93,7 @@ public record HazelcastHealthSnapshot(boolean up, Map<String, Object> details) {
                 ? read(() -> String.valueOf(cluster.getClusterState()), "unknown") : "unknown";
         Membership members = Membership.inspect(cluster);
         // A disconnect during inspection invalidates the entire view, even if getMembers succeeded.
-        if (!disconnected && monitor.disconnected) {
+        if (!disconnected && monitor.connection.get() != connection) {
             disconnected = true;
             mode = "client";
             details.remove("liteMember");
