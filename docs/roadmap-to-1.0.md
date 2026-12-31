@@ -14,11 +14,12 @@ to ship one of them without including later work.
 sequential route following the [library audit](library-audit.md) and
 accepted [Stage B](plan-0.50.0.md#merge-and-stage-b-decision) after PR #55.
 Stage C began with [Java API review and upgrade evidence](plan-0.51.0.md#merge-and-ci)
-in PR #56. [0.52.0](plan-0.52.0.md) continues Stage C with
-configuration metadata versus effective settings. See the
+in PR #56. [PR #57](plan-0.52.0.md#merge-and-ci) checked configuration
+metadata against effective settings. The [current plan](plan-0.53.0.md)
+covers operational contracts within Stage C. See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval). Delivery history through
-0.51.0 is separate from the plan below.
+0.52.0 is separate from the plan below.
 
 ## Delivery order
 
@@ -64,7 +65,8 @@ configuration metadata versus effective settings. See the
 | [0.49.0](plan-0.49.0.md) (B, merged) | Predictable cache reads | Exercise tenant keys, targeted updates and eviction in both Spring adapters, bounded IMap reads and a disconnected Near Cache reader against an uncached control |
 | [0.50.0](plan-0.50.0.md) (B, merged) | Choose a read route after missed invalidations | Verified a separate bounded reader, compared local expiry and documented the limits of provider reconciliation. |
 | [0.51.0](plan-0.51.0.md) (C, merged) | Know which Java API changes affect an upgrade from 0.17.0 | Reviewed the reported changes and verified constructor selection with unchanged bytecode and rebuilt callers. |
-| [0.52.0](plan-0.52.0.md) (C, in development) | Know which settings an IDE advertises and what a starter actually applies | Review metadata additions, correct the member eviction guidance and verify defaults and client precedence on packaged starters. |
+| [0.52.0](plan-0.52.0.md) (C, merged) | Know which settings an IDE advertises and what a starter actually applies | Reviewed metadata additions, corrected member eviction guidance and verified defaults and client precedence across nine packaged combinations. |
+| [0.53.0](plan-0.53.0.md) (C, in development) | Avoid a false ready signal across a reconnect and preserve operator expectations | Reject interrupted membership observations, verify recovery and check passive HTTP fields, startup warnings and meter identities on all three Boot lines. |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -629,14 +631,20 @@ Public visibility alone does not promote an experiment or freeze a contract.
 
 ## 0.52.0 | Configuration metadata and effective settings
 
-**Stage C, in development.** Follow the [configuration audit](library-audit.md)
-and [plan](plan-0.52.0.md). Distinguish published IDE keys from processor
-inputs, inherited defaults and actual binding. The [configuration review](configuration-compatibility.md#0520-configuration-review)
-checks the Boot 3 opt-in type, ownership and default, separates member
-size from eviction policy and tests which destination receives a read.
+**Stage C, merged without release.** [PR #57](plan-0.52.0.md#merge-and-ci)
+checked the Boot 3 opt-in type, ownership and default, separated member
+size from eviction policy and tested which destination receives a read.
 Runtime defaults and the experimental status of multi-client are unchanged.
-Operational contracts, optional dependencies, adapter duplication, support
-tiers and migration windows remain open within C. No Stage D work yet.
+
+## 0.53.0 | Operational contracts
+
+**Stage C, in development.** The [audit](library-audit.md) calls for checking
+diagnostics, HTTP fields and meter names and tags. Start with the
+[interrupted membership read](plan-0.53.0.md#interrupted-membership-read):
+reconnecting before the call returns must not validate the old counts.
+Prove recovery on a fresh observation. Keep the existing exposure,
+logging and meter defaults. Optional dependencies, adapter duplication,
+support tiers and migration windows remain open within C. No Stage D work.
 
 ## Approved stages to 1.0.0
 

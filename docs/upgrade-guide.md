@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.52.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.53.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.52.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.53.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -131,6 +131,21 @@ to check the candidate separately. They do not compare historical meter or
 HTTP behavior in this rehearsal, and healthy startup with a data member
 does not prove lite-only refusal. Do not invoke active diagnostics as a
 parity check.
+
+## Passive readiness in 0.53.0
+
+A client could previously return UP with cached membership when both
+disconnect and reconnect events arrived during the same check. That
+observation now reports DOWN with unavailable counts (-1). With the
+toolkit contributor in readiness and default status mapping, expect
+HTTP 503 for that read. The summary still returns HTTP 200; inspect
+its `status` field. Liveness is independent. A new read with a usable
+socket and qualifying members can immediately return UP.
+
+No application setting, meter query or startup warning needs to change.
+Check alert rules that interpret a single `CLIENT_DISCONNECTED` as a
+continuing outage. Use a fresh observation to confirm recovery. See
+[passive health semantics](actuator-operations.md#passive-http-contract-tests).
 
 ## Configuration in 0.52.0
 

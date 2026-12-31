@@ -19,8 +19,9 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.cache.Cache;
@@ -36,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static io.github.javaquasar.hazelcast.toolkit.metrics.test.MeterContract.assertInventory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,6 +54,7 @@ class HazelcastNearCacheMetricsBinderTest {
     private static final String METRIC_NAME = PREFIX + "enabled";
     private static final String CACHE_NAME = "test-cache";
     private static final String MAP_NAME = "test-map";
+    private static final String MAX_LENGTH_CLIENT_ID = "a-" + "0".repeat(30);
     private static final Readings ZERO = new Readings(0, 0, 0, 0, 0, 0, 0);
 
     private final List<SimpleMeterRegistry> registriesToClose = new ArrayList<>();
@@ -67,15 +70,47 @@ class HazelcastNearCacheMetricsBinderTest {
         registriesToClose.forEach(SimpleMeterRegistry::close);
     }
 
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {" Orders", "orders ", "Orders", "1a", "a_b", "a.b", "abcdefghijklmnopqrstuvwxyz1234567"})
-    void taggedConstructorsRequireLogicalIds(String alias) {
+    @ParameterizedTest(name = "invalidClientId[{0}]")
+    @MethodSource("invalidClientIds")
+    void taggedConstructorsRequireLogicalIds(String label, String alias) {
         var instance = hazelcastInstance(new AtomicReference<>(), List.of());
         assertThrows(IllegalArgumentException.class,
                 () -> new HazelcastIMapNearCacheMetricsBinder(instance, List.of(), List.of(), alias));
         assertThrows(IllegalArgumentException.class, () -> new HazelcastNearCacheMetricsBinder(
                 cacheManager(List::of), instance, List.of(), List.of(), alias));
+    }
+
+    private static Stream<Arguments> invalidClientIds() {
+        return Stream.of(
+                Arguments.of("null", null),
+                Arguments.of("empty", ""),
+                Arguments.of("leading-space", " orders"),
+                Arguments.of("trailing-space", "orders "),
+                Arguments.of("uppercase", "Orders"),
+                Arguments.of("leading-digit", "1a"),
+                Arguments.of("underscore", "a_b"),
+                Arguments.of("dot", "a.b"),
+                Arguments.of("33-characters", MAX_LENGTH_CLIENT_ID + "0"));
+    }
+
+    @Test
+    void taggedConstructorsAccept32CharacterClientId() {
+        var registry = newRegistry();
+        var instance = hazelcastInstance(new AtomicReference<>(), List.of(distributedMap("shared-map", 3)));
+        var mapOnly = new HazelcastIMapNearCacheMetricsBinder(
+                instance, List.of(), List.of(), MAX_LENGTH_CLIENT_ID);
+        var combined = new HazelcastNearCacheMetricsBinder(
+                cacheManager(List::of), instance, List.of(), List.of(), MAX_LENGTH_CLIENT_ID);
+
+        mapOnly.bindTo(registry);
+        assertTaggedTarget(registry, MAX_LENGTH_CLIENT_ID, "imap", 3);
+        mapOnly.destroy();
+        assertTrue(registry.getMeters().isEmpty());
+
+        combined.bindTo(registry);
+        assertTaggedTarget(registry, MAX_LENGTH_CLIENT_ID, "imap", 3);
+        combined.destroy();
+        assertTrue(registry.getMeters().isEmpty());
     }
 
     @Test
@@ -157,13 +192,14 @@ class HazelcastNearCacheMetricsBinderTest {
         assertTrue(registry.getMeters().isEmpty());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void taggedClientsIsolateSameNameKindsAndLateCallbacks(boolean ordersFirst) {
+    @ParameterizedTest(name = "taggedRegistration[{0}]")
+    @CsvSource({"orders-first,true", "catalog-first,false"})
+    void taggedClientsIsolateSameNameKindsAndLateCallbacks(String label, boolean ordersFirst) {
         var registry = newRegistry();
         var scans = new AtomicInteger();
         var listener = new AtomicReference<DistributedObjectListener>();
-        var map = distributedMap("shared-map", 11);
+        var ordersStats = new AtomicReference<>(nearCacheStats(new Readings(11, 0, 0, 0, 0, 0, 0)));
+        var map = distributedMap("shared-map", ordersStats::get);
         var orders = new HazelcastNearCacheMetricsBinder(cacheManager(List::of),
                 hazelcastInstance(listener, () -> {
                     scans.incrementAndGet();
@@ -181,7 +217,11 @@ class HazelcastNearCacheMetricsBinderTest {
         var events = listener.get();
         var peer = registry.getMeters().stream().filter(m -> "catalog".equals(m.getId().getTag("client"))).toList();
         assertEquals(16, registry.getMeters().size());
+        assertEquals(16, registry.getMeters().stream().map(Meter::getId).distinct().count());
         assertTaggedTarget(registry, "orders", "imap", 11);
+        assertTaggedTarget(registry, "catalog", "imap", 23);
+        ordersStats.set(nearCacheStats(new Readings(19, 0, 0, 0, 0, 0, 0)));
+        assertTaggedTarget(registry, "orders", "imap", 19);
         assertTaggedTarget(registry, "catalog", "imap", 23);
         assertEquals(1, scans.get());
         for (int i = 0; i < 10; i++) {

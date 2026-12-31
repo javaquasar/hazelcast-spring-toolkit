@@ -4,6 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.53.0 milestone (in development)
+
+Passive health and the toolkit summary now discard membership counts
+when the client disconnects and reconnects during the same observation.
+Readiness can briefly return 503 instead of reporting stale UP. The
+next fresh observation can recover immediately. No probe, configuration
+or meter changes are required. See [operational contracts](plan-0.53.0.md).
+
 ## 0.52.0 milestone (in development)
 
 The [configuration checks](plan-0.52.0.md) compare packaged metadata,

@@ -41,6 +41,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class HttpFixture implements AutoCloseable {
+    private static final Set<String> SUMMARY_INSTANCE_READS =
+            Set.of("getCluster", "getLifecycleService", "getLocalEndpoint");
+    private static final Set<String> HEALTH_INSTANCE_READS = Set.of(
+            "getCluster", "getLifecycleService", "getLocalEndpoint", "getName", "getConfig", "getClientConfig");
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     static class Application {}
@@ -59,6 +64,7 @@ final class HttpFixture implements AutoCloseable {
     private final Map<UUID, LifecycleListener> listeners = new ConcurrentHashMap<>();
     private final HazelcastInstance instance;
     private final Client client = mock(Client.class);
+    private final Member local = mock(Member.class);
     private final LifecycleService lifecycle = mock(LifecycleService.class);
     private final Cluster cluster = mock(Cluster.class);
     private final CacheManager first = mock(CacheManager.class);
@@ -66,7 +72,8 @@ final class HttpFixture implements AutoCloseable {
     private final AtomicBoolean initialized = new AtomicBoolean();
     private final ConfigurableApplicationContext context;
     private final String base;
-    private final int startupCalls;
+    private final int startupInstanceCalls;
+    private final int startupLifecycleCalls;
 
     private enum Setup { CLIENT, MEMBER, HIDDEN_CONFIG, OFFLINE, NO_MANAGERS, LISTENER }
 
@@ -95,7 +102,6 @@ final class HttpFixture implements AutoCloseable {
     }
 
     private HttpFixture(Setup setup, String... settings) {
-        var local = mock(Member.class);
         if (setup == Setup.MEMBER) {
             instance = mock(HazelcastInstance.class);
             when(instance.getConfig()).thenReturn(new Config().setClusterName("private-cluster"));
@@ -181,8 +187,9 @@ final class HttpFixture implements AutoCloseable {
             return mock(CacheManager.class);
         }, definition -> definition.setLazyInit(true));
         base = "http://127.0.0.1:" + context.getEnvironment().getRequiredProperty("local.server.port");
-        startupCalls = mockingDetails(instance).getInvocations().size();
-        clearInvocations(first, second);
+        startupInstanceCalls = mockingDetails(instance).getInvocations().size();
+        startupLifecycleCalls = mockingDetails(lifecycle).getInvocations().size();
+        clearInvocations(first, second, cluster, client, local);
     }
 
     boolean hasBean(String name) {
@@ -224,9 +231,20 @@ final class HttpFixture implements AutoCloseable {
     }
 
     void disconnectDuringNextMembershipRead() {
+        duringNextMembershipRead(this::disconnect);
+    }
+
+    void disconnectAndReconnectDuringNextMembershipRead() {
+        duringNextMembershipRead(() -> {
+            disconnect();
+            reconnect();
+        });
+    }
+
+    private void duringNextMembershipRead(Runnable events) {
         var cached = cluster.getMembers();
         when(cluster.getMembers()).thenAnswer(call -> {
-            disconnect();
+            events.run();
             return cached;
         }).thenReturn(cached);
         clearInvocations(cluster, client);
@@ -241,6 +259,10 @@ final class HttpFixture implements AutoCloseable {
         emit(LifecycleEvent.LifecycleState.CLIENT_CONNECTED);
     }
 
+    void reconnectDuringNextMembershipRead() {
+        duringNextMembershipRead(this::reconnect);
+    }
+
     private void emit(LifecycleEvent.LifecycleState state) {
         // Keep a stale socket as well as cached members so neither path can
         // pass by relying on a socket check instead of the lifecycle event.
@@ -249,12 +271,31 @@ final class HttpFixture implements AutoCloseable {
     }
 
     void verifyPassive() {
+        verifyPassiveInstance(SUMMARY_INSTANCE_READS);
+    }
+
+    void verifyHealthPassive() {
+        verifyPassiveInstance(HEALTH_INSTANCE_READS);
+        verifyAllowedCalls(lifecycle, startupLifecycleCalls, Set.of("isRunning"));
+        verifyAllowedCalls(cluster, 0, Set.of("getClusterState", "getMembers"));
+        verifyAllowedCalls(client, 0, Set.of("getSocketAddress"));
+        verifyAllowedCalls(local, 0, Set.of("isLiteMember"));
+    }
+
+    void callMapForPassivityNegativeControl() {
+        instance.getMap("private-map");
+    }
+
+    private void verifyPassiveInstance(Set<String> allowedReads) {
         assertFalse(initialized.get(), "lazy manager initialized");
         verifyNoInteractions(first, second);
-        for (var call : mockingDetails(instance).getInvocations().stream().skip(startupCalls).toList()) {
+        verifyAllowedCalls(instance, startupInstanceCalls, allowedReads);
+    }
+
+    private static void verifyAllowedCalls(Object mock, int startupCalls, Set<String> allowedReads) {
+        for (var call : mockingDetails(mock).getInvocations().stream().skip(startupCalls).toList()) {
             String method = call.getMethod().getName();
-            assertTrue(Set.of("getCluster", "getLifecycleService", "getLocalEndpoint").contains(method),
-                    () -> "Unexpected instance call: " + method);
+            assertTrue(allowedReads.contains(method), () -> "Unexpected passive observation call: " + method);
         }
     }
 

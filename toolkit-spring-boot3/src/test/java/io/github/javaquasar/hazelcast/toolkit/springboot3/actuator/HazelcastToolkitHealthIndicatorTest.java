@@ -23,15 +23,74 @@ import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class HazelcastToolkitHealthIndicatorTest {
+
+    @Test
+    void reconnectAllowsNewReadButInvalidatesOverlappingRead() throws Exception {
+        var entered = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var reads = new AtomicInteger();
+        var listener = new AtomicReference<LifecycleListener>();
+        var service = mock(LifecycleService.class);
+        when(service.isRunning()).thenReturn(true);
+        when(service.addLifecycleListener(any())).thenAnswer(call -> {
+            listener.set(call.getArgument(0));
+            return UUID.randomUUID();
+        });
+        var endpoint = mock(Client.class);
+        when(endpoint.getSocketAddress()).thenReturn(new InetSocketAddress("127.0.0.1", 5701));
+        var cluster = mock(Cluster.class);
+        when(cluster.getMembers()).thenAnswer(call -> {
+            if (reads.incrementAndGet() == 1) {
+                entered.countDown();
+                assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            return Set.of(member(false));
+        });
+        var client = mock(HazelcastInstance.class);
+        when(client.getName()).thenReturn("client");
+        when(client.getLocalEndpoint()).thenReturn(endpoint);
+        when(client.getLifecycleService()).thenReturn(service);
+        when(client.getCluster()).thenReturn(cluster);
+
+        var workers = Executors.newFixedThreadPool(2);
+        try (var indicator = new HazelcastToolkitHealthIndicator(client, true)) {
+            var old = workers.submit(indicator::health);
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            try {
+                var fresh = workers.submit(() -> {
+                    listener.get().stateChanged(new LifecycleEvent(LifecycleEvent.LifecycleState.CLIENT_DISCONNECTED));
+                    listener.get().stateChanged(new LifecycleEvent(LifecycleEvent.LifecycleState.CLIENT_CONNECTED));
+                    return indicator.health();
+                });
+                assertThat(fresh.get(5, TimeUnit.SECONDS).getStatus()).isEqualTo(Status.UP);
+            } finally {
+                resume.countDown();
+            }
+            var interrupted = old.get(5, TimeUnit.SECONDS);
+            assertThat(interrupted.getStatus()).isEqualTo(Status.DOWN);
+            assertThat(interrupted.getDetails()).containsEntry("connected", false)
+                    .containsEntry("reason", "CLIENT_DISCONNECTED").containsEntry("clusterState", "unknown")
+                    .containsEntry("memberCount", -1).containsEntry("dataMemberCount", -1)
+                    .containsEntry("liteMemberCount", -1);
+            assertThat(reads.get()).isEqualTo(2);
+        } finally {
+            resume.countDown();
+            workers.shutdownNow();
+        }
+    }
 
     @Test
     void missingClientSocketSuppressesStaleMembershipWithoutAnEvent() {
@@ -51,6 +110,40 @@ class HazelcastToolkitHealthIndicatorTest {
             assertThat(recovered.getStatus()).isEqualTo(Status.UP);
             assertThat(recovered.getDetails()).containsEntry("connected", true)
                     .containsEntry("dataMemberCount", 1).doesNotContainKey("reason");
+        }
+    }
+
+    @Test
+    void reconnectDuringSocketInspectionRejectsOnlyTheInterruptedRead() {
+        var listener = new AtomicReference<LifecycleListener>();
+        var service = mock(LifecycleService.class);
+        when(service.isRunning()).thenReturn(true);
+        when(service.addLifecycleListener(any())).thenAnswer(call -> {
+            listener.set(call.getArgument(0));
+            return UUID.randomUUID();
+        });
+        var endpoint = mock(Client.class);
+        var lookups = new AtomicInteger();
+        when(endpoint.getSocketAddress()).thenAnswer(call -> {
+            if (lookups.incrementAndGet() == 1) {
+                listener.get().stateChanged(new LifecycleEvent(LifecycleEvent.LifecycleState.CLIENT_DISCONNECTED));
+            }
+            listener.get().stateChanged(new LifecycleEvent(LifecycleEvent.LifecycleState.CLIENT_CONNECTED));
+            return new InetSocketAddress("127.0.0.1", 5701);
+        });
+        var reads = new AtomicInteger();
+        var delegate = hazelcastInstance(true, endpoint, () -> {
+            reads.incrementAndGet();
+            return Set.of(member(false));
+        });
+        var client = proxy(HazelcastInstance.class, (proxy, method, args) ->
+                "getLifecycleService".equals(method.getName()) ? service : method.invoke(delegate, args));
+        try (var indicator = new HazelcastToolkitHealthIndicator(client, true)) {
+            assertThat(indicator.health().getDetails()).containsEntry("reason", "CLIENT_DISCONNECTED");
+            assertThat(reads.get()).isZero();
+            // The extra CONNECTED in the second lookup must not invalidate an uninterrupted observation.
+            assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
+            assertThat(reads.get()).isOne();
         }
     }
 

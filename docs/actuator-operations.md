@@ -105,6 +105,7 @@ add itself to readiness automatically.
 | Only lite members, default policy | 200 UP | 200 UP | 200 UP |
 | Only lite members, strict policy | 200 DOWN | 503 DOWN | 200 UP |
 | Disconnected client, missing client socket or unavailable membership | 200 DOWN | 503 DOWN | 200 UP |
+| Client disconnect observed during a read, even if it reconnects before that read returns | 200 DOWN | 503 DOWN | 200 UP |
 | Reconnected with a data member | 200 UP | 200 UP | 200 UP |
 
 Use the readiness group, not the summary HTTP code, for traffic routing.
@@ -115,6 +116,19 @@ proof of disconnection. A disconnect observed during membership inspection
 invalidates the counts. A stopped lifecycle takes precedence. Recovery
 requires a usable local connection and membership satisfying the configured
 policy. Neither view sends a probe to a map.
+
+From 0.53.0-SNAPSHOT, a reconnect during the socket or membership
+lookup cannot make the interrupted observation valid again. All three
+membership counts are -1. In visible client health details, `connected`
+is false and the reason is `CLIENT_DISCONNECTED` unless the lifecycle
+is stopped. This describes the observation, not necessarily the socket
+at response time. A new read can succeed before the older one returns.
+An extra connected event alone does not invalidate a read.
+
+Summary and health are independent requests. The table describes each
+request under the stated condition, not an atomic snapshot across
+endpoints. A missed event with a still-visible socket cannot be detected
+by this passive check. No extra lookup, retry or recovery delay is added.
 
 The aggregate summary omits names. Visible health details can include
 instance and cluster names and, if inspection throws, exception text.

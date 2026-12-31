@@ -1,6 +1,6 @@
 # 0.52.0 plan: configuration metadata and effective settings
 
-**Status: in development, not released.** This milestone continues
+**Status: merged without release. Stage C remains open.** This milestone continues
 [Stage C](roadmap-to-1.0.md#approved-stages-to-100). Base: main
 `7857403a4539b4a575f0289bd44981ac04d744fb`, after [PR #56](plan-0.51.0.md#merge-and-ci).
 The development version is `0.52.0-SNAPSHOT`. This is not a
@@ -300,10 +300,26 @@ the eight Docker-dependent Boot 3 suites. Meter and HTTP report
 checks passed, including all 90 HTTP cases. A separate forced rerun
 refreshed the three Boot 4 example tests. Across both successful
 invocations, fresh XML reports showed 1,139 tests, no failures or skips.
-Automatic PR checks, including Linux native execution, remain pending.
 
-**Stage C remains open.** Defer broader diagnostic and HTTP/metric
-contracts, optional dependencies, adapter duplication, support tiers,
-deprecations and migration windows. No new support line, provider tuning,
+## Merge and CI
+
+[PR #57](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/57)
+merged as `abddf01c913dbce3d2791a8ff6b2c90eaaca01bd` with the same tree
+as reviewed head `0dff88b4297eabad13310608f1ebf6e687077f59`. All 32
+checks passed on attempt 1, including
+[CodeQL](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52876121396)
+and [Release tooling](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52876125826).
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52876125860)
+verified the configuration and Java reports, three upgrade pairs,
+nine consumer cells, Maven, 22 JMH smoke cases, AOT and both native
+catalog builds including their comparison. Compatibility supplied
+three tracing reports and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52876125820)
+supplied a separate fourth, each with ten tests. Both workflows
+confirmed Docker execution. No release or baseline change followed.
+
+**Stage C remains open.** The [next plan](plan-0.53.0.md) covers
+operational contracts. Optional dependencies, adapter duplication,
+support tiers, deprecations and migration windows remain open.
+No new support line, provider tuning,
 bracketed-address changes, public abstraction, multi-client expansion,
 publication work or Stage D activity is part of this plan.
