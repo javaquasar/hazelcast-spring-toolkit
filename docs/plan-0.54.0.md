@@ -1,11 +1,10 @@
 # 0.54.0 plan: optional diagnostics and direct metrics
 
-**Status: in development, not released.** The maintainer
+**Status: merged without release. Stage C remains open.** The maintainer
 [approved all four items](roadmap-to-1.0.md#0540--optional-diagnostics-and-direct-metrics)
 within Stage C. Base: main `0fc1be7128552a75f90e31635d0d43fa4b4b8921`
 after [PR #58](plan-0.53.0.md#merge-and-ci). The working baseline was
-`0.53.0-SNAPSHOT`. The development version is `0.54.0-SNAPSHOT` in
-[gradle.properties](../gradle.properties). See the
+`0.53.0-SNAPSHOT`. This milestone used `0.54.0-SNAPSHOT`. See the
 [unreleased notes](unreleased.md). Do not advertise a published version.
 
 ## Consumer contract
@@ -311,5 +310,29 @@ both normalized reports on Windows:
   37 advisory findings. SHA-256:
   `c7bd4881318182dfce97c4cb99b7f536221295ae75050d740c553d4299921b13`.
 
-**Stage C remains open.** No support-tier or retirement decision,
-migration deadline, Stage D work, tag or publication is authorized.
+## Merge and CI
+
+[PR #59](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/59)
+merged into main as `55c80c5f0a4ffb9c9bb4c6ace83f13c3ab3e65a6`.
+Its tree matched the reviewed head `56a0fe54d277c4dedeb68de0a681f541604b66da`.
+All 32 checks passed on the first attempt. The read-only GitHub monitor
+(`gpt-6.2-sol`, low) checked both automatic workflows.
+
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52975884359)
+passed all 25 jobs, including the nine Gradle cells, Maven consumers,
+three upgrade pairs, AOT, both native builds, their comparison and the
+22-case JMH smoke. Its three tracing reports and the separate
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52975884184)
+report each recorded ten passes. Both workflows confirmed Docker routing.
+
+The coordinator verified all 123 HTTP results and both direct binder
+reports. The module and POM runs selected distinct metadata variants
+and reproduced the local provider readings. Both used the same CI
+manifest, SHA-256 `c926d710fefaa49289b7dd21be6ec0cac027823f7d147c62a1877cddd1998486`.
+The initial and repeated Java API and Spring metadata findings matched
+the local JSON content. No tag or publication followed the merge.
+
+**Stage C remained open at merge.** The subsequent
+[support decision](roadmap-to-1.0.md#approved-compatibility-policy)
+is separate from this milestone. No Stage D work, tag or publication
+was authorized by the merge.

@@ -4,7 +4,18 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.54.0 milestone (in development)
+## 0.55.0 milestone (in development)
+
+The [approved support policy](support-policy.md) retains Boot 2 as
+Legacy and treats Boot 3 and 4 as Primary JVM targets. The tested
+Hazelcast combinations have not expanded. Multi-client and AOT/Native
+Image remain experimental. Both deprecated scanner types stay through
+1.x; no removal notice has been issued. The [compatibility checks](plan-0.55.0.md#local-verification)
+verify their annotations in the staged JAR and connect Java API,
+configuration, behavior and consumer evidence to one candidate.
+No runtime migration is required.
+
+## 0.54.0 milestone (merged without release)
 
 On Boot 2 and 3, enabling manual diagnostics without a JCache manager
 now leaves the controller unregistered instead of failing startup.

@@ -41,6 +41,24 @@ successful task with status `complete` is usable. The review files are:
 - `review.json`: separate review status, register and findings hashes and
   coverage per module. Only the review task produces it.
 
+## Compatibility policy evidence
+
+The [scanner check](../scripts/ApiScannerRetention.java) reads class
+files without loading application classes. Use JDK 17 on PATH for the
+source launcher and its `jdk.jdeps` class-file reader. The staged legacy
+types must still declare `@Deprecated(since = "0.9.0", forRemoval = false)`.
+Absence from the owning JAR fails even if another module has a copy.
+
+The [snapshot review](../gradle/compatibility-policy.json) is separate
+from the published Java baseline. It pins the reviewed JSON values of
+the findings, register, configuration inventory and named test identities.
+The [validator](../scripts/api_policy.py) hashes compact, key-sorted
+ASCII JSON with SHA-256, preserving array order and ignoring checkout
+line endings. A mismatch requires review of the affected promise and
+migration cost. Do not refresh hashes automatically. A new candidate
+needs its own decision; a protected change cannot reuse this no-change
+record. See [reproduction and results](plan-0.55.0.md#delivery-and-verification).
+
 ## Reviewing changes
 
 `apiCompatibilityReport` is advisory. `apiCompatibilityReview` runs it

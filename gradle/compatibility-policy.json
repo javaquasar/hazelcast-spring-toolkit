@@ -1,0 +1,19 @@
+{
+  "baseline": "0.54.0-SNAPSHOT",
+  "candidate": "0.55.0-SNAPSHOT",
+  "decision": "no-protected-change",
+  "inventories": {
+    "observations": "50f87259ab377c653d227a77bc4a058f89edeb27534642a6c5b6084ceef1156d",
+    "api": "0f1a1fc4babc2ea06075bacd79a25c903889a00be90a457ccbbf1395afd7be8c",
+    "metadata": "e8360fe2c1cb878153da9c48cd835a1c29b00a03ddc9ff67fccc451ac1287dfe",
+    "configuration": "90784d1426f552010d67f7490f8bacf130124eb8c81c9045af605c76cc621fd2",
+    "register": "eb27af6cae0ce916a65e64df2b96c513f384990faad6c90d81dc9093e68b549b"
+  },
+  "evidence": {
+    "settings": "Near Cache metrics require explicit opt-in on each starter.",
+    "wiring": "Boot 2 and 3 preserve direct factory calls without registering twice.",
+    "diagnostics": "An enabled route needs a manager; both manager sources work.",
+    "health": "Strict lite-only readiness rejects HTTP 200; default policy accepts lite members.",
+    "meters": "A renamed meter or a changed tag is detected even with an unchanged count."
+  }
+}

@@ -23,6 +23,16 @@ on:
       - "scripts/metadata_*.py"
       - "scripts/test_metadata*.py"
       - "scripts/ApiOverloads.java"
+      - "scripts/ApiScannerRetention.java"
+      - "docs/support-policy.md"
+      - "docs/plan-0.55.0.md"
+      - "docs/java-api-compatibility.md"
+      - "docs/configuration-compatibility.md"
+      - "docs/upgrade-guide.md"
+      - "docs/roadmap-to-1.0.md"
+      - "docs/compatibility-matrix.md"
+      - "docs/multi-cluster-decision.md"
+      - "docs/aot-native-decision.md"
       - "gradle.properties"
       - "settings.gradle"
       - "toolkit-*/**"
@@ -145,7 +155,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: maven-consumers
+          name: maven-consumers-${{ github.run_id }}-${{ github.run_attempt }}
           path: build/maven-consumer/boot*.json
           if-no-files-found: error
 
@@ -204,12 +214,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: upgrade-boot-${{ matrix.boot }}
+          name: upgrade-boot-${{ matrix.boot }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: experiments/upgrade/build/boot${{ matrix.boot }}/report.json
           if-no-files-found: error
 
   java-api:
     needs: stage
+    env:
+      POLICY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -251,6 +263,8 @@ jobs:
 
   configuration-metadata:
     needs: stage
+    env:
+      POLICY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -499,7 +513,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: boot-${{ matrix.boot }}-hazelcast-${{ matrix.hazelcast }}
+          name: boot-${{ matrix.boot }}-hazelcast-${{ matrix.hazelcast }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             example-spring-boot${{ matrix.boot }}/build/test-results/**/*.xml
             example-spring-boot${{ matrix.boot }}/build/logging/report.json
@@ -592,6 +606,7 @@ jobs:
 
   hazelcast-compatibility:
     name: Hazelcast 5.7 baseline
+    needs: stage
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -624,6 +639,7 @@ jobs:
           set -euo pipefail
           python3 -B scripts/test_http_checks.py
           ./gradlew clean
+          touch "$RUNNER_TEMP/policy-start"
           ./gradlew :toolkit-spring-boot{2,3,4}:httpTest -PhazelcastVersion=5.7.0 --no-build-cache \
             | tee "$RUNNER_TEMP/http-tests.log"
           grep ' HTTP runtime: ' "$RUNNER_TEMP/http-tests.log" > "$RUNNER_TEMP/http-contract.txt"
@@ -681,6 +697,21 @@ jobs:
           python3 -B scripts/test_meter_checks.py
           python3 -B scripts/check_meter_tests.py
 
+      - name: Record fresh protected behavior checks
+        env:
+          EXPECTED_SHA: ${{ env.CANDIDATE_SHA }}
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+          POLICY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: python3 -B scripts/api_policy.py build/observations.json collect "$RUNNER_TEMP/policy-start"
+
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('build/observations.json') != ''
+        with:
+          name: policy-observations
+          path: build/observations.json
+          if-no-files-found: error
+
       - name: Print failed tests
         if: failure()
         shell: bash
@@ -704,3 +735,61 @@ jobs:
             !**/build/reports/tests/tracingTest/**
             !**/build/test-results/tracingTest/**
           if-no-files-found: warn
+
+  compatibility-policy:
+    if: always()
+    needs: [stage, java-api, configuration-metadata, hazelcast-compatibility, consumer, maven, upgrade, boot4-aot, catalog-compare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      DIGEST: ${{ needs.stage.outputs.digest }}
+      VERSION: ${{ needs.stage.outputs.version }}
+      POLICY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Require complete upstream checks
+        env:
+          UPSTREAM: ${{ toJSON(needs.*.result) }}
+        run: |
+          mkdir -p build
+          python3 -B -c 'import json, os, pathlib
+          results = json.loads(os.environ["UPSTREAM"])
+          pathlib.Path("build/policy.json").write_text(json.dumps(dict(status="incomplete", upstream=results, run=os.environ["POLICY_RUN"])))
+          if not results or set(results) != {"success"}:
+              raise SystemExit("Missing or unsuccessful policy prerequisite")'
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: "boot-*-hazelcast-*-${{ github.run_id }}-${{ github.run_attempt }}"
+          path: build/reports
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: "upgrade-boot-*-${{ github.run_id }}-${{ github.run_attempt }}"
+          path: build/reports
+      - uses: actions/download-artifact@v5
+        with:
+          name: maven-consumers-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/reports/maven-consumers-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: java-api-compatibility
+          path: build/reports/api-compatibility
+      - uses: actions/download-artifact@v5
+        with:
+          name: spring-configuration-metadata
+          path: build/reports/configuration-metadata
+      - uses: actions/download-artifact@v5
+        with:
+          name: policy-observations
+          path: build/reports
+      - name: Verify the reviewed snapshot against this run
+        run: python3 -B scripts/api_policy.py build/policy.json verify build/reports
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compatibility-policy
+          path: build/policy.json
+          if-no-files-found: error

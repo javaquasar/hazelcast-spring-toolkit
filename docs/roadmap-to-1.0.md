@@ -16,14 +16,14 @@ accepted [Stage B](plan-0.50.0.md#merge-and-stage-b-decision) after PR #55.
 Stage C began with [Java API review and upgrade evidence](plan-0.51.0.md#merge-and-ci)
 in PR #56. [PR #57](plan-0.52.0.md#merge-and-ci) checked configuration
 metadata against effective settings. [PR #58](plan-0.53.0.md#merge-and-ci)
-corrected passive health across reconnects. Stage C remains open.
-The maintainer approved four related items for 0.54.0: align manual
-diagnostic registration with Boot 4, test startup and HTTP behavior,
-verify direct metrics dependencies without expanding the graph, and
-record adapter duplication without a broad refactor. See the
+corrected passive health across reconnects. [PR #59](plan-0.54.0.md#merge-and-ci)
+aligned manual diagnostics across starters, verified standalone metrics
+and recorded adapter differences. The maintainer then approved the
+[compatibility policy](#approved-compatibility-policy) in full.
+Stage C remains open. [0.55.0](plan-0.55.0.md#local-verification)
+implements verification of the decision. See the
 [decision and exit criteria](#approved-stages-to-100) and
-[approval rule](../AGENTS.md#roadmap-approval). Delivery history through
-0.53.0 is separate from the planned work below.
+[approval rule](../AGENTS.md#roadmap-approval).
 
 ## Delivery order
 
@@ -71,8 +71,9 @@ record adapter duplication without a broad refactor. See the
 | [0.51.0](plan-0.51.0.md) (C, merged) | Know which Java API changes affect an upgrade from 0.17.0 | Reviewed the reported changes and verified constructor selection with unchanged bytecode and rebuilt callers. |
 | [0.52.0](plan-0.52.0.md) (C, merged) | Know which settings an IDE advertises and what a starter actually applies | Reviewed metadata additions, corrected member eviction guidance and verified defaults and client precedence across nine packaged combinations. |
 | [0.53.0](plan-0.53.0.md) (C, merged) | Avoid a false ready signal across a reconnect and preserve operator expectations | Rejected interrupted membership observations, verified recovery and checked passive HTTP fields, startup warnings and meter identities on all three Boot lines. |
-| [0.54.0](plan-0.54.0.md) (C, in development) | Start without a JCache manager when only manual diagnostics are requested | Verify controller absence and recovery with a manager, exercise the maps route, check standalone binder dependencies and record which adapter differences to preserve. |
-| Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
+| [0.54.0](plan-0.54.0.md) (C, merged) | Start without a JCache manager when only manual diagnostics are requested | Verified startup and the maps route with and without a manager, checked standalone binder dependencies and documented intentional adapter differences. |
+| [0.55.0](plan-0.55.0.md) (C, in development) | Know which upgrades require migration and which combinations are tested | Checked the JVM matrix and scanner retention; rehearsed SemVer decisions and the removal window without changing runtime behavior. |
+| Before 1.0 | Review Stage C results and decide whether to freeze contracts | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
 Keep each change independently testable. Move changes that alter defaults or require migration
@@ -647,21 +648,56 @@ Runtime defaults and the experimental status of multi-client are unchanged.
 invalidates a passive observation interrupted by a disconnect even if
 the client reconnects before the call returns. A fresh observation can
 recover immediately. Exposure, logging and meter defaults did not change.
-Optional dependencies, adapter duplication, support tiers, deprecations
-and migration windows remain open within C.
 
 ## 0.54.0 | Optional diagnostics and direct metrics
 
-**Stage C, in development.** The maintainer accepted all four
-items after the [adapter review](library-audit.md#stage-c-adapter-review-after-pr-58).
+**Stage C, merged without release.** [PR #59](plan-0.54.0.md#merge-and-ci)
+completed all four items approved after the
+[adapter review](library-audit.md#stage-c-adapter-review-after-pr-58).
 The [local checks](plan-0.54.0.md#local-verification) confirm that Boot
 2, 3 and 4 omit the controller without a JCache manager and list maps
 with either a supplied or starter-created manager. Boot 2/3 public
 factory methods remain callable; [manual imports](upgrade-guide.md#manual-diagnostics-in-0540)
 need review. Standalone binder checks cover both Gradle metadata and
 POMs without new direct dependencies. The adapter differences remain
-documented without consolidating starters. Support tiers, deprecations and migration
-windows remain open. No Stage D or publication decision.
+documented without consolidating starters. The support decision below
+followed this merge.
+
+## Approved compatibility policy
+
+**Stage C decision after PR #59.** The maintainer approved all points
+of the [support and migration policy](support-policy.md). It governs
+support expectations now and the compatibility rules for the future
+stable contract. It does not declare the current snapshot stable.
+
+- **JVM support:** Boot 2 is Legacy (regression coverage and compatibility
+  fixes); Boot 3 and 4 are Primary. Keep the Java 17 Gradle grid of Boot
+  2.7.18, 3.5.7 and 4.0.0 against aligned Hazelcast 5.5.0, 5.6.0 and
+  5.7.0. Maven covers 5.7.0. Preserve the [conditional 5.6.0 exclusion](compatibility-matrix.md#hazelcast-version-policy).
+  No new patch range, mixed-version qualification, retirement date or
+  backport commitment follows.
+- **Legacy scanner:** retain `CompactClassesScanner` and `CompactScanResult`
+  throughout 1.x. There is no removal notice or running migration clock.
+- **Experiments:** keep Multi-client and AOT/Native Image experimental.
+  Their tests remain required; they do not certify general starter support.
+- **SemVer:** compatible fixes are patch changes, compatible additions and
+  deprecations are minor changes, and incompatible stable changes require a
+  major release. Check Java APIs and observable behavior. Keep the existing
+  blocking API review and automate checks for the approved rules.
+- **Removal:** require a working replacement and public notice in a
+  published release, at least six calendar months from that publication
+  **and** a subsequent published minor with the replacement before a
+  separately approved major removal. Merges, tags, snapshots and patches
+  do not count as intervening minor releases.
+
+## 0.55.0 | Compatibility policy verification
+
+**Stage C, in development, not released.** The [local checks](plan-0.55.0.md#local-verification)
+bind a reviewed no-change decision to the API, configuration, behavior
+and consumer reports for the same candidate. Synthetic controls reject
+an insufficient version bump, a changed default presented as compatible
+and premature scanner removal. Neither a passing policy check nor a
+merge closes Stage C or authorizes Stage D or publication.
 
 ## Approved stages to 1.0.0
 
@@ -669,7 +705,7 @@ windows remain open. No Stage D or publication decision.
 the maintainer selected A -> B -> C -> D in the request to plan 0.48.0.
 Complete and review each stage before starting the next. Record evidence
 and remaining risks here at each transition. A stage is an outcome, not
-a promise of a separate release. Only the current plan has a version.
+a promise of a separate release. Assign new versions only after approval.
 
 | Stage | Consumer outcome | Exit criteria |
 |---|---|---|

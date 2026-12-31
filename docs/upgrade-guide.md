@@ -3,15 +3,16 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.54.0-SNAPSHOT`. The snapshot
-is a local candidate, not a Maven Central release.
+first on that version, then on locally staged `0.55.0-SNAPSHOT`. The snapshot
+is a local candidate, not a Maven Central release. See the
+[support policy](support-policy.md) for the tested scope and removal rules.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
 dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.54.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.55.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit

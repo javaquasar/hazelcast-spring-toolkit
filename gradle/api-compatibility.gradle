@@ -7,7 +7,8 @@ import java.security.MessageDigest
 def baselineFile = file('gradle/api-baseline.json')
 def toolkitGroup = project.group.toString()
 def candidateVersion = project.version.toString()
-def apiRun = UUID.randomUUID().toString()
+def policyRun = providers.environmentVariable('POLICY_RUN').orNull
+def apiRun = (policyRun ? policyRun + ':' : '') + UUID.randomUUID().toString()
 def jdk = project(':toolkit-core').extensions.getByType(JavaToolchainService).launcherFor {
     languageVersion = JavaLanguageVersion.of(17)
 }
@@ -56,6 +57,8 @@ def compare = { task, boolean fixtures, boolean metadata ->
             run(['scripts/api_findings_test.py'])
             run(['scripts/api_review_test.py'])
             run(['scripts/api_review_gate_test.py'])
+            run(['scripts/api_removal_test.py'])
+            run(['scripts/api_policy_test.py'])
             run(['scripts/api_compatibility.py', home, 'fixtures'])
             return
         }
