@@ -65,6 +65,16 @@ class SpringConfigurationMetadataTest {
     }
 
     @Test
+    void memberMapGuidanceSeparatesSizeFromEvictionPolicy() throws IOException {
+        String guidance = entries("properties").get("hazelcast.toolkit.member.maps")
+                .required("description").textValue();
+        assertTrue(guidance.contains("eviction.policy (LRU or LFU)"),
+                "Only LRU and LFU are member eviction policies");
+        assertTrue(guidance.contains("positive eviction.size") && guidance.contains("fixed PER_NODE"),
+                "Member map sizing must be positive and fixed to PER_NODE");
+    }
+
+    @Test
     void laterHintCannotSupplyMissingInstanceMode() throws IOException {
         var hints = entries("hints");
         String property = "hazelcast.toolkit.instance.mode";

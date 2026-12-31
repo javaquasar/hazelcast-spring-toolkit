@@ -4,6 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.52.0 milestone (in development)
+
+The [configuration checks](plan-0.52.0.md) compare packaged metadata,
+client defaults and connection precedence. The member map hint now
+distinguishes LRU and LFU from the fixed PER_NODE size policy. No
+runtime defaults or supported modes change.
+
 ## 0.51.0 milestone (in development)
 
 The [Java upgrade checks](plan-0.51.0.md) review the changes since

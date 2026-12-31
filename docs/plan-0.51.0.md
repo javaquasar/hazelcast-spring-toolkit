@@ -1,6 +1,6 @@
 # 0.51.0 plan: Java API upgrade review
 
-**Status: in development, not released.** The maintainer accepted [Stage B](plan-0.50.0.md#merge-and-stage-b-decision)
+**Status: merged without release. Stage C remains open.** The maintainer accepted [Stage B](plan-0.50.0.md#merge-and-stage-b-decision)
 and approved this first implementation under [Stage C](roadmap-to-1.0.md#approved-stages-to-100).
 Base: main `b5d7cc3788258f469143d3c31a10c98d32bbbfcb`, 0.50.0-SNAPSHOT.
 This plan does not freeze the API or authorize publication.
@@ -250,11 +250,26 @@ All 28 frozen inputs matched their pinned bytes.
   test on `hazelcast/hazelcast:5.7.0`. Meter and HTTP report checks
   passed. The independent follow-up accepted all three review fixes.
 
-GitHub Actions, JMH and native evidence for a new PR head remain pending.
+## Merge and CI
 
-**Stage C stays open.** Review the register and caller results before
-choosing the next step. Configuration metadata versus effective binding,
+[PR #56](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/56)
+merged as `7857403a4539b4a575f0289bd44981ac04d744fb` with the same tree
+as reviewed head `40f98035df853820a64d06c36ba42333fc233981`. All 32
+checks passed on attempt 1, including
+[Release tooling](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52849571003)
+and [CodeQL](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52849565840).
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52849570840)
+passed all 25 jobs: the first and offline API findings matched, all 77
+findings were reviewed, all three upgrade reports and nine consumer cells
+passed, and the monitor verified 22 JMH cases, ten AOT tests and eleven
+launch cases per native build. Compatibility supplied three tracing reports
+and [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52849571025)
+supplied a separate fourth, each with ten tests. Both workflows verified
+Docker execution. No release or baseline change followed.
+
+**Stage C stays open.** The [next plan](plan-0.52.0.md) covers
+configuration metadata versus effective binding. Operational contracts,
 diagnostics, optional dependencies, adapter duplication, support tiers,
-exclusions and migration windows still need review. No future milestone
-numbers, scanner removal, experimental promotion, new dependency,
-support change, release automation or Stage D work are assigned here.
+exclusions and migration windows still need review. This plan does not
+schedule scanner removal, experimental promotion, new dependencies,
+support changes, release automation or Stage D work.

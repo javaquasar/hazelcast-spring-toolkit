@@ -55,15 +55,18 @@ class NearCacheCompatibilityTest {
     @Test
     void bracketedRulesSelectExpectedMaps() throws IOException {
         String yaml = documentedRules();
-        withContext(yaml, NearCacheCompatibilityTest::preventStartup, context -> {
+        withoutStartup(yaml, context -> {
             assertSelection(clientConfig(context), 60);
             var maps = context.getBean(HzToolkitProperties.class).getNearCache().getMaps();
             assertEquals(Set.of("orders-*", "orders-eu-*", "orders-eu-live"), maps.keySet());
         });
 
-        withContext(yaml.replace("time-to-live-seconds: 60", "time-to-live-seconds: 90"),
-                NearCacheCompatibilityTest::preventStartup,
+        withoutStartup(yaml.replace("time-to-live-seconds: 60", "time-to-live-seconds: 90"),
                 context -> assertSelection(clientConfig(context), 90));
+    }
+
+    static void withoutStartup(String yaml, Consumer<AnnotationConfigApplicationContext> scenario) throws IOException {
+        withContext(yaml, NearCacheCompatibilityTest::preventStartup, scenario);
     }
 
     private static void preventStartup(AnnotationConfigApplicationContext context) {
@@ -139,7 +142,7 @@ class NearCacheCompatibilityTest {
         });
     }
 
-    private static ClientConfig clientConfig(AnnotationConfigApplicationContext context) {
+    static ClientConfig clientConfig(AnnotationConfigApplicationContext context) {
         return context.getBean(HazelcastClientFactory.class).createClientConfig(
                 "near-cache-config", "near-cache-config", List.of("127.0.0.1:5701"), true, null);
     }
@@ -157,12 +160,25 @@ class NearCacheCompatibilityTest {
         assertEquals(seconds, rule.getTimeToLiveSeconds(), map + " Near Cache TTL");
     }
 
+    static void addYaml(AnnotationConfigApplicationContext context, String name, String yaml) throws IOException {
+        // Boot 2 without SpringApplication logs the whole document at DEBUG before binding.
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+                "org.springframework.boot.env.OriginTrackedYamlLoader");
+        var previous = logger.getLevel();
+        try {
+            logger.setLevel(ch.qos.logback.classic.Level.INFO);
+            var resource = new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8));
+            new YamlPropertySourceLoader().load(name, resource)
+                    .forEach(context.getEnvironment().getPropertySources()::addFirst);
+        } finally {
+            logger.setLevel(previous);
+        }
+    }
+
     private static void withContext(String yaml, Consumer<AnnotationConfigApplicationContext> setup,
                                     Consumer<AnnotationConfigApplicationContext> scenario) throws IOException {
         try (var context = new AnnotationConfigApplicationContext()) {
-            var resource = new ByteArrayResource(yaml.getBytes(StandardCharsets.UTF_8));
-            new YamlPropertySourceLoader().load("near-cache-fixture", resource)
-                    .forEach(context.getEnvironment().getPropertySources()::addFirst);
+            addYaml(context, "near-cache-fixture", yaml);
             setup.accept(context);
             context.register(ConsumerApplication.class);
             context.addBeanFactoryPostProcessor(factory -> {

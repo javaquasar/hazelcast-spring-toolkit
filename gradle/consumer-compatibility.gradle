@@ -39,7 +39,12 @@ if (!providers.gradleProperty('usePublishedToolkit').getOrElse('false').toBoolea
 }
 def expected = override ?: '5.7.0'
 def repository = file(providers.gradleProperty('toolkitStagingRepo').get())
-def manifest = new JsonSlurper().parse(new File(repository.parentFile, 'consumer-manifest.json'))
+def manifestFile = new File(repository.parentFile, 'consumer-manifest.json')
+def manifestDigest = digest(manifestFile)
+if (providers.gradleProperty('expectedManifestDigest').getOrElse(manifestDigest) != manifestDigest) {
+    throw new GradleException('Unexpected staged consumer manifest digest')
+}
+def manifest = new JsonSlurper().parse(manifestFile)
 def firstStart = new JsonSlurper().parse(file('gradle/first-start-classpath.json'))
 if (inventory(repository) != manifest) throw new GradleException('Staged consumer repository differs from manifest')
 
@@ -66,6 +71,13 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     throw new GradleException("Unexpected JMH in staged ${example.name} ${cfg.name}")
                 }
                 def toolkit = artifacts.findAll { it.moduleVersion.id.group == 'io.github.javaquasar' }
+                if (cfg.name == 'testRuntimeClasspath') {
+                    def boot = example.property("springBoot${example.name[-1]}Version")
+                    def core = artifacts.findAll { it.moduleVersion.id.group == 'org.springframework.boot' && it.name == 'spring-boot' }
+                    if (core*.moduleVersion*.id*.version != [boot]) {
+                        throw new GradleException("Expected Spring Boot $boot on ${example.name} test runtime")
+                    }
+                }
                 if (cfg.name.startsWith('minimalTest')) {
                     def line = example.name[-1]
                     def boot = example.property("springBoot${line}Version")
@@ -148,13 +160,14 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
     def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
     def input = layout.buildDirectory.file('logging/inputs.json')
     def probe = rootProject.file('experiments/upgrade/logging_checks.py')
-    def manifestDigest = digest(new File(repository.parentFile, 'consumer-manifest.json'))
     def snapshot = example.version.toString()
     def invocation = UUID.randomUUID().toString()
     tasks.named('test', Test) {
         systemProperty 'listener.cleanup.run', invocation
         systemProperty 'compact.hierarchy.run', invocation
         systemProperty 'near.cache.run', invocation
+        systemProperty 'client.defaults.run', invocation
+        systemProperty 'client.selection.run', invocation
         systemProperty 'runtime.recovery.run', invocation
         systemProperty 'predictable.reads.run', invocation
         systemProperty 'freshness.run', invocation
@@ -235,6 +248,13 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             def cleanupClass = 'io.github.javaquasar.hazelcast.toolkit.consumer.ListenerCleanupCompatibilityTest'
             def consumerPackage = 'io.github.javaquasar.hazelcast.toolkit.consumer.'
             def verifiedSuites = [
+                (consumerPackage + 'ClientDefaultsCompatibilityTest'): [
+                    label: 'Client defaults', marker: 'CLIENT_DEFAULTS_RUN=',
+                    expected: ['omittedSettingsMatchPackagedDefaults()', 'overridesKeepUnspecifiedFields()'], observed: []],
+                (consumerPackage + 'ClientSelectionCompatibilityTest'): [
+                    label: 'Client selection', marker: 'CLIENT_SELECTION_RUN=',
+                    expected: ['blankSharedSettingsFallBack()', 'invalidSharedSeedFailsBeforeConnection()',
+                               'sharedSettingsWin()'], observed: []],
                 (consumerPackage + 'ReadFreshnessCompatibilityTest'): [
                     label: 'Read freshness', marker: 'READ_FRESHNESS_RUN=',
                     expected: ['localExpiryAfterMissedInvalidations()', 'strictTenantReadsStayUncached()'], observed: []],

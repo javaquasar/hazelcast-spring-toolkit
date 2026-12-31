@@ -13,11 +13,12 @@ to ship one of them without including later work.
 **Approved route: A -> B -> C -> D.** The maintainer approved the
 sequential route following the [library audit](library-audit.md) and
 accepted [Stage B](plan-0.50.0.md#merge-and-stage-b-decision) after PR #55.
-The maintainer approved [0.51.0 implementation](plan-0.51.0.md) within
-Stage C, starting with the Java API review and upgrade evidence. See the
+Stage C began with [Java API review and upgrade evidence](plan-0.51.0.md#merge-and-ci)
+in PR #56. [0.52.0](plan-0.52.0.md) continues Stage C with
+configuration metadata versus effective settings. See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval). Delivery history through
-0.50.0 is separate from the plan below.
+0.51.0 is separate from the plan below.
 
 ## Delivery order
 
@@ -62,7 +63,8 @@ Stage C, starting with the Java API review and upgrade evidence. See the
 | [0.48.0](plan-0.48.0.md) (A, merged) | Safe Spring startup and recovery | Reject implicit member adoption, detect an existing outage and retry failed Hibernate meter registration across the three starters |
 | [0.49.0](plan-0.49.0.md) (B, merged) | Predictable cache reads | Exercise tenant keys, targeted updates and eviction in both Spring adapters, bounded IMap reads and a disconnected Near Cache reader against an uncached control |
 | [0.50.0](plan-0.50.0.md) (B, merged) | Choose a read route after missed invalidations | Verified a separate bounded reader, compared local expiry and documented the limits of provider reconciliation. |
-| [0.51.0](plan-0.51.0.md) (C, in development) | Know which Java API changes affect an upgrade from 0.17.0 | Account for every reported change and test constructor selection with unchanged bytecode and rebuilt callers. |
+| [0.51.0](plan-0.51.0.md) (C, merged) | Know which Java API changes affect an upgrade from 0.17.0 | Reviewed the reported changes and verified constructor selection with unchanged bytecode and rebuilt callers. |
+| [0.52.0](plan-0.52.0.md) (C, in development) | Know which settings an IDE advertises and what a starter actually applies | Review metadata additions, correct the member eviction guidance and verify defaults and client precedence on packaged starters. |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -619,14 +621,22 @@ defaults changed.
 
 ## 0.51.0 | Java API upgrade review
 
-**Stage C, in development.** Start with the [Java API comparison](java-api-compatibility.md)
-against the verified 0.17.0 pins. The [plan](plan-0.51.0.md) pairs a
-review of every reported change with real caller checks, especially
-the metrics binder constructors. Separate linkage, source selection
-and Spring conditions. Public visibility alone does not promote an
-experiment or freeze a contract. Configuration, operational contracts,
-optional dependency and adapter review, support tiers and migration
-windows remain Stage C work without further version assignments.
+**Stage C, merged without release.** [PR #56](plan-0.51.0.md#merge-and-ci)
+reviewed 77 findings across ten module pairs against the pinned 0.17.0
+baseline. Legacy metrics binder calls retained their targets after a JAR
+swap and after rebuilding. Spring conditions were verified separately.
+Public visibility alone does not promote an experiment or freeze a contract.
+
+## 0.52.0 | Configuration metadata and effective settings
+
+**Stage C, in development.** Follow the [configuration audit](library-audit.md)
+and [plan](plan-0.52.0.md). Distinguish published IDE keys from processor
+inputs, inherited defaults and actual binding. The [configuration review](configuration-compatibility.md#0520-configuration-review)
+checks the Boot 3 opt-in type, ownership and default, separates member
+size from eviction policy and tests which destination receives a read.
+Runtime defaults and the experimental status of multi-client are unchanged.
+Operational contracts, optional dependencies, adapter duplication, support
+tiers and migration windows remain open within C. No Stage D work yet.
 
 ## Approved stages to 1.0.0
 
