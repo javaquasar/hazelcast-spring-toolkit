@@ -15,6 +15,10 @@ class ConsumerOriginTest {
             verify("logback-classic", org.slf4j.LoggerFactory.getILoggerFactory().getClass().getName());
         }
         verify("hazelcast-spring", "com.hazelcast.spring.context.SpringManagedContext");
+        String spring = System.getProperty("origin.hazelcast-spring");
+        boolean affected = spring != null && new File(spring).getName().equals("hazelcast-spring-5.6.0.jar");
+        assertEquals(affected ? "com.hazelcast.spring.HazelcastObjectExtractionConfiguration" : null,
+                System.getProperty("spring.autoconfigure.exclude"), "Unexpected object extraction workaround");
         String base = "io.github.javaquasar.hazelcast.toolkit.";
         String boot = System.getProperty("origin.boot");
         verify("hazelcast-toolkit-core", base + "annotation.HzCompact");

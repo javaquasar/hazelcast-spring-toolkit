@@ -11,6 +11,15 @@ from api_inputs import GROUP, ROOT, published, sha, staged, write
 from api_review import validate
 
 
+SCANNER_RETENTION = {
+    "artifact": "hazelcast-toolkit-scan-reflections",
+    "symbols": (
+        "io.github.javaquasar.hazelcast.toolkit.scan.reflections.compat.CompactClassesScanner",
+        "io.github.javaquasar.hazelcast.toolkit.scan.reflections.compat.CompactScanResult",
+    ),
+}
+
+
 def distinct(pairs):
     values = {}
     for key, value in pairs:
@@ -54,6 +63,18 @@ def check_retained(notes, pairs):
                     raise ValueError(f"Missing retained type: {artifact}: {name}")
 
 
+def check_scanner_annotations(pairs):
+    artifact = SCANNER_RETENTION["artifact"]
+    scripts = ROOT / "scripts"
+    result = subprocess.run([
+        "java", "--class-path", scripts, "--add-modules", "jdk.jdeps",
+        "--add-exports", "jdk.jdeps/com.sun.tools.classfile=ALL-UNNAMED",
+        scripts / "ApiScannerRetention.java", pairs[artifact]["jar"], *SCANNER_RETENTION["symbols"],
+    ], capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        raise ValueError(f"Scanner retention failed: {artifact}: {result.stderr.strip()}")
+
+
 def main(output, repo, version, digest, run, inputs):
     result = output / "review.json"
     write(result, {"status": "incomplete"})
@@ -69,8 +90,10 @@ def main(output, repo, version, digest, run, inputs):
     register = ROOT / "gradle/api-review.json"
     decisions = load(register)
     coverage = validate(modules, decisions)
-    check_retained(decisions["retainedNotes"], published(load(Path(inputs))["modules"], pins))
-    check_retained(decisions["retainedNotes"], pairs)
+    notes = [*decisions["retainedNotes"], SCANNER_RETENTION]
+    check_retained(notes, published(load(Path(inputs))["modules"], pins))
+    check_retained(notes, pairs)
+    check_scanner_annotations(pairs)
     write(result, dict(evidence, status="complete", register=sha(register),
                        findings=sha(output / "findings.json"), coverage=coverage))
     print(f"Reviewed {coverage['totalReviewed']} findings across {len(modules)} modules")

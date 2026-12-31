@@ -9,11 +9,17 @@ Java 17 or newer.
 
 ## Starter Lines
 
+The [support policy](support-policy.md#jvm-support) defines priorities
+for maintenance and new work. The line labels below are not evidence
+for every patch. See the [exact JVM combinations](#hazelcast-version-policy).
+Multi-client and AOT/Native Image remain [experimental](support-policy.md#experimental-integrations)
+even on a Primary line.
+
 | Starter artifact | Spring Boot line | Spring Framework line | JPA namespace | Hibernate line | Status |
 |---|---|---|---|---|---|
-| `hazelcast-toolkit-spring-boot2` | `2.7.x` | `5.3.x` | `javax.persistence` | `5.6.x` | Primary legacy target for Services-style applications. |
-| `hazelcast-toolkit-spring-boot3` | `3.x` | `6.2.x` | `jakarta.persistence` | `6.6.x` | Main modern starter line and example target. |
-| `hazelcast-toolkit-spring-boot4` | `4.0.x` | `7.0.x` | `jakarta.persistence` | `7.1.x` | Tested with the Boot 4 dependency platform and a standalone consumer. |
+| `hazelcast-toolkit-spring-boot2` | `2.7.x` | `5.3.x` | `javax.persistence` | `5.6.x` | Legacy: regression coverage and compatibility fixes. |
+| `hazelcast-toolkit-spring-boot3` | `3.x` | `6.2.x` | `jakarta.persistence` | `6.6.x` | Primary JVM target for new work. |
+| `hazelcast-toolkit-spring-boot4` | `4.0.x` | `7.0.x` | `jakarta.persistence` | `7.1.x` | Primary JVM target for new work. |
 
 ## Minimal first startup
 
