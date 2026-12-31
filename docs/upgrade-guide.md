@@ -51,10 +51,11 @@ rehearse the Boot 3 example with the current development version:
 ```bash
 set -euo pipefail
 version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
-./gradlew clean stageCompatibility
+version="${version%-SNAPSHOT}-SNAPSHOT"
+./gradlew clean stageCompatibility "-PreleaseVersion=$version"
 digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
 ./gradlew apiCompatibilityFixtures metadataFixtures apiCompatibilityReview metadataReport \
-  "-PexpectedManifestDigest=$digest"
+  "-PreleaseVersion=$version" "-PexpectedManifestDigest=$digest"
 ./gradlew -p experiments/upgrade checkUpgrade \
   "-PtoolkitStagingRepo=$PWD/build/development-repo" \
   "-PexpectedManifestDigest=$digest" "-PreleaseVersion=$version" '-Pboot=3'

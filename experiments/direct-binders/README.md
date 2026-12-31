@@ -6,7 +6,8 @@ Skip `clean stageCompatibility` when a matching stage already exists.
 Neither `checkDirectBinders` invocation publishes artifacts.
 
 ```bash
-version=0.54.0-SNAPSHOT
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+version="${version%-SNAPSHOT}-SNAPSHOT"
 ./gradlew clean stageCompatibility "-PreleaseVersion=$version"
 digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
 run=$(date +%s)-$$

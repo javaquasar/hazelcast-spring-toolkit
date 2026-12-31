@@ -17,7 +17,9 @@ from the local stage: keep `build/development-repo` with its sibling
 have both from this snapshot:
 
 ```bash
-./gradlew stageCompatibility --no-build-cache
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+version="${version%-SNAPSHOT}-SNAPSHOT"
+./gradlew stageCompatibility "-PreleaseVersion=$version" --no-build-cache
 project=experiments/boot4-native-client
 stage="$PWD/build/development-repo"
 ```

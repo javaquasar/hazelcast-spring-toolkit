@@ -7,7 +7,9 @@ Run from the repository root with Java 17 and the root Gradle wrapper.
 Keep a single staged snapshot for the experiment and consumer grid.
 
 ```bash
-./gradlew clean stageCompatibility
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+version="${version%-SNAPSHOT}-SNAPSHOT"
+./gradlew clean stageCompatibility "-PreleaseVersion=$version"
 ./gradlew -p experiments/boot4-aot -PtoolkitStagingRepo="$PWD/build/development-repo" \
   tamperControl test jvmSmoke aotSmoke negativeControls verifyImage
 ```
