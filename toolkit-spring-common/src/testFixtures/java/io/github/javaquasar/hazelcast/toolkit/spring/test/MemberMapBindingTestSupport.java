@@ -189,6 +189,15 @@ public abstract class MemberMapBindingTestSupport {
     }
 
     @Test
+    protected void rejectsSizeUnitAsEvictionPolicyInWinningProfile() throws IOException {
+        assertRejected(profiledMember(VALID_MAP, """
+                maps:
+                  - name: orders.eu
+                    eviction: {size: 1, policy: PER_NODE}
+                """), MAPS + "[0].eviction.policy", "LRU or LFU");
+    }
+
+    @Test
     protected void rejectsMalformedWinningProfileInsteadOfFallingBackOrFillingFromBase() throws IOException {
         assertRejected(profiledMember(VALID_MAP, """
                 maps:

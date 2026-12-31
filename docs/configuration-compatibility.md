@@ -14,8 +14,11 @@ From the repository root on a development snapshot:
 ```sh
 ./gradlew metadataFixtures
 ./gradlew clean stageCompatibility
-./gradlew metadataReport
-./gradlew metadataReport --offline --rerun-tasks
+digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
+./gradlew metadataReport "-PexpectedManifestDigest=$digest"
+sha256sum build/reports/configuration-metadata/findings.json > build/findings.sha256
+./gradlew metadataReport "-PexpectedManifestDigest=$digest" --offline --rerun-tasks
+sha256sum --check build/findings.sha256
 ./gradlew :toolkit-runtime:test --tests '*SpringConfigurationMetadataTest'
 for boot in 2 3 4; do
   ./gradlew ":toolkit-spring-boot${boot}:test" --tests '*BindingTest' --tests '*AutoConfigurationConditionTest'
@@ -34,8 +37,11 @@ Inspect `build/reports/configuration-metadata/`:
 
 - Require a successful task and `status.json` marked complete. A failed
   run can leave diagnostic files beside an incomplete status.
-- `report.json` identifies the baseline, candidate, hashes, resources,
-  property names and POM dependency closure of each starter.
+- `report.json` identifies the baseline (`revision`), candidate checkout
+  (`candidateRevision`), run, hashes, resources, property names and POM
+  dependency closure of each starter. CI checks the expected head and
+  keeps the first result in `first/`. A local HEAD does not identify
+  uncommitted changes. Match the stage digest as well.
 - `findings.json` contains sorted findings, not paths or timestamps.
   Compare its SHA-256 across the two runs. `summary.md` lists the
   affected keys and counts distinct final properties per starter.
@@ -79,7 +85,8 @@ by classpath order.
 
 A missing required resource, unreviewed loss, changed type, default,
 deprecation or hint, or a new contradiction blocks verification. An
-additive definition is visible for review. Review findings even when CI
+additive definition is visible for review. Unclassified toolkit or legacy
+client properties in a candidate block the check. Review findings even when CI
 passes. Check the [runtime test](../toolkit-runtime/src/test/java/io/github/javaquasar/hazelcast/toolkit/hazelcast/config/SpringConfigurationMetadataTest.java) for the full
 property list and enum hints scoped to the individual property.
 
@@ -94,6 +101,39 @@ Boot 3 and 4 get five retry and two nested Near Cache properties from
 runtime, not the generated resource. Boot 3 includes two deprecated
 endpoint flags not present in Boot 4. None of these observations calls
 for an application default change.
+
+## 0.52.0 configuration review
+
+The [contract](../gradle/configuration-contract.json) distinguishes
+final definitions visible to an IDE from additional processor inputs.
+Against the pinned 0.17.0 baseline the final key counts change from
+40 to 46, 52 to 54 and 50 to 51 on Boot 2, 3 and 4 respectively.
+The same property can appear in both resources and in several starters.
+
+| Property group | Required candidate definition | Application decision |
+|---|---|---|
+| Five legacy client properties above | Final on each starter, no explicit default. Boot 3 and 4 also supply additional definitions for cluster, members and smart routing. | Keep working keys. Only the old Boot 2 omissions are exempt. |
+| `hazelcast.toolkit.member.maps` | Typed list on runtime, visible on all three lines. Generated copies must agree. No advertised default. | Opt in on data members only. Check [size and eviction](upgrade-guide.md#configuration-in-0520) separately. |
+| `hazelcast.toolkit.multi-client.enabled` | Boot 3 starter only, final Boolean with explicit false. Additional input cannot replace final metadata. | Experimental. Leave absent or false for one client; enabling it requires valid bindings. No Boot 2 or 4 equivalent. |
+
+[ClientDefaultsCompatibilityTest](../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/ClientDefaultsCompatibilityTest.java)
+compares the packaged runtime metadata with a fresh Hazelcast client
+configuration and the starter output. With no override, reconnect is ON,
+cluster connect timeout is -1 ms, backoff starts at 1000 ms and tops out
+at 30000 ms, multiplier is 1.05 and jitter is 0. Changing only initial
+backoff must leave the other fields alone. These are provider defaults,
+not new toolkit overrides. Near Cache is off. An enabled map entry
+defaults to zero TTL and idle time, invalidation on change, size 10000
+and LRU. The probes vary TTL and idle time independently.
+
+[ClientSelectionCompatibilityTest](../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/ClientSelectionCompatibilityTest.java)
+checks both the selected cluster and seeds and a read from that member.
+It exercises an explicit blank/empty overlay and verifies rejection of
+an invalid winning seed without retrying the legacy destination. The
+invalid case stops at configuration creation and checks the indexed
+cause and captured diagnostics. Spring's YAML loader runs at INFO:
+framework DEBUG dumps can expose the whole document independently of
+toolkit validation. These are candidate checks, not a live cluster upgrade.
 
 ## 0.24.0 local review
 

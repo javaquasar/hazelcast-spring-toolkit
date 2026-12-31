@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.51.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.52.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.51.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.52.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -131,6 +131,37 @@ to check the candidate separately. They do not compare historical meter or
 HTTP behavior in this rehearsal, and healthy startup with a data member
 does not prove lite-only refusal. Do not invoke active diagnostics as a
 parity check.
+
+## Configuration in 0.52.0
+
+No YAML migration is required from 0.51.0. In particular, keep working
+legacy settings. A higher-priority profile can restore the legacy client
+destination by setting the shared cluster name to a blank string and
+the shared seed list to `[]`. Omitting either property can leave a lower
+profile's value in effect. An invalid **winning** shared seed fails
+validation before connection; it does not select the legacy address.
+
+The IDE hint for member maps now distinguishes the fixed size policy
+(`PER_NODE`) from the eviction policy (`LRU` or `LFU`). For example,
+on a disposable toolkit-created member:
+
+```yaml
+hazelcast:
+  toolkit:
+    instance:
+      mode: MEMBER
+    member:
+      maps:
+        - name: lookup
+          eviction:
+            size: 10000
+            policy: LRU
+```
+
+Use a positive size. Do not put `PER_NODE` in `eviction.policy`.
+This example enables eviction and can remove data. When upgrading
+from 0.17.0, review the [original map migration risks](#member-map-configuration-in-0360)
+and the [reviewed key differences](configuration-compatibility.md#0520-configuration-review).
 
 ## Keep Existing Settings
 

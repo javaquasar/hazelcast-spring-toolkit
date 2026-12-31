@@ -1,12 +1,19 @@
 """Regression controls for consumer reachability and independent inventory checks."""
 
+import json
 import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
 
-from metadata_report import FINAL, RUNTIME, STARTERS, closures, reviewed
+from metadata_report import FINAL, RUNTIME, STARTERS, closures, report, reviewed
 
 
 ADDITIONAL = "META-INF/additional-spring-configuration-metadata.json"
-BOOT2 = STARTERS[0]
+BOOT2, BOOT3, BOOT4 = STARTERS
+OPT_IN = "hazelcast.toolkit.multi-client.enabled"
+MEMBER_MAPS = "hazelcast.toolkit.member.maps"
+MAP_TYPE = "java.util.List<Settings>"
 BASELINE = "0.17.0"
 CANDIDATE = "0.31.0-SNAPSHOT"
 
@@ -37,6 +44,103 @@ class ReportTest(unittest.TestCase):
     def blocking(self, *args):
         return {item["category"] for item in self.check(*args) if item["blocking"]}
 
+    def reasons(self, key, side="candidate"):
+        return {(i["origin"], i["category"], i["resource"])
+                for i in self.check(side) if i["blocking"] and i["key"] == key}
+
+    def add_opt_in(self):
+        definition = {"type": "java.lang.Boolean", "defaultValue": False}
+        self.contract["experimentalStarterProperties"] = {OPT_IN: {"owner": BOOT3, **definition}}
+        self.inventory[BOOT3][FINAL]["properties"][OPT_IN] = definition.copy()
+        self.inventory[BOOT3][ADDITIONAL] = {"properties": {OPT_IN: definition.copy()}}
+
+    def test_experimental_final_type_and_default(self):
+        self.add_opt_in()
+        self.assertEqual([], self.check())
+        properties = self.inventory[BOOT3][FINAL]["properties"]
+        for fields, reason in (
+                ({"type": "java.lang.String", "defaultValue": False}, "unexpected-experimental-type"),
+                ({"type": "java.lang.Boolean"}, "unexpected-experimental-default"),
+                *(({"type": "java.lang.Boolean", "defaultValue": value}, "unexpected-experimental-default")
+                  for value in (True, None, 0, "false"))):
+            with self.subTest(fields=fields):
+                properties[OPT_IN] = fields
+                self.assertEqual({(BOOT3, reason, FINAL)}, self.reasons(OPT_IN))
+
+    def test_reviewed_additions_are_not_deprecated(self):
+        self.add_opt_in()
+        self.contract["candidateRuntimeTypes"]["member.maps"] = MAP_TYPE
+        self.runtime[MEMBER_MAPS] = {"type": MAP_TYPE}
+        for owner, resource, key in ((BOOT3, FINAL, OPT_IN), (BOOT3, ADDITIONAL, OPT_IN),
+                                     (RUNTIME, FINAL, MEMBER_MAPS), (BOOT2, FINAL, self.key)):
+            item = self.inventory[owner][resource]["properties"][key]
+            for field, value in (("deprecated", True), ("deprecation", {"level": "error"})):
+                with self.subTest(owner=owner, resource=resource, field=field):
+                    item[field] = value
+                    self.assertEqual({(owner, "unexpected-deprecation", resource)}, self.reasons(key))
+                    del item[field]
+
+    def test_optional_experimental_input_must_match_when_present(self):
+        self.add_opt_in()
+        item = self.inventory[BOOT3][ADDITIONAL]["properties"][OPT_IN]
+        item.update(type="java.lang.String", defaultValue=None)
+        self.assertEqual({(BOOT3, "unexpected-experimental-type", ADDITIONAL),
+                          (BOOT3, "unexpected-experimental-default", ADDITIONAL)}, self.reasons(OPT_IN))
+        del self.inventory[BOOT3][ADDITIONAL]
+        self.assertEqual([], self.check())
+
+    def test_experimental_input_alone_is_not_final_and_old_side_is_clean(self):
+        self.add_opt_in()
+        del self.inventory[BOOT3][FINAL]["properties"][OPT_IN]
+        self.assertEqual({(BOOT3, "missing-experimental-key", FINAL)}, self.reasons(OPT_IN))
+        self.assertEqual([], self.check("previous"))
+
+    def test_experimental_move_preserves_count_but_fails_ownership_and_visibility(self):
+        self.add_opt_in()
+        old_count = sum(len(self.inventory[s][FINAL]["properties"]) for s in STARTERS)
+        item = self.inventory[BOOT3][FINAL]["properties"].pop(OPT_IN)
+        self.inventory[BOOT4][FINAL]["properties"][OPT_IN] = item
+        self.assertEqual(old_count, sum(len(self.inventory[s][FINAL]["properties"]) for s in STARTERS))
+        self.assertEqual({(BOOT3, "missing-experimental-key", FINAL),
+                          (BOOT4, "wrong-experimental-owner", FINAL),
+                          (BOOT4, "unexpected-experimental-exposure", FINAL)}, self.reasons(OPT_IN))
+
+    def test_same_count_substitution_does_not_cover_experimental_key(self):
+        self.add_opt_in()
+        properties = self.inventory[BOOT3][FINAL]["properties"]
+        replacement = "hazelcast.toolkit.multi-client.unreviewed"
+        properties[replacement] = properties.pop(OPT_IN)
+        self.assertEqual({(BOOT3, "missing-experimental-key", FINAL)}, self.reasons(OPT_IN))
+        self.assertEqual({(BOOT3, "outside-inventory", FINAL)}, self.reasons(replacement))
+
+    def test_experimental_wrong_dependency_origin_even_with_correct_type_and_default(self):
+        self.add_opt_in()
+        self.inventory["bridge"][FINAL] = {
+            "properties": {OPT_IN: self.inventory[BOOT3][FINAL]["properties"].pop(OPT_IN)}}
+        self.assertEqual({(BOOT3, "missing-experimental-key", FINAL),
+                          ("bridge", "wrong-experimental-owner", FINAL),
+                          (BOOT2, "unexpected-experimental-exposure", FINAL),
+                          (BOOT4, "unexpected-experimental-exposure", FINAL)}, self.reasons(OPT_IN))
+        self.assertFalse(self.blocking("previous"))
+
+    def test_experimental_owner_must_not_be_reachable_from_other_boot_lines(self):
+        self.add_opt_in()
+        self.graph[BOOT4][BOOT3] = set()
+        self.assertEqual({(BOOT4, "unexpected-experimental-exposure", FINAL)}, self.reasons(OPT_IN))
+
+    def test_unknown_candidate_properties_require_review_in_both_resources(self):
+        self.add_opt_in()
+        additional = self.inventory[BOOT3][ADDITIONAL]["properties"]
+        additional["hazelcast.client.extra"] = {"deprecated": True}
+        final = self.inventory[BOOT3][FINAL]["properties"]
+        final["hazelcast.toolkit.extra"] = {}
+        final["hazelcast.toolkit.near-cache"] = {}
+        final["management.endpoint.hazelcast-toolkit.enabled"] = {"deprecated": True}
+        self.assertEqual({("hazelcast.client.extra", "outside-inventory", ADDITIONAL),
+                          ("hazelcast.toolkit.extra", "outside-inventory", FINAL)},
+                         {(i["key"], i["category"], i["resource"]) for i in self.check() if i["blocking"]})
+        self.assertFalse(self.blocking("previous"))
+
     def test_only_pinned_previous_boot2_gap_is_advisory(self):
         self.assertIn(RUNTIME, closures(self.graph)[BOOT2])
         del self.inventory[BOOT2][FINAL]
@@ -48,14 +152,31 @@ class ReportTest(unittest.TestCase):
             self.assertEqual({"missing-resource", "missing-client-key"}, self.blocking("candidate", version))
 
     def test_member_maps_required_only_in_candidate(self):
-        self.contract["candidateRuntimeTypes"]["member.maps"] = "java.util.List<Settings>"
+        self.contract["candidateRuntimeTypes"]["member.maps"] = MAP_TYPE
         self.assertEqual([], self.check("previous"))
-        self.assertEqual({"missing-runtime-key"}, self.blocking())
-        key = "hazelcast.toolkit.member.maps"
-        self.runtime[key] = {"type": "java.util.Map"}
+        self.assertEqual({(RUNTIME, "missing-runtime-key", FINAL),
+                          *((s, "missing-starter-key", FINAL) for s in STARTERS)}, self.reasons(MEMBER_MAPS))
+        self.runtime[MEMBER_MAPS] = {"type": "java.util.Map"}
         self.assertEqual({"unexpected-runtime-type"}, self.blocking())
-        self.runtime[key]["type"] = "java.util.List<Settings>"
+        self.runtime[MEMBER_MAPS]["type"] = MAP_TYPE
         self.assertEqual([], self.check())
+
+    def test_member_maps_generated_definitions_must_agree_and_do_not_replace_runtime(self):
+        self.contract["candidateRuntimeTypes"]["member.maps"] = MAP_TYPE
+        self.runtime[MEMBER_MAPS] = {"type": MAP_TYPE}
+        for starter in (BOOT3, BOOT4):
+            self.inventory[starter][FINAL]["properties"][MEMBER_MAPS] = {"type": MAP_TYPE}
+        self.assertEqual([], self.check())
+        generated = self.inventory[BOOT4][FINAL]["properties"][MEMBER_MAPS]
+        generated.update(type="java.util.Map", defaultValue=None)
+        self.assertEqual({(BOOT4, "unexpected-starter-type", FINAL),
+                          (BOOT4, "unexpected-starter-default", FINAL)}, self.reasons(MEMBER_MAPS))
+        generated.clear()
+        generated["type"] = MAP_TYPE
+        del self.runtime[MEMBER_MAPS]
+        self.inventory[BOOT2][ADDITIONAL] = {"properties": {MEMBER_MAPS: {"type": MAP_TYPE}}}
+        self.assertEqual({(RUNTIME, "missing-runtime-key", FINAL),
+                          (BOOT2, "missing-starter-key", FINAL)}, self.reasons(MEMBER_MAPS))
 
     def test_candidate_owns_final_definitions(self):
         self.assertEqual([], self.check())
@@ -63,15 +184,18 @@ class ReportTest(unittest.TestCase):
         self.assertEqual({"missing-resource", "missing-client-key"}, self.blocking())
         self.inventory[BOOT2][FINAL] = {"properties": {}}
         self.inventory["bridge"][FINAL] = self.resource()
-        self.assertIn("missing-client-key", self.blocking())
+        for starter in (BOOT3, BOOT4):
+            self.inventory[starter][FINAL]["properties"].pop(self.key)
+        self.assertEqual({(s, "wrong-client-origin", FINAL) for s in STARTERS}
+                         | {(BOOT2, "duplicate-client-key", FINAL)}, self.reasons(self.key))
 
     def test_candidate_types_are_exact_and_required(self):
-        item = self.inventory[BOOT2][FINAL]["properties"][self.key]
-        for fields in ({}, {"type": "boolean"}, {"type": "java.lang.String"}):
-            with self.subTest(fields=fields):
-                item.clear()
-                item.update(fields)
-                self.assertEqual({"unexpected-legacy-type"}, self.blocking())
+        for starter in STARTERS:
+            for fields in ({}, {"type": "boolean"}, {"type": "java.lang.String"}):
+                with self.subTest(starter=starter, fields=fields):
+                    self.inventory[starter][FINAL]["properties"][self.key] = fields
+                    self.assertEqual({(starter, "unexpected-legacy-type", FINAL)}, self.reasons(self.key))
+            self.inventory[starter][FINAL] = self.resource()
 
     def test_candidate_rejects_duplicate_and_conflicting_definitions(self):
         for module, resource in ((BOOT2, ADDITIONAL), ("bridge", FINAL), ("bridge", ADDITIONAL)):
@@ -96,12 +220,23 @@ class ReportTest(unittest.TestCase):
         self.assertIn(RUNTIME, closures(self.graph)[STARTERS[1]])
 
     def test_new_and_existing_legacy_defaults_must_match(self):
-        for starter in STARTERS[:2]:
-            self.inventory[starter][FINAL]["properties"][self.key]["defaultValue"] = False
-        for side in ("previous", "candidate"):
-            self.assertEqual(2, sum(i["blocking"] for i in self.check(side)))
-        self.inventory[STARTERS[0]][FINAL]["properties"][self.key]["defaultValue"] = True
-        self.assertEqual(1, sum(i["blocking"] for i in self.check()))
+        for starter in STARTERS:
+            item = self.inventory[starter][FINAL]["properties"][self.key]
+            for default in (True, False, None):
+                with self.subTest(starter=starter, default=default):
+                    item["defaultValue"] = default
+                    self.assertEqual({(starter, "unexpected-legacy-default", FINAL)}, self.reasons(self.key))
+                    self.assertEqual(set() if default is True else
+                                     {(starter, "unexpected-legacy-default", FINAL)},
+                                     self.reasons(self.key, "previous"))
+            del item["defaultValue"]
+
+    def test_legacy_additional_inputs_are_not_duplicate_boot3_or_boot4_keys(self):
+        for starter in (BOOT3, BOOT4):
+            self.inventory[starter][ADDITIONAL] = self.resource()
+        self.assertEqual([], self.check())
+        del self.inventory[BOOT4][FINAL]["properties"][self.key]
+        self.assertEqual({(BOOT4, "missing-client-key", FINAL)}, self.reasons(self.key))
 
     def test_identical_omission_is_not_a_pass(self):
         del self.runtime["hazelcast.toolkit.flag"]
@@ -136,6 +271,7 @@ class ReportTest(unittest.TestCase):
     def test_candidate_mode_requires_the_runtime_hint_and_all_options(self):
         key = "hazelcast.toolkit.instance.mode"
         self.contract["firstStartTypes"] = {key: "Mode"}
+        self.contract["runtime"]["shared"]["instance.mode"] = None
         self.runtime[key] = {"type": "Mode", "description": "Startup mode."}
         self.assertIn("unexpected-startup-modes", self.blocking())
         values = [{"value": v, "description": v} for v in ("CLIENT", "MEMBER", "NONE")]
@@ -145,6 +281,48 @@ class ReportTest(unittest.TestCase):
         self.assertFalse(self.blocking())
         values.pop()
         self.assertIn("unexpected-startup-modes", self.blocking())
+
+    def test_report_labels_resources_and_keeps_run_identity_out_of_raw_findings(self):
+        previous = deepcopy(self.inventory)
+        self.add_opt_in()
+        secret = "synthetic-sensitive-value"
+        self.inventory[BOOT3][FINAL]["properties"][OPT_IN]["defaultValue"] = secret
+        pins = {"version": BASELINE, "revision": "baseline-sha"}
+        pairs = {name: {"jar": Path(name)} for name in self.graph}
+        verified = (pins, pairs, pairs, "stage-digest", self.graph, self.graph)
+        output = Path("reports")
+        raw = []
+        for revision, run in (("candidate-sha", "run-one"), ("another-sha", "run-two")):
+            files = {}
+
+            def write_text(path, contents, *, encoding):
+                files[path.name] = contents.encode(encoding)
+
+            with (patch("metadata_report.verified_inputs", return_value=verified),
+                  patch("metadata_report.scan", side_effect=[previous, self.inventory]),
+                  patch("metadata_report.read", return_value=self.contract),
+                  patch("metadata_report.sha", return_value="contract-digest"),
+                  patch.object(Path, "write_text", autospec=True, side_effect=write_text),
+                  patch("builtins.print")):
+                config = {"version": CANDIDATE, "candidateRevision": revision, "run": run}
+                with self.assertRaisesRegex(ValueError, "Review blocking configuration findings") as error:
+                    report(config, output, output)
+            self.assertNotIn(secret, str(error.exception))
+            self.assertNotIn("status.json", files)
+            data = json.loads(files["report.json"])
+            self.assertEqual(("baseline-sha", revision, run),
+                             (data["revision"], data["candidateRevision"], data["run"]))
+            raw.append(files["findings.json"])
+            self.assertEqual(data["findings"], json.loads(raw[-1]))
+            self.assertNotIn(secret.encode(), files["report.json"])
+            self.assertNotIn(run.encode(), raw[-1])
+            self.assertNotIn(revision.encode(), raw[-1])
+            summary = files["summary.md"].decode()
+            for resource in (FINAL, ADDITIONAL):
+                self.assertTrue(any(f"`{OPT_IN}`" in line and "properties" in line and resource in line
+                                    for line in summary.splitlines()))
+            self.assertNotIn(secret, summary)
+        self.assertEqual(*raw)
 
 
 if __name__ == "__main__":

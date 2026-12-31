@@ -57,6 +57,13 @@
     "hazelcast.client.network.cluster-members": "java.util.List<java.lang.String>",
     "hazelcast.client.network.smart-routing": "java.lang.Boolean"
   },
+  "experimentalStarterProperties": {
+    "hazelcast.toolkit.multi-client.enabled": {
+      "owner": "hazelcast-toolkit-spring-boot3",
+      "type": "java.lang.Boolean",
+      "defaultValue": false
+    }
+  },
   "candidateRuntimeTypes": {
     "member.maps": "java.util.List<io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties>"
   },

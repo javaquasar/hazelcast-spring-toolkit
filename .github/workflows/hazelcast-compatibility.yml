@@ -264,12 +264,17 @@ jobs:
           path: build
       - name: Compare Spring configuration metadata and repeat offline
         env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           DIGEST: ${{ needs.stage.outputs.digest }}
           VERSION: ${{ needs.stage.outputs.version }}
         run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
           chmod +x ./gradlew
           ./gradlew metadataFixtures metadataReport "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION"
+          reports=build/reports/configuration-metadata
+          mkdir "$reports/first"
+          cp "$reports"/{status.json,findings.json,report.json,summary.md} "$reports/first/"
           sha256sum build/reports/configuration-metadata/findings.json > build/findings.sha256
           ./gradlew metadataReport "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" --offline --rerun-tasks
           sha256sum --check build/findings.sha256
@@ -447,7 +452,7 @@ jobs:
           if [[ "$HZ" != 5.7.0 ]]; then args+=("-PconsumerHazelcastVersion=$HZ"); fi
           ./gradlew ":example-spring-boot${BOOT}:qualifyConsumer" "-PreleaseVersion=$VERSION" \
             -PusePublishedToolkit=true -PtoolkitStagingRepo=build/development-repo \
-            -PverifyConsumer=true -PapiPython=python3 "${args[@]}" --rerun-tasks
+            -PverifyConsumer=true "-PexpectedManifestDigest=$DIGEST" -PapiPython=python3 "${args[@]}" --rerun-tasks
       - name: Reject injected first-start dependencies
         if: matrix.boot == 3 && matrix.hazelcast == '5.7.0'
         shell: bash

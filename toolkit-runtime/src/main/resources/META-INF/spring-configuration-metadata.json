@@ -174,7 +174,7 @@
     {
       "name": "hazelcast.toolkit.member.maps",
       "type": "java.util.List<io.github.javaquasar.hazelcast.toolkit.hazelcast.config.MemberMapProperties>",
-      "description": "Exact named maps on a new data member. Each list item requires name and at least one of time-to-live-seconds, max-idle-seconds (0 or >=2), or eviction.size and eviction.policy (PER_NODE, LRU or LFU)."
+      "description": "Exact named maps on a new data member. Each list item requires name and at least one of time-to-live-seconds, max-idle-seconds (0 or >=2), or eviction. Eviction requires a positive eviction.size and eviction.policy (LRU or LFU). The size policy is fixed PER_NODE."
     },
     {
       "name": "hazelcast.toolkit.member.network.port",

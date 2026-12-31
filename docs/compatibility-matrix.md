@@ -103,6 +103,11 @@ other patches, mixed-version clusters, a 5.7 client against older servers
 or Enterprise-only features. The MULTI_MEMBER check reads configuration
 without opening an Enterprise connection.
 
+Each cell also verifies [client settings](configuration-compatibility.md#0520-configuration-review)
+against the packaged starter: two default and override checks, two
+destination reads and one pre-connection rejection. Comparing IDE
+metadata alone cannot establish the selected destination.
+
 The [0.49 catalog checks](plan-0.49.0.md#packaged-acceptance) exercise
 tenant keys and eviction through both Spring managers. The bounded
 read and Near Cache exercises use IMap, not JCache. A passing cell

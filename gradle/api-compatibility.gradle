@@ -100,12 +100,39 @@ def compare = { task, boolean fixtures, boolean metadata ->
             }
         }
         def config = new File(task.temporaryDir, 'inputs.json')
-        def inputs = [group: toolkitGroup, version: candidateVersion, modules: modules,
+        def inputs = [group: toolkitGroup, version: candidateVersion, modules: modules, run: apiRun,
                       expectedDigest: providers.gradleProperty('expectedManifestDigest').orNull]
-        if (!metadata) inputs.run = apiRun
+        if (metadata) {
+            inputs.candidateRevision = providers.exec {
+                commandLine 'git', 'rev-parse', 'HEAD'
+            }.standardOutput.asText.get().trim()
+            if (providers.environmentVariable('EXPECTED_SHA').getOrElse(inputs.candidateRevision) != inputs.candidateRevision) {
+                throw new GradleException('Unexpected configuration metadata candidate revision')
+            }
+        }
         config.setText(JsonOutput.toJson(inputs), 'UTF-8')
         def runner = metadata ? ['scripts/metadata_report.py'] : ['scripts/api_compatibility.py', home]
         run(runner + [config, input, directory])
+        if (metadata) {
+            try {
+                def parser = new JsonSlurper()
+                def report = parser.parse(new File(directory, 'report.json'))
+                def manifest = digest(new File(input.parentFile, 'consumer-manifest.json'))
+                if (parser.parse(status) != [schema: 1, status: 'complete'] || report.schema != 1 ||
+                        report.previous != baseline.version || report.revision != baseline.revision ||
+                        report.run != apiRun || report.candidateRevision != inputs.candidateRevision ||
+                        report.candidate != candidateVersion || report.manifest != manifest ||
+                        (inputs.expectedDigest != null && inputs.expectedDigest != manifest) ||
+                        report.contract != digest(file('gradle/configuration-contract.json')) ||
+                        report.findings != parser.parse(new File(directory, 'findings.json')) ||
+                        report.findings.any { it.blocking != false }) {
+                    throw new GradleException('Incomplete or mismatched configuration metadata evidence')
+                }
+            } catch (Exception failure) {
+                status.text = '{"status":"incomplete"}'
+                throw failure
+            }
+        }
     }
 }
 
