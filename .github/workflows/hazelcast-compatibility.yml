@@ -32,6 +32,7 @@ on:
       - "experiments/boot4-native-support/**"
       - "experiments/fenced-lock/**"
       - "experiments/upgrade/**"
+      - "experiments/direct-binders/**"
       - "experiments/maven-consumer/**"
       - "experiments/first-start/**"
       - "README.md"
@@ -290,6 +291,27 @@ jobs:
         with:
           name: spring-configuration-metadata
           path: build/reports/configuration-metadata/
+      - name: Verify standalone binders with Gradle metadata and POMs
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          DIGEST: ${{ needs.stage.outputs.digest }}
+          VERSION: ${{ needs.stage.outputs.version }}
+        run: |
+          set -euo pipefail
+          for mode in module pom; do
+            ./gradlew -p experiments/direct-binders checkDirectBinders --no-build-cache \
+              "-PtoolkitStagingRepo=$PWD/build/development-repo" "-PreleaseVersion=$VERSION" \
+              "-PexpectedManifestDigest=$DIGEST" "-PdirectMetadata=$mode" -PapiPython=python3 \
+              "-PdirectVerificationRun=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          done
+          python3 -B experiments/direct-binders/probe.py --check \
+            "$EXPECTED_SHA" "$VERSION" "$DIGEST" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: direct-binders
+          path: experiments/direct-binders/build/proof/*/report.json
+          if-no-files-found: error
 
   boot4-aot:
     needs: stage
@@ -596,7 +618,7 @@ jobs:
       - name: Prepare Gradle wrapper
         run: chmod +x ./gradlew
 
-      - name: Verify passive HTTP contracts on all Boot lines
+      - name: Verify passive Actuator and manual diagnostic contracts on all Boot lines
         shell: bash
         run: |
           set -euo pipefail

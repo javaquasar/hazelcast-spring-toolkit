@@ -20,9 +20,20 @@
             httpTestImplementation 'org.json:json:20250517'
             httpTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
         }
+        def absent = tasks.register('httpWithoutJCacheTest', Test) {
+            group = 'verification'
+            description = 'Checks manual diagnostics in a separate JVM without the JCache API.'
+            testClassesDirs = http.output.classesDirs
+            classpath = http.runtimeClasspath.filter { !it.name.startsWith('cache-api-') }
+            include '**/DiagnosticWithoutJCacheHttpTest.class'
+            systemProperty 'httpTest.bootLine', line
+            shouldRunAfter(tasks.named('test'))
+        }
         def contract = tasks.register('httpTest', Test) {
             group = 'verification'
-            description = 'Checks passive Actuator responses over loopback HTTP.'
+            description = 'Checks passive Actuator and manual diagnostic responses over loopback HTTP.'
+            dependsOn(absent)
+            exclude '**/DiagnosticWithoutJCacheHttpTest.class'
             testClassesDirs = http.output.classesDirs
             classpath = http.runtimeClasspath
             systemProperty 'httpTest.bootLine', line

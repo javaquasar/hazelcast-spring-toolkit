@@ -65,10 +65,18 @@ class MeterChecksTest(unittest.TestCase):
                               suites[module, f"{starter}.Boot{boot}HibernateMetricsContractTest"])
                 optional = suites[module, f"{config}.Boot{boot}OptionalCacheMetricsTest"]
                 self.assertIn("missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback", optional)
+                self.assertIn("diagnosticsBackOffWithoutJCacheManager", optional)
+                self.assertIn("diagnosticsSeeStarterCreatedManager", optional)
+                self.assertIn("diagnosticsAcceptApplicationManager", optional)
+                self.assertIn("excludingJCacheWithApiDoesNotSwitchToIMapOnly", optional)
+                self.assertEqual(boot != 4, "diagnosticsHonorToolkitExclusions" in optional)
                 self.assertIn("defaultClientExposesLiveIMapMetricsWithoutJCache", optional)
                 self.assertIn("nativeModeExposesLiveMetricsWithAndWithoutJCache", optional)
                 self.assertIn("backsOffByConcreteTypeUnderAnotherNameWithOrWithoutApi", optional)
                 methods = suites[module, f"{config}.Boot{boot}AutoConfigurationConditionTest"]
+                self.assertIn("diagnosticsRequireAnInstanceAndRespectUserController", methods)
+                self.assertEqual(boot == 3, "diagnosticsCompanionRequiresSingleClientEvenWithBothBeans" in methods)
+                self.assertEqual(boot != 4, "diagnosticFactoryRetainsDirectCallWithoutRegisteringTwice" in methods)
                 for method in ("clientModeStartsWithoutMicrometerCore",
                                "diagnosticControllerWorksWithoutMicrometerCore",
                                "clientNearCacheMetricsBinderRequiresExplicitOptIn",

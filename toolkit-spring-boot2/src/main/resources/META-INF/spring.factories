@@ -2,6 +2,7 @@ org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
   io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastToolkitAutoConfiguration,\
   io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastToolkitWithoutJCacheAutoConfiguration,\
   io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastJCacheAutoConfiguration,\
+  io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastDiagnosticsAutoConfiguration,\
   io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastNativeSpringCacheAutoConfiguration,\
   io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastHibernateL2AutoConfiguration,\
   io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastHibernateL2CustomizerAutoConfiguration,\

@@ -4,6 +4,18 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.54.0 milestone (in development)
+
+On Boot 2 and 3, enabling manual diagnostics without a JCache manager
+now leaves the controller unregistered instead of failing startup.
+This matches Boot 4. The maps route still requires a JCache manager.
+Applications that import individual configurations should check the
+[migration notes](upgrade-guide.md#manual-diagnostics-in-0540).
+The separate Near Cache metrics opt-in keeps its prerequisites.
+The [direct binder guide](micrometer-compatibility.md#using-binders-without-a-starter)
+lists the optional dependencies tested with Gradle metadata and POMs.
+No new transitive dependencies are required.
+
 ## 0.53.0 milestone (in development)
 
 Passive health and the toolkit summary now discard membership counts

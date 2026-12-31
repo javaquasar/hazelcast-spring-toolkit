@@ -1,0 +1,103 @@
+import groovy.json.JsonOutput
+import org.gradle.api.attributes.java.TargetJvmVersion
+
+plugins {
+    id 'java'
+}
+
+def stage = file(providers.gradleProperty('toolkitStagingRepo').get())
+def snapshot = providers.gradleProperty('releaseVersion').get()
+def digest = providers.gradleProperty('expectedManifestDigest').get()
+def python = providers.gradleProperty('apiPython').getOrElse('python')
+def mode = providers.gradleProperty('directMetadata').getOrElse('module')
+def verificationRun = providers.gradleProperty('directVerificationRun').orNull
+if (!(mode in ['module', 'pom'])) throw new GradleException('Expected -PdirectMetadata=module or pom')
+
+def toolkit = { name -> "io.github.javaquasar:hazelcast-toolkit-$name:$snapshot" }
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                url = stage.toURI()
+                metadataSources {
+                    if (mode == 'module') {
+                        gradleMetadata()
+                    } else {
+                        mavenPom()
+                        ignoreGradleMetadataRedirection()
+                    }
+                }
+            }
+        }
+        filter { includeGroup('io.github.javaquasar') }
+    }
+    mavenCentral()
+}
+
+def classpath = { String name, String usage, List requests ->
+    def cfg = configurations.create(name) {
+        canBeConsumed = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, usage))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+            attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
+        }
+    }
+    requests.each { dependencies.add(name, it) }
+    cfg
+}
+
+def common = [toolkit('metrics-spring'), 'com.hazelcast:hazelcast:5.7.0', 'org.springframework:spring-beans:6.2.0',
+              'io.micrometer:micrometer-core:1.12.13']
+def jcache = ['javax.cache:cache-api:1.1.1']
+def runtime = [toolkit('runtime')]
+def hibernate = ['org.hibernate.orm:hibernate-core:6.6.33.Final',
+                 'org.hibernate.orm:hibernate-jcache:6.6.33.Final', 'com.h2database:h2:2.3.232']
+def graphs = [:]
+[neither: [], jcache: jcache, runtime: runtime, both: jcache + runtime,
+ hibernate: jcache + runtime + hibernate].each { name, extra ->
+    graphs["${name}Compile".toString()] = classpath("${name}Compile", Usage.JAVA_API, common + extra)
+    graphs["${name}Runtime".toString()] = classpath("${name}Runtime", Usage.JAVA_RUNTIME, common + extra)
+}
+
+def inventory = { cfg ->
+    def jars = cfg.resolvedConfiguration.resolvedArtifacts
+    if (cfg.files != (jars*.file as Set)) throw new GradleException("Extra files on $cfg.name")
+    def metrics = cfg.incoming.resolutionResult.allComponents.find { component ->
+        component.id instanceof ModuleComponentIdentifier && component.id.group == 'io.github.javaquasar' &&
+                component.id.module == 'hazelcast-toolkit-metrics-spring'
+    }
+    def api = cfg.name.endsWith('Compile')
+    def expected = mode == 'module' ? (api ? 'apiElements' : 'runtimeElements') : (api ? 'compile' : 'runtime')
+    def selected = metrics == null ? [] : metrics.variants*.displayName
+    if (selected != [expected]) throw new GradleException("Expected $expected on $cfg.name, selected $selected")
+    def artifacts = jars.collect { jar ->
+        if (!(jar.id.componentIdentifier instanceof ModuleComponentIdentifier) || jar.extension != 'jar' || jar.classifier) {
+            throw new GradleException("Not an unclassified repository JAR: $jar.id")
+        }
+        [gav: jar.moduleVersion.id.toString(), file: jar.file.absolutePath]
+    }
+    [metricsVariant: selected[0], artifacts: artifacts]
+}
+
+def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+def controls = tasks.register('verifyDirectBinderControls', Exec) {
+    commandLine python, '-B', 'test_probe.py'
+}
+tasks.register('checkDirectBinders', Exec) {
+    group = 'verification'
+    dependsOn controls
+    def output = layout.buildDirectory.dir("proof/$mode")
+    doFirst {
+        def dir = output.get().asFile
+        dir.mkdirs()
+        def inputs = new File(dir, 'inputs.json')
+        new File(dir, 'report.json').setText('{"phase":"resolving"}\n', 'UTF-8')
+        def config = [version: snapshot, repo: stage.absolutePath, stage: digest, metadata: mode, verificationRun: verificationRun,
+                      run: UUID.randomUUID().toString(), jdk: jdk.get().metadata.installationPath.asFile.absolutePath,
+                      graphs: graphs.collectEntries { name, cfg -> [(name): inventory(cfg)] }]
+        inputs.setText(JsonOutput.toJson(config), 'UTF-8')
+        commandLine python, '-B', 'probe.py', inputs.absolutePath
+    }
+}

@@ -3,7 +3,7 @@
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.53.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.54.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release.
 
 In a disposable Gradle consumer with the matching Boot and Hazelcast
@@ -11,7 +11,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.53.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.54.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit
@@ -131,6 +131,39 @@ to check the candidate separately. They do not compare historical meter or
 HTTP behavior in this rehearsal, and healthy startup with a data member
 does not prove lite-only refusal. Do not invoke active diagnostics as a
 parity check.
+
+## Manual diagnostics in 0.54.0
+
+On Boot 2 and 3, a missing `javax.cache.CacheManager` no longer causes
+startup to fail just because manual diagnostics are enabled. As on
+Boot 4, the controller is absent instead. If you previously relied on
+that failure, check for the `hzToolkitMetricsController` bean or verify
+the [maps route](actuator-operations.md#when-the-maps-route-is-missing)
+in a protected environment. The opt-in remains off by default.
+This does not relax the combined Near Cache binder's requirements.
+
+Normal Boot auto-configuration needs no import changes. Importing only
+`HazelcastToolkitAutoConfiguration` on Boot 2 or 3 no longer registers
+the controller. Prefer normal Boot discovery: the companion is internal
+and checks both beans after JCache configuration. For a manually wired
+application that **always supplies both beans**, the original public
+method remains callable. An explicit configuration can use it like this:
+
+```java
+@Bean
+@ConditionalOnProperty(name = "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled",
+                       havingValue = "true")
+HzToolkitMetricsController hzToolkitMetricsController(
+        HazelcastToolkitAutoConfiguration toolkit, javax.cache.CacheManager manager,
+        HazelcastInstance instance) {
+    return toolkit.hzToolkitMetricsController(manager, instance);
+}
+```
+
+This explicit application bean requires both inputs when enabled.
+Do not add it to applications using automatic discovery. The Boot 2/3
+companion respects exclusions of the original configuration. No new
+diagnostic route or map-only fallback is enabled.
 
 ## Passive readiness in 0.53.0
 

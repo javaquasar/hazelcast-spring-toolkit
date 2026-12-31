@@ -152,11 +152,7 @@ public class HazelcastToolkitAutoConfiguration extends HazelcastToolkitBeans {
         return super.hzListenersAutoRegistrar(hazelcastInstance, beanFactory);
     }
 
-    @Bean
-    @ConditionalOnBean(HazelcastInstance.class)
-    @ConditionalOnClass({HzToolkitMetricsController.class, CacheManager.class})
-    @ConditionalOnProperty(prefix = "hazelcast.toolkit.metrics.diagnostic-endpoint", name = "enabled", havingValue = "true")
-    @ConditionalOnMissingBean
+    /** Retained for direct callers. Spring registers diagnostics after JCache configuration. */
     public HzToolkitMetricsController hzToolkitMetricsController(CacheManager cacheManager,
                                                                  HazelcastInstance hazelcastInstance) {
         return new HzToolkitMetricsController(cacheManager, hazelcastInstance);

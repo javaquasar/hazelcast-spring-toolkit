@@ -11,6 +11,7 @@ import com.hazelcast.map.IMap;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties.SpringCache.Mode;
 import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HazelcastNearCacheMetricsBinder;
+import io.github.javaquasar.hazelcast.toolkit.metrics.spring.HzToolkitMetricsController;
 import io.github.javaquasar.hazelcast.toolkit.metrics.test.MeterContract;
 import io.github.javaquasar.hazelcast.toolkit.spring.cache.HazelcastJCacheManagerFactory;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public abstract class OptionalCacheMetricsTestSupport {
     private static final String MODE = "hazelcast.toolkit.spring-cache.mode=";
     private static final String ENABLED = "hazelcast.toolkit.metrics.enabled=true";
+    private static final String DIAGNOSTICS = "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true";
     private static final String EXCLUDE = "spring.autoconfigure.exclude=";
     private static final String ADAPTER = "org.springframework.cache.jcache";
     private static final String API = "javax.cache";
@@ -247,6 +249,54 @@ public abstract class OptionalCacheMetricsTestSupport {
                 assertThat(context.getBean(HazelcastInstance.class)).isSameAs(client);
             }, API);
         }
+    }
+
+    @Test
+    protected void diagnosticsBackOffWithoutJCacheManager() {
+        var excluded = starter.withPropertyValues(EXCLUDE + jcacheConfiguration.getName(), DIAGNOSTICS);
+        for (var runner : List.of(excluded, excluded.withBean("springOnly",
+                org.springframework.cache.CacheManager.class, ConcurrentMapCacheManager::new))) {
+            runner.run(context -> {
+                assertThat(context).hasNotFailed().hasSingleBean(HazelcastInstance.class)
+                        .doesNotHaveBean(CacheManager.class).doesNotHaveBean(HzToolkitMetricsController.class);
+                assertThat(context.getBean(HazelcastInstance.class)).isSameAs(client);
+            });
+        }
+    }
+
+    @Test
+    protected void diagnosticsAcceptApplicationManager() {
+        try (var manager = HazelcastJCacheManagerFactory.create(client, HzToolkitProperties.Instance.Mode.CLIENT)) {
+            starter.withPropertyValues(DIAGNOSTICS, EXCLUDE + jcacheConfiguration.getName())
+                    .withBean("applicationJCache", CacheManager.class, () -> manager)
+                    .run(context -> {
+                        assertThat(context).hasNotFailed().doesNotHaveBean("jCacheManager")
+                                .hasSingleBean(HzToolkitMetricsController.class).hasBean("hzToolkitMetricsController");
+                        assertThat(context.getBean(CacheManager.class)).isSameAs(manager);
+                    });
+        }
+    }
+
+    protected final void assertDiagnosticsHonorToolkitExclusions() {
+        for (var runner : List.of(starter.withPropertyValues(EXCLUDE + toolkitConfiguration.getName()),
+                annotationExcluded)) {
+            try (var manager = HazelcastJCacheManagerFactory.create(client, HzToolkitProperties.Instance.Mode.CLIENT)) {
+                runner.withPropertyValues(DIAGNOSTICS)
+                        .withBean("applicationJCache", CacheManager.class, () -> manager)
+                        .run(context -> assertThat(context).hasNotFailed().hasSingleBean(CacheManager.class)
+                                .hasSingleBean(HazelcastInstance.class).doesNotHaveBean(HzToolkitProperties.class)
+                                .doesNotHaveBean(HzToolkitMetricsController.class));
+            }
+        }
+    }
+
+    @Test
+    protected void diagnosticsSeeStarterCreatedManager() {
+        starter.withPropertyValues(DIAGNOSTICS).run(context -> {
+            assertBoundManager(context);
+            assertThat(context).hasSingleBean(HzToolkitMetricsController.class)
+                    .hasBean("hzToolkitMetricsController").doesNotHaveBean(BINDER);
+        });
     }
 
     @Test

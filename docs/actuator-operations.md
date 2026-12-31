@@ -140,7 +140,7 @@ the direct component still returns status. When both are hidden by
 control test for an application's authentication or proxy configuration.
 
 Run from the root with Java 17 (Bash). The HTTP suites need neither
-Docker nor a live cluster. Run before staging, since clean removes the
+Docker nor an external cluster. Run before staging, since clean removes the
 local development repository.
 
 ```bash
@@ -151,9 +151,12 @@ python3 -B scripts/test_http_checks.py
 python3 -B scripts/check_http_tests.py
 ```
 
-The tests use a borrowed Hazelcast double, the actual starter adapters,
-servlet server and JSON serializer. JCache provider creation is excluded
-only in these fixtures. Ordinary `test` and the staged consumer grid
+The 105 passive cases use a borrowed Hazelcast double, the actual starter
+adapters, servlet server and JSON serializer. They exclude JCache provider
+creation. The 18 separate [manual diagnostics](#when-the-maps-route-is-missing)
+cases start an isolated member and seed a map. Six of those cases run in
+`httpWithoutJCacheTest`, a dependency of `httpTest`, with the JCache API
+removed from the JVM classpath. Ordinary `test` and the staged consumer grid
 cover different paths. The dedicated suites run under `check` and in
 the 5.7 baseline; see the [workflow](../.github/workflows/hazelcast-compatibility.yml).
 
@@ -247,6 +250,42 @@ GET /hz-toolkit/hz/maps
 GET /hz-toolkit/hz/map/near-stats/{mapName}
 GET /hz-toolkit/hz/jcache/near-stats/{cacheName}
 ```
+
+### When the maps route is missing
+
+The starter registers these routes on one controller. Even the IMap
+listing requires a `javax.cache.CacheManager` bean as well as a
+`HazelcastInstance`. A Spring `org.springframework.cache.CacheManager`
+alone does not satisfy the JCache parameter. Changing Actuator exposure
+does not enable these routes.
+
+From 0.54.0-SNAPSHOT, all three starters skip the controller if either
+bean is absent. With ordinary auto-configuration, an excluded JCache
+configuration and no manager now give a running service with a 404
+instead of the earlier Boot 2/3 startup failures. See the
+[manual import guidance](upgrade-guide.md#manual-diagnostics-in-0540).
+Enabling combined Near Cache metrics separately still requires a
+manager when the JCache API is present.
+
+For comparison, these are **pre-fix** results with diagnostics enabled
+for `GET /hz-toolkit/hz/maps` on local 0.53.0-SNAPSHOT JARs, Java 17 and
+Hazelcast 5.7.0. Each servlet application used a supplied member and a
+test map. The successful responses included that map's name.
+
+| JCache setup | Boot 2.7.18 | Boot 3.5.7 | Boot 4.0.0 |
+|---|---|---|---|
+| API absent | 404 | 404 | 404 |
+| API present, toolkit JCache auto-configuration excluded, no JCache manager bean | Startup fails | Startup fails | 404 |
+| API present, auto-configuration excluded, application supplies the manager | 200 | 200 | 200 |
+| Toolkit creates the manager | 200 | 200 | 200 |
+
+If startup fails with `NoSuchBeanDefinitionException` for
+`javax.cache.CacheManager`, check whether the application excludes
+`HazelcastJCacheAutoConfiguration`. If JCache is intentionally absent,
+leave manual diagnostics disabled. If the route is needed, verify that
+the intended JCache manager is available before enabling it.
+These are local observations, not results from the passive Actuator
+suite or a guarantee about application security filters.
 
 ## Which Surface To Use?
 
