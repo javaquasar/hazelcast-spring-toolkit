@@ -1,10 +1,11 @@
 # Unreleased Changes
 
 These are development milestones, not a list of published artifacts.
-When preparing a combined release, include all relevant entries since the
-last version verified on Maven Central.
+The [combined 0.55.0 candidate](releases/v0.55.0.md) covers 0.18.0 through
+0.55.0 since the last verified release, 0.17.0. Retain the entries below
+until publication and consumer checks are complete.
 
-## 0.55.0 milestone (in development)
+## 0.55.0 milestone (merged without release)
 
 The [approved support policy](support-policy.md) retains Boot 2 as
 Legacy and treats Boot 3 and 4 as Primary JVM targets. The tested

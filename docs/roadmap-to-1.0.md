@@ -20,8 +20,9 @@ corrected passive health across reconnects. [PR #59](plan-0.54.0.md#merge-and-ci
 aligned manual diagnostics across starters, verified standalone metrics
 and recorded adapter differences. The maintainer then approved the
 [compatibility policy](#approved-compatibility-policy) in full.
-Stage C remains open. [0.55.0](plan-0.55.0.md#local-verification)
-implements verification of the decision. See the
+The maintainer accepted [Stage C](#stage-c-exit-assessment) after
+[PR #60](plan-0.55.0.md#merge-and-ci). The [combined 0.55.0 candidate](#combined-0550-candidate)
+is in preparation. Stage D has not started. See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
 
@@ -72,8 +73,8 @@ implements verification of the decision. See the
 | [0.52.0](plan-0.52.0.md) (C, merged) | Know which settings an IDE advertises and what a starter actually applies | Reviewed metadata additions, corrected member eviction guidance and verified defaults and client precedence across nine packaged combinations. |
 | [0.53.0](plan-0.53.0.md) (C, merged) | Avoid a false ready signal across a reconnect and preserve operator expectations | Rejected interrupted membership observations, verified recovery and checked passive HTTP fields, startup warnings and meter identities on all three Boot lines. |
 | [0.54.0](plan-0.54.0.md) (C, merged) | Start without a JCache manager when only manual diagnostics are requested | Verified startup and the maps route with and without a manager, checked standalone binder dependencies and documented intentional adapter differences. |
-| [0.55.0](plan-0.55.0.md) (C, in development) | Know which upgrades require migration and which combinations are tested | Checked the JVM matrix and scanner retention; rehearsed SemVer decisions and the removal window without changing runtime behavior. |
-| Before 1.0 | Review Stage C results and decide whether to freeze contracts | Reproducible evidence for each supported target and explicit experimental exclusions |
+| [0.55.0](plan-0.55.0.md) (C, merged) | Know which upgrades require migration and which combinations are tested | Checked the JVM matrix and scanner retention; rehearsed SemVer decisions and the removal window without changing runtime behavior. |
+| Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
 Keep each change independently testable. Move changes that alter defaults or require migration
@@ -692,12 +693,64 @@ stable contract. It does not declare the current snapshot stable.
 
 ## 0.55.0 | Compatibility policy verification
 
-**Stage C, in development, not released.** The [local checks](plan-0.55.0.md#local-verification)
+**Stage C, merged without release.** The [PR #60 checks](plan-0.55.0.md#merge-and-ci)
 bind a reviewed no-change decision to the API, configuration, behavior
 and consumer reports for the same candidate. Synthetic controls reject
 an insufficient version bump, a changed default presented as compatible
 and premature scanner removal. Neither a passing policy check nor a
 merge closes Stage C or authorizes Stage D or publication.
+
+## Stage C exit assessment
+
+**Complete.** The maintainer accepted the results of milestones
+0.51.0 through 0.55.0 after PR #60 and approved preparing a single
+combined 0.55.0 release without publication.
+The assessment covers main `60c43761ad5a627f7a50edf5d0ab97bc66d1013b`.
+The independent contract review and release-readiness review considered
+different questions: the exit criteria below are met, but this commit
+is a development snapshot, not a publishable candidate.
+
+| Exit criterion | Evidence and limits |
+|---|---|
+| Java API, unchanged binaries and rebuilds | [API review](java-api-compatibility.md) covered 79 cumulative findings across ten modules relative to 0.17.0. [Upgrade rehearsals](plan-0.55.0.md#merge-and-ci) passed on all three starters. Caller probes cover selected entry points, not all downstream applications. |
+| Configuration and operations | [Metadata review](configuration-compatibility.md) distinguished 37 advisory differences from runtime behavior. [Operational tests](plan-0.53.0.md#merge-and-ci) cover reconnects, passive HTTP and meter identity. |
+| Optional dependencies and adapter duplication | [Adapter review](library-audit.md#stage-c-adapter-review-after-pr-58) explains the retained differences. [Direct binder tests](plan-0.54.0.md#merge-and-ci) passed with module metadata and POMs. Boot 2/3 manual imports require a migration review even when the Java factory still links. |
+| Support, exclusions and deprecation | The [support policy](support-policy.md) names the JVM combinations, conditional Hazelcast Spring 5.6.0 exclusion, experimental recipes and scanner retention through 1.x. There is no removal clock. |
+
+**Consumer risk.** Importing only `HazelcastToolkitAutoConfiguration`
+on Boot 2/3 no longer registers the diagnostic controller. Without a
+JCache manager, enabled diagnostics no longer fail startup. Use normal
+Boot discovery or follow the [manual migration](upgrade-guide.md#manual-diagnostics-in-0540).
+Both changes belong in the [cumulative release notes](releases/v0.55.0.md).
+
+**Decision boundaries.** Completing C does not freeze the public API.
+Before a freeze, designate the protected promises explicitly. The
+snapshot fingerprints and synthetic stable-version cases do not prove
+exhaustive compatibility. Final signed payloads, direct upgrade and
+rollback remain separate distribution checks. No Stage D work or
+publication is authorized by this assessment.
+
+### Combined 0.55.0 candidate
+
+The [combined candidate](releases/v0.55.0.md) covers the 38 development milestones
+from 0.18.0 through 0.55.0 since [0.17.0](release-registry.md).
+Use the ordinary main-based path, without intermediate tags or historical
+branches. Keep all [unreleased entries](unreleased.md) until publication
+and consumer verification are complete.
+On 2026-12-31 all ten public module metadata files still listed 0.17.0
+as the release. Its public version directories contained 500 files.
+The [optimized inventory](release-publishing.md#central-zip-inventory)
+projects 300 versioned files plus 50 repository metadata files. This is
+not the measured [Portal usage](https://central.sonatype.org/publish/maven-central-publishing-limits/).
+
+Do not tag the assessed snapshot. Review the final version and cumulative
+notes together, then verify a signed dry run on the exact final main
+revision before seeking upload approval. Compatibility
+uses snapshot coordinates, so check the actual final artifacts separately.
+At assessment time the 20 public 0.55.0 POM and JAR paths returned 404
+and neither the release tag nor the upload reservation existed. Repeat
+those checks and verify live limits and pending Portal deployments
+before any separately approved upload. See the [checklist](release-confidence-checklist.md).
 
 ## Approved stages to 1.0.0
 
@@ -711,8 +764,8 @@ a promise of a separate release. Assign new versions only after approval.
 |---|---|---|
 | A. Safe startup and operation (complete) | A Spring context owns only its own member. An offline client cannot appear ready just because monitoring started late. Failed metrics registration is retriable. | Prove collision handling, close and failed refresh, offline startup and recovery, and retry without missing or duplicate meters across starters. Document migration for intentional sharing. |
 | B. Predictable cache reads (complete) | A runnable application demonstrates tenant-safe keys, updates and eviction, bounded reads and when to bypass Near Cache. | Verify native and JCache modes, tenant isolation, a disconnected reader and an uncached control. Document freshness limits. Distinguish absence, timeout and offline without implicit write replay or new defaults. |
-| C. Stable contracts (in progress) | Consumers know which Java types, settings, diagnostics and integrations are stable and how to upgrade. | Review API and metadata differences, optional dependencies, adapter duplication, support tiers and deprecations. Rehearse unchanged binaries and rebuilds. Document supported versions, exclusions and migration windows before freezing contracts. |
-| D. Release candidate and 1.0 decision (after C) | Consumers can reproduce the direct upgrade and rollback with the intended artifacts. | Meet the [release criteria](#100--release-criteria) and [distribution checks](library-audit.md#distribution). Review the cumulative changes, final payloads, upgrade evidence and rollback. Stop on unresolved ownership, readiness or upgrade failures. |
+| C. Stable contracts (complete) | Consumers know which Java types, settings, diagnostics and integrations are stable and how to upgrade. | Review API and metadata differences, optional dependencies, adapter duplication, support tiers and deprecations. Rehearse unchanged binaries and rebuilds. Document supported versions, exclusions and migration windows before freezing contracts. |
+| D. Release candidate and 1.0 decision (not started) | Consumers can reproduce the direct upgrade and rollback with the intended artifacts. | Meet the [release criteria](#100--release-criteria) and [distribution checks](library-audit.md#distribution). Review the cumulative changes, final payloads, upgrade evidence and rollback. Stop on unresolved ownership, readiness or upgrade failures. |
 
 Keep regression tests, runnable examples and upgrade notes with each
 change. Decide on a public checkpoint separately. No tag, upload or

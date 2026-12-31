@@ -10,12 +10,14 @@ Use a Java 17 JDK, the Gradle wrapper and Python 3.10+ (standard library).
 Use `-PapiPython=python3` if needed. Run from a clean snapshot checkout:
 
 ```sh
-./gradlew apiCompatibilityFixtures
-./gradlew clean stageCompatibility
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+version="${version%-SNAPSHOT}-SNAPSHOT"
+./gradlew apiCompatibilityFixtures "-PreleaseVersion=$version"
+./gradlew clean stageCompatibility "-PreleaseVersion=$version"
 digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
-./gradlew apiCompatibilityReport "-PexpectedManifestDigest=$digest"
+./gradlew apiCompatibilityReport "-PreleaseVersion=$version" "-PexpectedManifestDigest=$digest"
 sha256sum build/reports/api-compatibility/findings.json > build/findings.sha256
-./gradlew apiCompatibilityReview "-PexpectedManifestDigest=$digest" --offline --rerun-tasks
+./gradlew apiCompatibilityReview "-PreleaseVersion=$version" "-PexpectedManifestDigest=$digest" --offline --rerun-tasks
 sha256sum --check build/findings.sha256
 ```
 

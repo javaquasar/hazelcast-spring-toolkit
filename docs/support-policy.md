@@ -6,7 +6,9 @@ This decision is not a removal notice or a freeze of the current
 development API. Evidence: main
 `55c80c5f0a4ffb9c9bb4c6ace83f13c3ab3e65a6` after
 [PR #59](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/59).
-[Stage C](roadmap-to-1.0.md#approved-stages-to-100) remains open.
+After [PR #60](plan-0.55.0.md#merge-and-ci), the maintainer accepted
+the [Stage C results](roadmap-to-1.0.md#stage-c-exit-assessment).
+This did not authorize a 1.0 contract freeze or publication.
 
 An application owner needs to know whether a tested dependency combination
 is a supported upgrade target, which behavior can change and how much

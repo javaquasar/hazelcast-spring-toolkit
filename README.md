@@ -38,7 +38,8 @@ Spring Boot gives you the foundation.
 ## Quick Start
 
 Use Java 17 and **one** starter matching your application's Boot line.
-The versions below describe the development snapshot, not a Central release.
+The versions below describe the tested JVM combinations. Compatibility
+checks use a local snapshot even when the checkout has a final version.
 
 | Spring Boot BOM | Toolkit starter (group `io.github.javaquasar`) |
 |---|---|
@@ -83,11 +84,13 @@ resolves them from that stage. No signing or deployment is involved.
 
 ```bash
 set -euo pipefail
-./gradlew stageCompatibility
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+version="${version%-SNAPSHOT}-SNAPSHOT"
+./gradlew stageCompatibility "-PreleaseVersion=$version"
 python3 -B experiments/maven-consumer/verify.py --minimal-only --profiles boot3 \
   --repo build/development-repo --manifest build/consumer-manifest.json \
   --digest "$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)" \
-  --version "$(sed -n 's/^version=//p' gradle.properties)" --revision "$(git rev-parse HEAD)"
+  --version "$version" --revision "$(git rev-parse HEAD)"
 ```
 
 A successful run produces a passing Gradle test or a `boot3: passed`
@@ -135,6 +138,9 @@ See the [compatibility matrix](docs/compatibility-matrix.md) for
 [older Hazelcast versions](docs/compatibility-matrix.md#selecting-an-older-runtime)
 and the [upgrade guide](docs/upgrade-guide.md) for 0.17.0, historical
 Micrometer requirements and the Boot 2 logging migration.
+The [combined 0.55.0 release notes](docs/releases/v0.55.0.md) describe
+the candidate upgrade from 0.17.0, including changes to manual diagnostics.
+Check the [release registry](docs/release-registry.md) for verified availability.
 
 ### Companion Dependencies in Real Consumer Apps
 

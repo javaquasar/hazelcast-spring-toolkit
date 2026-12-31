@@ -12,12 +12,14 @@ the Java comparison; no Python packages or japicmp needed for metadata).
 From the repository root on a development snapshot:
 
 ```sh
-./gradlew metadataFixtures
-./gradlew clean stageCompatibility
+version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+version="${version%-SNAPSHOT}-SNAPSHOT"
+./gradlew metadataFixtures "-PreleaseVersion=$version"
+./gradlew clean stageCompatibility "-PreleaseVersion=$version"
 digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
-./gradlew metadataReport "-PexpectedManifestDigest=$digest"
+./gradlew metadataReport "-PreleaseVersion=$version" "-PexpectedManifestDigest=$digest"
 sha256sum build/reports/configuration-metadata/findings.json > build/findings.sha256
-./gradlew metadataReport "-PexpectedManifestDigest=$digest" --offline --rerun-tasks
+./gradlew metadataReport "-PreleaseVersion=$version" "-PexpectedManifestDigest=$digest" --offline --rerun-tasks
 sha256sum --check build/findings.sha256
 ./gradlew :toolkit-runtime:test --tests '*SpringConfigurationMetadataTest'
 for boot in 2 3 4; do

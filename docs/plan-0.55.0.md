@@ -1,8 +1,8 @@
 # 0.55.0 plan: compatibility policy verification
 
-**Stage C, implemented locally, not released.** The maintainer
+**Stage C, merged without release.** The maintainer
 approved the [full policy](support-policy.md). See the
-[local verification](#local-verification) and remaining CI checks.
+[local verification](#local-verification) and [merge evidence](#merge-and-ci).
 See the [roadmap decision](roadmap-to-1.0.md#approved-compatibility-policy).
 Base: main `55c80c5f0a4ffb9c9bb4c6ace83f13c3ab3e65a6` after
 [PR #59](plan-0.54.0.md#merge-and-ci). The branch targets
@@ -217,8 +217,33 @@ the snapshot nor a successful run starts a scanner removal clock.
 | API and configuration | The existing review accepted 79 cumulative Java findings. All 37 metadata observations were advisory. Offline repeats preserved both findings files. |
 | Aggregate | Verified 25 named source-test observations and all consumer reports. Substituting the observation run, metadata run, API status, upgrade version, Maven profile or Gradle stage independently failed and left an incomplete result. |
 
-This is local evidence, not a GitHub Actions run. PR checks, including
-the independent native builds and JMH smoke, remain outstanding.
+These results predate the implementation commit. They are not the
+evidence for the PR head or for final release coordinates.
+
+## Merge and CI
+
+[PR #60](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/60)
+merged into main as `60c43761ad5a627f7a50edf5d0ab97bc66d1013b`.
+Its tree matched the tested head `6eafd0f16566ad489cf2ba9ee0ff2842d20a5952`.
+All 33 checks passed. The read-only GitHub monitor (`gpt-6.2-sol`, low)
+verified both automatic workflows on their first attempts.
+
+- [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53015620097):
+  `all-tests` passed in 11m 21s, including Docker routing and 10 tracing tests.
+- [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53015620049):
+  three tracing reports each recorded ten passes without skips. The separate
+  Docker proof, 22 JMH smoke cases, Boot 4 AOT/native checks and independent
+  catalog comparison passed.
+- [Policy report](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53015620049/artifacts/18350762516):
+  `53015620049-1` matched the head. It recorded `complete` and
+  `no-protected-change` against the previous development snapshot,
+  with 25 named observations (12 diagnostics, six health, two meter,
+  three settings and two wiring cases), nine Gradle cells, three Maven
+  profiles and three upgrade pairs. This does not classify the cumulative
+  upgrade from 0.17.0 as behaviorally identical.
+
+See the [Stage C assessment](roadmap-to-1.0.md#stage-c-exit-assessment).
+No tag, upload or publication followed the merge.
 
 ## Ownership and exit
 
@@ -233,9 +258,7 @@ missing matrix evidence, stale decisions, ambiguous HTTP ownership,
 failure diagnostics and a duplicate download path. The fixes were
 checked locally. Token usage unknown.
 
-Ready for Stage C review only when every approved rule has a named
-positive and negative control or an explicit manual review requirement,
-all protected changes have migration guidance, and no existing gate
-has weakened. Report unresolved evidence rather than claiming stability.
-Stage C completion, any contract freeze and publication remain separate
-maintainer decisions.
+The maintainer accepted [Stage C](roadmap-to-1.0.md#stage-c-exit-assessment)
+after reviewing the controls, manual decisions and migration risks.
+The [combined release](releases/v0.55.0.md) is a separate preparation
+step. This decision does not freeze contracts or authorize publication.
