@@ -15,11 +15,15 @@ sequential route following the [library audit](library-audit.md) and
 accepted [Stage B](plan-0.50.0.md#merge-and-stage-b-decision) after PR #55.
 Stage C began with [Java API review and upgrade evidence](plan-0.51.0.md#merge-and-ci)
 in PR #56. [PR #57](plan-0.52.0.md#merge-and-ci) checked configuration
-metadata against effective settings. The [current plan](plan-0.53.0.md)
-covers operational contracts within Stage C. See the
+metadata against effective settings. [PR #58](plan-0.53.0.md#merge-and-ci)
+corrected passive health across reconnects. Stage C remains open.
+The maintainer approved four related items for 0.54.0: align manual
+diagnostic registration with Boot 4, test startup and HTTP behavior,
+verify direct metrics dependencies without expanding the graph, and
+record adapter duplication without a broad refactor. See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval). Delivery history through
-0.52.0 is separate from the plan below.
+0.53.0 is separate from the planned work below.
 
 ## Delivery order
 
@@ -66,7 +70,8 @@ covers operational contracts within Stage C. See the
 | [0.50.0](plan-0.50.0.md) (B, merged) | Choose a read route after missed invalidations | Verified a separate bounded reader, compared local expiry and documented the limits of provider reconciliation. |
 | [0.51.0](plan-0.51.0.md) (C, merged) | Know which Java API changes affect an upgrade from 0.17.0 | Reviewed the reported changes and verified constructor selection with unchanged bytecode and rebuilt callers. |
 | [0.52.0](plan-0.52.0.md) (C, merged) | Know which settings an IDE advertises and what a starter actually applies | Reviewed metadata additions, corrected member eviction guidance and verified defaults and client precedence across nine packaged combinations. |
-| [0.53.0](plan-0.53.0.md) (C, in development) | Avoid a false ready signal across a reconnect and preserve operator expectations | Reject interrupted membership observations, verify recovery and check passive HTTP fields, startup warnings and meter identities on all three Boot lines. |
+| [0.53.0](plan-0.53.0.md) (C, merged) | Avoid a false ready signal across a reconnect and preserve operator expectations | Rejected interrupted membership observations, verified recovery and checked passive HTTP fields, startup warnings and meter identities on all three Boot lines. |
+| [0.54.0](plan-0.54.0.md) (C, in development) | Start without a JCache manager when only manual diagnostics are requested | Verify controller absence and recovery with a manager, exercise the maps route, check standalone binder dependencies and record which adapter differences to preserve. |
 | Before 1.0 | Decide compatibility, multi-cluster and AOT scope | A support decision and reproducible evidence for each target |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -638,13 +643,25 @@ Runtime defaults and the experimental status of multi-client are unchanged.
 
 ## 0.53.0 | Operational contracts
 
-**Stage C, in development.** The [audit](library-audit.md) calls for checking
-diagnostics, HTTP fields and meter names and tags. Start with the
-[interrupted membership read](plan-0.53.0.md#interrupted-membership-read):
-reconnecting before the call returns must not validate the old counts.
-Prove recovery on a fresh observation. Keep the existing exposure,
-logging and meter defaults. Optional dependencies, adapter duplication,
-support tiers and migration windows remain open within C. No Stage D work.
+**Stage C, merged without release.** [PR #58](plan-0.53.0.md#merge-and-ci)
+invalidates a passive observation interrupted by a disconnect even if
+the client reconnects before the call returns. A fresh observation can
+recover immediately. Exposure, logging and meter defaults did not change.
+Optional dependencies, adapter duplication, support tiers, deprecations
+and migration windows remain open within C.
+
+## 0.54.0 | Optional diagnostics and direct metrics
+
+**Stage C, in development.** The maintainer accepted all four
+items after the [adapter review](library-audit.md#stage-c-adapter-review-after-pr-58).
+The [local checks](plan-0.54.0.md#local-verification) confirm that Boot
+2, 3 and 4 omit the controller without a JCache manager and list maps
+with either a supplied or starter-created manager. Boot 2/3 public
+factory methods remain callable; [manual imports](upgrade-guide.md#manual-diagnostics-in-0540)
+need review. Standalone binder checks cover both Gradle metadata and
+POMs without new direct dependencies. The adapter differences remain
+documented without consolidating starters. Support tiers, deprecations and migration
+windows remain open. No Stage D or publication decision.
 
 ## Approved stages to 1.0.0
 

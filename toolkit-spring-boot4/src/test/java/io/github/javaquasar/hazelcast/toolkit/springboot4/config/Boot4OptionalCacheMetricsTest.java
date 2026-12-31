@@ -15,7 +15,7 @@ class Boot4OptionalCacheMetricsTest extends OptionalCacheMetricsTestSupport {
     @ImportAutoConfiguration({
             HazelcastToolkitAutoConfiguration.class,
             HazelcastJCacheAutoConfiguration.class, HazelcastNativeSpringCacheAutoConfiguration.class,
-            HazelcastHibernateL2AutoConfiguration.class
+            HazelcastHibernateL2AutoConfiguration.class, HazelcastDiagnosticsAutoConfiguration.class
     })
     static class Starter {
     }

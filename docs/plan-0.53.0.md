@@ -1,6 +1,6 @@
 # 0.53.0 plan: operational contracts across a reconnect
 
-**Status: in development, not released.** This is part of
+**Status: merged without release. Stage C remains open.** This is part of
 [Stage C](roadmap-to-1.0.md#approved-stages-to-100), within the
 [configuration and operations review](library-audit.md#architecture-and-compatibility).
 Base: main `abddf01c913dbce3d2791a8ff6b2c90eaaca01bd` after
@@ -246,7 +246,8 @@ startup checks, shared contracts, workflow and final verification.
 Independent review (`gpt-6.3-astra`, high) accepted the concurrency fix
 and identified two gaps in CI: missing workflow paths and missing checks
 for the Boot 3 concurrency tests. Both were corrected and reviewed again.
-Use a separate read-only GitHub monitor only if a PR is requested.
+The read-only GitHub monitor (`gpt-6.2-sol`, low) checked the PR runs
+and their tracing, Docker and benchmark evidence.
 
 ## Local verification
 
@@ -311,6 +312,29 @@ unchanged and recompiled callers, negative compilation controls and the
 Boot 3 scanner case. Both callers on each Boot line retained identical
 class bytes after recompilation. The logging checks passed with Gradle
 module metadata and with POM-only resolution.
+
+## Merge and CI
+
+[PR #58](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/58)
+merged as `0fc1be7128552a75f90e31635d0d43fa4b4b8921`. Its Git tree
+matched reviewed head `e78169439e9a99aba89a0899a0e234ed39d38061`.
+All 32 checks passed on the first attempt, including
+[CodeQL](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52883570779)
+and [Release tooling](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52883573330).
+
+[Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52883573274)
+passed the 105 passive HTTP cases and the startup, interrupted-read
+and meter checks. All nine Gradle cells (483 cases), Maven (29 variants,
+135 launches), three upgrade pairs and both logging modes passed.
+Java API and metadata findings matched the local results after newline
+normalization. AOT, two native catalog builds, their comparison and
+the 22-case JMH smoke passed.
+
+Compatibility produced three tracing reports and
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/52883573339)
+produced a separate fourth. Each recorded ten passing tests on the PR
+head. Both workflows confirmed Docker mapped-address routing. No tag
+or publication followed the merge.
 
 ## Scope limits
 

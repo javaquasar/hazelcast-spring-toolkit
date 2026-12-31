@@ -173,6 +173,24 @@
           ]
         },
         {
+          "id": "manual-diagnostics-registration",
+          "classification": "framework-wiring",
+          "reason": "The public method retains its descriptor and direct behavior. Removing Bean and its conditions moves managed registration after JCache so diagnostics alone cannot fail startup without a manager.",
+          "wiring": "Boot 2 discovery requires the opt-in, HazelcastInstance and javax.cache.CacheManager, honors toolkit exclusions and backs off for an application controller.",
+          "action": "migrate",
+          "guidance": "Normal discovery requires no change. Applications importing only HazelcastToolkitAutoConfiguration should use discovery or explicitly register the factory result with both prerequisites. Check route availability instead of expecting a startup failure.",
+          "evidence": [
+            "toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2AutoConfigurationConditionTest.java#diagnosticFactoryRetainsDirectCallWithoutRegisteringTwice",
+            "toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2OptionalCacheMetricsTest.java#diagnosticsHonorToolkitExclusions",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#diagnosticsBackOffWithoutJCacheManager",
+            "gradle/http-contract/java/io/github/javaquasar/hazelcast/toolkit/http/DiagnosticHttpTest.java",
+            "docs/upgrade-guide.md#manual-diagnostics-in-0540"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot2.config.HazelcastToolkitAutoConfiguration#hzToolkitMetricsController", "method", "(Ljavax/cache/CacheManager;Lcom/hazelcast/core/HazelcastInstance;)Lio/github/javaquasar/hazelcast/toolkit/metrics/spring/HzToolkitMetricsController;", "26d784a2e6288e2913b2a4c32f1243ffb966459b3f32b18ec409242e9d67ef0c"]
+          ]
+        },
+        {
           "id": "toolkit-configuration-selection",
           "classification": "framework-wiring",
           "reason": "The public configuration now extends its line's HazelcastToolkitBeans instead of Object. Spring gets shared wiring without inspecting factories with JCache signatures when the API is absent.",
@@ -296,6 +314,25 @@
           ],
           "entries": [
             ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastNativeSpringCacheAutoConfiguration", "class", "Lio/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastNativeSpringCacheAutoConfiguration;", "38a550fddccfabe9cc6e7dc2335c23e94ae12404a3032d43bd65c34976626a04"]
+          ]
+        },
+        {
+          "id": "manual-diagnostics-registration",
+          "classification": "framework-wiring",
+          "reason": "The public method retains its descriptor and direct behavior. Removing Bean and its conditions moves managed registration after JCache so diagnostics alone cannot fail startup without a manager.",
+          "wiring": "Boot 3 discovery requires the opt-in, HazelcastInstance and javax.cache.CacheManager, honors toolkit exclusions and backs off for an application controller. SingleClient also suppresses the companion in multi-client mode.",
+          "action": "migrate",
+          "guidance": "Normal discovery requires no change. Applications importing only HazelcastToolkitAutoConfiguration should use discovery or explicitly register the factory result with both prerequisites. Check route availability instead of expecting a startup failure.",
+          "evidence": [
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3AutoConfigurationConditionTest.java#diagnosticFactoryRetainsDirectCallWithoutRegisteringTwice",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3AutoConfigurationConditionTest.java#diagnosticsCompanionRequiresSingleClientEvenWithBothBeans",
+            "toolkit-spring-boot3/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/Boot3OptionalCacheMetricsTest.java#diagnosticsHonorToolkitExclusions",
+            "toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/OptionalCacheMetricsTestSupport.java#diagnosticsBackOffWithoutJCacheManager",
+            "gradle/http-contract/java/io/github/javaquasar/hazelcast/toolkit/http/DiagnosticHttpTest.java",
+            "docs/upgrade-guide.md#manual-diagnostics-in-0540"
+          ],
+          "entries": [
+            ["io.github.javaquasar.hazelcast.toolkit.springboot3.config.HazelcastToolkitAutoConfiguration#hzToolkitMetricsController", "method", "(Ljavax/cache/CacheManager;Lcom/hazelcast/core/HazelcastInstance;)Lio/github/javaquasar/hazelcast/toolkit/metrics/spring/HzToolkitMetricsController;", "fec2ff9109181cc59f35fc841dba5d3bfdc3d0065dcfed3095a0e2568a8474d6"]
           ]
         },
         {

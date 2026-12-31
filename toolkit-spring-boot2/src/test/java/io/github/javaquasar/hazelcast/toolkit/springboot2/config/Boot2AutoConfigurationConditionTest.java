@@ -39,12 +39,14 @@ class Boot2AutoConfigurationConditionTest extends ClientMetricsContract {
 
     Boot2AutoConfigurationConditionTest() {
         super(namedHazelcastInstance("supplied-client"), proxy(CacheManager.class),
-                HazelcastToolkitAutoConfiguration.class, ConfigurationPropertiesAutoConfiguration.class);
+                HazelcastToolkitAutoConfiguration.class, ConfigurationPropertiesAutoConfiguration.class,
+                HazelcastDiagnosticsAutoConfiguration.class);
     }
 
     private final ApplicationContextRunner toolkitContext = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
                     HazelcastToolkitAutoConfiguration.class,
+                    HazelcastDiagnosticsAutoConfiguration.class,
                     HazelcastHibernateL2AutoConfiguration.class
             ))
             .withUserConfiguration(TestInfrastructure.class);
@@ -99,6 +101,23 @@ class Boot2AutoConfigurationConditionTest extends ClientMetricsContract {
                 .withUserConfiguration(TestInstanceFactories.class)
                 .withPropertyValues("hazelcast.toolkit.instance.mode=none")
                 .run(context -> assertThat(context).doesNotHaveBean(HazelcastInstance.class));
+    }
+
+    @Test
+    void diagnosticFactoryRetainsDirectCallWithoutRegisteringTwice() throws Throwable {
+        var original = HazelcastToolkitAutoConfiguration.class;
+        var factory = MethodHandles.publicLookup().findVirtual(original, "hzToolkitMetricsController",
+                MethodType.methodType(HzToolkitMetricsController.class, CacheManager.class, HazelcastInstance.class));
+        var instance = namedHazelcastInstance("direct");
+        var manager = proxy(CacheManager.class);
+        var controller = (HzToolkitMetricsController) factory.invokeExact(
+                new HazelcastToolkitAutoConfiguration(), manager, instance);
+        assertThat(controller).isNotNull();
+        new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(original))
+                .withBean(HazelcastInstance.class, () -> instance)
+                .withBean(CacheManager.class, () -> manager)
+                .withPropertyValues("hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true")
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(HzToolkitMetricsController.class));
     }
 
     @Test

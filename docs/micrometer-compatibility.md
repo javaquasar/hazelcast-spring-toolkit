@@ -6,6 +6,39 @@ IDs each, and a single Hibernate factory contributes seven. The tests
 use separate isolated registries for the two families. Do not expect
 23 IDs in a real application with arbitrary regions or other binders.
 
+## Using binders without a starter
+
+When depending directly on `io.github.javaquasar:hazelcast-toolkit-metrics-spring`,
+check the application's classpath. In the local 0.54.0-SNAPSHOT POM
+and Gradle module metadata, the only direct dependencies are
+`hazelcast-toolkit-core` and runtime `slf4j-api`. The
+[module build](../toolkit-metrics-spring/build.gradle) uses `compileOnly`
+for optional integrations. Provide `micrometer-core` for the binders
+and Spring Beans for the Near Cache binders (`DisposableBean`).
+
+| Binder | Constructor inputs | What to provide |
+|---|---|---|
+| `HazelcastIMapNearCacheMetricsBinder` | Hazelcast instance and map filters | Neither JCache nor `hazelcast-toolkit-runtime` is needed for this call. |
+| `HazelcastNearCacheMetricsBinder` | JCache manager and Hazelcast instance | `javax.cache:cache-api` and a `javax.cache.CacheManager`, not just Spring's cache manager. |
+| `HibernateL2MetricsBinder` | Entity manager factory and `HzToolkitProperties` | `io.github.javaquasar:hazelcast-toolkit-runtime` at the matching toolkit version supplies the properties type. |
+
+On Java 17, type checking all three calls with and without each of
+JCache API and toolkit runtime produced eight successes and four
+missing-type errors, as indicated above. Use typed arguments for this
+check: replacing missing inputs with literal `null` hid all four errors.
+The [standalone consumer](../experiments/direct-binders/README.md)
+requires this matrix both with Gradle Module Metadata and with POMs
+only. This is Gradle resolution in both cases. It checks the selected
+constructors and fails on unexpected compiler diagnostics.
+
+Compilation alone does not establish that the registry receives readings.
+Separate provider processes compare meter values with actual hit counts:
+IMap without either optional dependency, IMap and JCache together without
+toolkit runtime, and Hibernate L2 with toolkit runtime and a JCache store.
+This tests one provider stack, not a broader version support policy.
+The [manual HTTP controller](actuator-operations.md#when-the-maps-route-is-missing)
+has separate prerequisites even for its IMap route.
+
 ## Hibernate registration
 
 From 0.48.0-SNAPSHOT a failed `HibernateL2MetricsBinder.bindTo` can

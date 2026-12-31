@@ -124,6 +124,16 @@ reflection, constants inlined by a compiler, or external implementations.
 The fixture suite runs unchanged consumer bytecode, recompiles the same
 source, and separates a missing method from an ambiguous overload.
 
+## 0.54.0 review
+
+The two additional findings against 0.17.0 concern the public
+`hzToolkitMetricsController` factories in Boot 2 and 3. Their Java
+descriptors are unchanged. The methods no longer carry `@Bean` or
+registration conditions. Boot discovery now registers the controller
+after JCache configuration, but importing just the original class
+does not. See [manual diagnostics migration](upgrade-guide.md#manual-diagnostics-in-0540)
+and the [local evidence](plan-0.54.0.md#local-verification).
+
 ## 0.51.0 review
 
 The staged 0.51.0 snapshot compared with 0.17.0 has 77 findings in ten

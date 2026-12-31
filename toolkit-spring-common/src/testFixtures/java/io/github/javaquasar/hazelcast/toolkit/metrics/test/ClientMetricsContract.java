@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 public abstract class ClientMetricsContract {
     private final HazelcastInstance suppliedClient;
     private final CacheManager clientCacheManager;
+    private final ApplicationContextRunner configuration;
     private final ApplicationContextRunner clientMetricsContext;
     private final Class<?> toolkitConfiguration;
 
@@ -29,9 +30,10 @@ public abstract class ClientMetricsContract {
         this.suppliedClient = client;
         this.clientCacheManager = caches;
         this.toolkitConfiguration = toolkitConfiguration;
-        this.clientMetricsContext = new ApplicationContextRunner()
+        this.configuration = new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(toolkitConfiguration))
-                .withConfiguration(AutoConfigurations.of(configurations))
+                .withConfiguration(AutoConfigurations.of(configurations));
+        this.clientMetricsContext = configuration
                 .withBean(HazelcastInstance.class, () -> client)
                 .withBean(CacheManager.class, () -> caches);
     }
@@ -75,6 +77,23 @@ public abstract class ClientMetricsContract {
                             .map(name -> beanFactory.getBeanDefinition(name).getBeanClassName()).toList())
                             .doesNotContain(toolkitConfiguration.getName()
                                     + "$ClientNearCacheMetricsConfiguration");
+                });
+    }
+
+    @Test
+    protected void diagnosticsRequireAnInstanceAndRespectUserController() {
+        var enabled = "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true";
+        configuration.withPropertyValues(enabled, "hazelcast.toolkit.instance.mode=none")
+                .withBean(CacheManager.class, () -> clientCacheManager)
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(HazelcastInstance.class)
+                        .doesNotHaveBean(HzToolkitMetricsController.class));
+        var custom = new HzToolkitMetricsController(clientCacheManager, suppliedClient);
+        clientMetricsContext.withPropertyValues(enabled)
+                .withBean("applicationDiagnostics", HzToolkitMetricsController.class, () -> custom)
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(HzToolkitMetricsController.class)
+                            .doesNotHaveBean("hzToolkitMetricsController");
+                    assertThat(context.getBean(HzToolkitMetricsController.class)).isSameAs(custom);
                 });
     }
 

@@ -124,6 +124,57 @@ is factory construction and mapping, not Boot conditions or bean names.
 | Adapter maintenance | Boot 2 and 3 factories in `HazelcastToolkitBeans` and Boot 4 wiring in `HazelcastToolkitAutoConfiguration` repeat mapping. Boot 3 includes JCache at runtime unlike 2 and 4. Metrics compiles against runtime properties. | Test minimal, optional and standalone consumers first. Extract shared mapping only where behavior matches. Preserve bean names, back-off, customizer order, legacy overloads and intentional dependency differences. |
 | Support and retirement | The [matrix](compatibility-matrix.md) is evidence for specific combinations. [Old scanner semantics](upgrade-guide.md#optional-scanner-migration) are not interchangeable with the replacement. | Keep Boot 2 as a tested legacy line unless a retirement decision includes notice and migration. Retain the deprecated scanner during that window. Explicitly classify C2 and C3 before promising stable support. |
 
+### Stage C adapter review after PR #58
+
+This follow-up describes main `0fc1be7`, not the original audit revision.
+It records observed behavior, not a decision to consolidate starters.
+
+**Repeated mapping.** Compare [Boot 2](../toolkit-spring-boot2/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/HazelcastToolkitBeans.java),
+[Boot 3](../toolkit-spring-boot3/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/HazelcastToolkitBeans.java) and
+[Boot 4](../toolkit-spring-boot4/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot4/config/HazelcastToolkitAutoConfiguration.java).
+The client and member methods pass the same resolved names, addresses,
+network settings and Compact package to the factories. Managed factory
+methods preserve ordered customizers and Spring serializer lookup. Their
+bean names, `hazelcastClientFactory` and `hazelcastMemberFactory`, also
+name public methods retained for direct callers. Replacing the managed
+methods with those overloads would lose the Spring resolver.
+
+**Differences to preserve.**
+
+| Boundary | Why the adapters differ |
+|---|---|
+| Member map binding | Boot 2 passes `false` to the shared empty-list handling flag; Boot 3 and 4 pass `true`. The [binding tests](../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberMapBindingTestSupport.java) distinguish retained YAML shapes from flattened values. |
+| JCache absent | Boot 2 and 3 use a separate entry that checks exclusions of the original configuration. Boot 4 selects the IMap binder inside the main configuration. Excluding the original entry must not activate its replacement. |
+| Boot 3 multi-client | [SingleClient](../toolkit-spring-boot3/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot3/config/SingleClient.java) gates single-client wiring. The experimental mode rejects the single-client diagnostic endpoint option. |
+| Boot 4 listeners | [IndexedMapListeners](../toolkit-spring-boot4/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot4/config/IndexedMapListeners.java) selects the listener index for the AOT experiment and otherwise retains the ordinary bean factory. |
+
+**Observed startup difference on 0.53.0.** With the JCache API present but no
+manager bean, enabling [manual diagnostics](actuator-operations.md#when-the-maps-route-is-missing)
+prevented startup on Boot 2 and 3. Boot 4 started without the route.
+Boot 2 and 3 declared the controller before JCache auto-configuration;
+[Boot 4](../toolkit-spring-boot4/src/main/java/io/github/javaquasar/hazelcast/toolkit/springboot4/config/HazelcastDiagnosticsAutoConfiguration.java)
+checks for both beans after it. Adding a manager condition to the early
+factory risks suppressing the controller even when the starter supplies
+the manager later. An application-supplied manager alone cannot test
+this case. The [direct binder classpath](micrometer-compatibility.md#using-binders-without-a-starter)
+is a separate issue from controller registration.
+
+The [0.54.0 change](plan-0.54.0.md#p1-controller-registration) moves
+managed registration after JCache on Boot 2 and 3. It keeps the original
+factory methods callable. The duplicated mapping and intentional
+adapter differences above remain in place.
+
+**Planning baseline (0.53.0).** On Java 17 the three starters' registration,
+auto-configuration condition and member map binding suites passed,
+as did Boot 3's `rejectsSingleClientOptions` and Boot 4's `ListenerAotTest`.
+The 275 cases (90/92/93 by Boot line) had no failures or skips. This
+focused run did not test HTTP or build a native image.
+
+**0.54.0 local coverage.** All 18 new servlet cases passed. With diagnostics
+enabled, all three starters returned 404 without a manager and 200 with
+the seeded map for both manager sources. The no-API JVMs also verified
+that toolkit configuration was present. See the [HTTP contract](actuator-operations.md#passive-http-contract-tests).
+
 ## Product options
 
 These are hypotheses about developer needs, not user research. Ask for

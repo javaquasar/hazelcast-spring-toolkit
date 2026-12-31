@@ -29,6 +29,7 @@ class Boot3AutoConfigurationRegistrationTest {
                 HazelcastToolkitAutoConfiguration.class.getName(),
                 HazelcastToolkitWithoutJCacheAutoConfiguration.class.getName(),
                 HazelcastJCacheAutoConfiguration.class.getName(),
+                HazelcastDiagnosticsAutoConfiguration.class.getName(),
                 HazelcastNativeSpringCacheAutoConfiguration.class.getName(),
                 HazelcastHibernateL2AutoConfiguration.class.getName(),
                 HazelcastHibernateL2CustomizerAutoConfiguration.class.getName(),

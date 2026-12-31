@@ -51,6 +51,9 @@ def main():
                           "secondRegistrationFailureRollsBackFirstAndAllowsRetry",
                           "rejectsTwoProxiesForTheSameEndpoint", "rejectsImplicitSpringManagerOnAPrimaryPeer")
         require_suite(module, f"{config}.Boot{boot}OptionalCacheMetricsTest",
+                      "diagnosticsBackOffWithoutJCacheManager", "diagnosticsSeeStarterCreatedManager",
+                      "diagnosticsAcceptApplicationManager", "excludingJCacheWithApiDoesNotSwitchToIMapOnly",
+                      *(["diagnosticsHonorToolkitExclusions"] if boot != 4 else []),
                       "missingAdapterKeepsDefaultJCacheManagerWithoutNativeFallback",
                       "defaultClientExposesLiveIMapMetricsWithoutJCache",
                       "nativeModeExposesLiveMetricsWithAndWithoutJCache",
@@ -65,6 +68,9 @@ def main():
         require_suite(module, f"{starter}.Boot{boot}MetricsIntegrationTest",
                       "publishesHibernateAndNearCacheMetersAndAutoRegistersRuntimeCaches")
         require_suite(module, f"{config}.Boot{boot}AutoConfigurationConditionTest",
+                      "diagnosticsRequireAnInstanceAndRespectUserController",
+                      *(["diagnosticsCompanionRequiresSingleClientEvenWithBothBeans"] if boot == 3 else []),
+                      *(["diagnosticFactoryRetainsDirectCallWithoutRegisteringTwice"] if boot != 4 else []),
                       "clientModeStartsWithoutMicrometerCore",
                       "diagnosticControllerWorksWithoutMicrometerCore",
                       "clientNearCacheMetricsBinderRequiresExplicitOptIn",
