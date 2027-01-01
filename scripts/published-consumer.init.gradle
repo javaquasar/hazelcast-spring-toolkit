@@ -1,0 +1,131 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.GradleException
+import org.gradle.api.JavaVersion
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.initialization.resolve.RepositoriesMode
+import org.gradle.api.tasks.testing.Test
+
+import java.security.MessageDigest
+
+def work = new File(System.getenv('PUBLISHED_PROOF_DIR'))
+def manifest = new JsonSlurper().parse(new File(work, 'central-input.json'))
+def central = manifest.repository
+def version = manifest.version
+def group = 'io.github.javaquasar'
+def repositoryName = 'PublishedVerificationCentral'
+def exampleNames = (version == '0.12.3' ? ['2', '3'] : ['2', '3', '4']).collect {
+    'example-spring-boot' + it
+}
+
+if (JavaVersion.current() != JavaVersion.VERSION_17 ||
+        gradle.startParameter.projectProperties.usePublishedToolkit != 'true' ||
+        gradle.startParameter.projectProperties.toolkitReleaseVersion != version ||
+        gradle.startParameter.projectProperties.containsKey('toolkitStagingRepo') ||
+        central != 'https://repo.maven.apache.org/maven2/') {
+    throw new GradleException('Expected an isolated Java 17 published consumer build')
+}
+
+def repositories
+gradle.settingsEvaluated { settings ->
+    def management = settings.dependencyResolutionManagement
+    // Use settings repositories so inherited project repositories cannot supply Toolkit.
+    management.repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    management.repositoriesMode.disallowChanges()
+    repositories = management.repositories
+    repositories.clear()
+    repositories.maven {
+        name = repositoryName
+        url = central
+    }
+}
+
+def verifiedClasspath = { project, cfg, starter ->
+    if (repositories.size() != 1 || repositories.first().name != repositoryName ||
+            repositories.first().url.toString() != central || repositories.first().artifactUrls) {
+        throw new GradleException('Unexpected dependency repository configuration')
+    }
+    def result = cfg.incoming.resolutionResult
+    def components = result.allComponents.findAll { it.id != result.root.id }
+    if (components.any { !(it.id instanceof ModuleComponentIdentifier) }) {
+        throw new GradleException("Project substitution on ${project.path}:${cfg.name}")
+    }
+    def toolkit = components.findAll { it.id.group == group }.collectEntries { component ->
+        // Gradle 8.14 exposes the selected repository on DefaultResolvedComponentResult.
+        if (component.id.version != version || component.repositoryName != repositoryName) {
+            throw new GradleException("Unexpected Central origin/version for ${component.id} on ${cfg.name}")
+        }
+        [(component.id): component]
+    }
+    def artifacts = cfg.incoming.artifacts.artifacts
+    if (cfg.files != (artifacts*.file as Set)) {
+        throw new GradleException("Untracked classpath files on ${project.path}:${cfg.name}")
+    }
+    def seen = [] as Set
+    def proof = artifacts.findAll { artifact ->
+        def id = artifact.id.componentIdentifier
+        id instanceof ModuleComponentIdentifier && id.group == group
+    }.collect { artifact ->
+        def id = artifact.id.componentIdentifier
+        def jar = "${id.module}-${version}.jar"
+        def path = "io/github/javaquasar/${id.module}/${version}/${jar}".toString()
+        def expected = manifest.files[path]
+        if (!toolkit.containsKey(id) || !seen.add(id) || !expected || artifact.file.name != jar ||
+                artifact.file.length() != expected.size) {
+            throw new GradleException("Unexpected Toolkit JAR: ${id} on ${cfg.name}")
+        }
+        def hash = MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
+        if (hash != expected.sha256) {
+            throw new GradleException("Toolkit JAR differs from the verified Central bytes: ${id}")
+        }
+        [path: path, sha256: hash, repository: central]
+    }.sort { it.path }
+    if (seen != toolkit.keySet() || !seen.any { it.module == starter }) {
+        throw new GradleException("Missing Toolkit JAR or ${starter} on ${project.path}:${cfg.name}")
+    }
+    proof
+}
+
+gradle.beforeProject { project ->
+    project.layout.buildDirectory.set(new File(work, "build/${project.name}"))
+    if (!(project.name in exampleNames)) return
+
+    def boot = project.name.takeRight(1)
+    def starter = "hazelcast-toolkit-spring-boot${boot}"
+    project.configurations.configureEach {
+        resolutionStrategy.useGlobalDependencySubstitutionRules.set(false)
+    }
+    project.tasks.withType(Test).configureEach { suite ->
+        suite.reports.junitXml.required.set(true)
+        suite.reports.junitXml.outputLocation.set(new File(work, "junit/${boot}/${suite.name}"))
+        suite.ignoreFailures = false
+        suite.doFirst {
+            if (suite.javaLauncher.get().metadata.languageVersion.asInt() != 17) {
+                throw new GradleException("Expected a Java 17 test runner for ${suite.path}")
+            }
+            def runtime = project.configurations.getByName(suite.name + 'RuntimeClasspath')
+            def source = project.sourceSets.getByName(suite.name)
+            def expectedRuntime = (source.output.files + runtime.files) as Set
+            if (suite.name == 'test') expectedRuntime.addAll(project.sourceSets.main.output.files)
+            if (suite.classpath.files != expectedRuntime || suite.testClassesDirs.files != source.output.classesDirs.files) {
+                throw new GradleException("Unexpected runtime files or test classes on ${suite.path}")
+            }
+            def scopes = [suite.name + 'CompileClasspath', runtime.name]
+            if (suite.name == 'test') scopes.addAll(['compileClasspath', 'runtimeClasspath'])
+            def classpaths = scopes.collectEntries { scope ->
+                [(scope): verifiedClasspath(project, project.configurations.getByName(scope), starter)]
+            }
+            def output = new File(work, "origin/${boot}/${suite.name}.json")
+            output.parentFile.mkdirs()
+            output.setText(JsonOutput.toJson([boot: boot, task: suite.name, version: version,
+                                              classpaths: classpaths]), 'UTF-8')
+        }
+    }
+}
+
+gradle.taskGraph.afterTask { task, state ->
+    if (task instanceof Test && task.project.name in exampleNames &&
+            state.failure == null && (state.skipped || !state.didWork)) {
+        throw new GradleException("Consumer tests did not execute: ${task.path}")
+    }
+}

@@ -72,6 +72,11 @@ The [published consumer suite](https://github.com/javaquasar/hazelcast-spring-to
 passed on the release tag for Boot 2, 3 and 4. All 23 local consumer tests
 passed without skips on Java 17 against the same published version.
 
+For uploads with a receipt, link the original run and attempt, the
+[successful finalization](release-publishing.md#finalize-release) with
+public file and consumer proof, and the matching GitHub Release in the
+publication record. Never register the upload alone.
+
 For [ordinary releases](release-publishing.md#hybrid-release-strategy), add
 the verified final main SHA after publication. For a deferred standalone
 version register the source merge SHA and notes by PR. Do not register

@@ -26,6 +26,19 @@ def step(job, key):
 
 
 class TracingWorkflows(unittest.TestCase):
+    def test_published_smoke_stays_separate_from_release_proof(self):
+        manual = workflow("integration-tests")["jobs"]["integration-tests"]
+        command = step(manual, "testkit_suite")["run"]
+        self.assertIn("published-consumer-smoke)", command)
+        self.assertIn("-PusePublishedToolkit=true", command)
+        finalizer = workflow("finalize-release")["jobs"]["verify"]
+        consumers = step(finalizer, "consumers")
+        self.assertIn("verify-published.py", consumers["run"])
+        for key, field in (("EXPECTED_SHA", "commit"), ("RECEIPT_SHA256", "digest"), ("BUNDLE_SHA256", "bundle")):
+            self.assertEqual(consumers["env"][key], "${{ steps.evidence.outputs." + field + " }}")
+        self.assertIn("finalize-release.yml", str(workflow("hazelcast-compatibility")[True]))
+        self.assertIn(".github/workflows/*release*.yml", str(workflow("release-tooling")[True]))
+
     def test_auto_integration(self):
         config = workflow("integration-tests")
         events = config[True]  # PyYAML reads the unquoted 'on' key as a boolean.

@@ -168,11 +168,9 @@ The workflow:
   reservation immediately before POST. [Investigate existing reservations](release-publishing.md#upload-reservations-and-recovery)
   before retrying. Do not retry an accepted deployment.
 - shows the resolved version, tag, title, and notes file in the workflow summary
-- for `AUTOMATIC`, waits for the version-specific POMs and JARs on Maven Central
-  before creating or updating the GitHub Release. If verification times out,
-  check the deployment and rerun verification, not the upload.
-- for `USER_MANAGED`, creates or updates the GitHub Release after a successful
-  non-dry-run upload. Publish manually in the Central Portal before checking availability.
+- for `AUTOMATIC`, invokes the shared finalizer after upload
+- for `USER_MANAGED`, stops after recording the receipt. Publish manually
+  in the Portal and dispatch the finalizer on main. No announcement yet.
 
 ## Manual Dry Run
 
@@ -180,6 +178,7 @@ Before pushing a tag, run the workflow manually with:
 
 | Input | Value |
 |---|---|
+| `expected_sha` | Full reviewed main SHA for ordinary dispatch only |
 | `publishing_type` | `USER_MANAGED` |
 | `dry_run` | `true` |
 
@@ -201,9 +200,12 @@ Stop on a conflicting tag. Never move or delete a recorded milestone tag.
 
 ## After Publishing
 
-Confirm the release tag and GitHub Release match the candidate SHA. Check
-all expected files, then run the consumer tests from the release revision. Omit
-Boot 4 for milestones without that example (0.12.3).
+Check [Finalize release](release-publishing.md#finalize-release) using
+the original `source_run` and `source_attempt`. Require complete byte,
+origin and consumer reports, then confirm the tag, GitHub Release and
+reviewed notes match the pinned candidate. If verification fails, retry
+finalization only. For additional diagnostics from the release revision
+use the commands below. Omit Boot 4 for 0.12.3.
 
 ```bash
 node scripts/check-central.mjs "<releaseVersion>" --wait

@@ -1,6 +1,6 @@
 # 0.57.0 plan: verify the exact Central bundle
 
-**Stage D, in development.** Base: main
+**Stage D, merged without release.** Base: main
 `e582aaeddece8e6cfddd3d42880a1d71045be3fd` after
 [PR #63](plan-0.56.0.md#merge-and-ci). The maintainer requested implementation
 within the [approved route](roadmap-to-1.0.md#approved-stages-to-100).
@@ -238,10 +238,33 @@ controls passed after integration.
   verification. Revalidating saved snapshot reports required the
   original LF descriptor bytes from Git; a CRLF copy was rejected.
 
-Automatic PR checks, including the full snapshot grid and Maven consumers,
-are still required. No current signed candidate was built or uploaded.
+The full snapshot grid and Maven consumers ran separately on the PR.
+No current signed candidate was built or uploaded.
 
 No runtime, public API, dependency, support tier or packaging policy
 change. Retained-data migration, rolling upgrades, reviewed main and tag
 provenance, GitHub announcement timing, cumulative release review and
 the 1.0 decision remain open. No tag, release or publication is planned.
+
+## Merge and CI
+
+[PR #64](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/64)
+merged into main as `0dda217e868a3a0088cc2be98a3be8ad5754a2d6`.
+Its tree matched the tested head `12cdfc216826ba6bf52c7eb65559475a8c7ec342`.
+The read-only GitHub monitor (`gpt-6.2-sol`, low) reported 34 successful
+checks on that head, attempt 1.
+
+- [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53198257999):
+  `all-tests` passed in 10m 01s, including Docker and ten tracing tests.
+- [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53198258134):
+  passed in 13m 16s. Three tracing reports passed ten tests each, with
+  separate Docker proof and 22 JMH smoke cases. Policy was `complete`,
+  `no-protected-change`. Nine Gradle cells, three Maven profiles, three
+  historical pairs, three direct sequences and 25 observations passed.
+- [Final bundle rehearsal](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53198258134/job/164739200361):
+  11m 14s, unsigned `rehearsal` at final coordinates `0.57.0`. All ten
+  payload triples, the 52/60/49 example tests, both Boot 2 logging
+  controls and all 21 supporting hashes passed.
+
+This was not a signed release. The [next plan](plan-0.58.0.md) covers
+provenance and the boundary between upload and announcement.

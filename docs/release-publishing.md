@@ -19,7 +19,8 @@ Keep one development line on `main`. Pick the simplest path that fits:
 
 For an ordinary release, merge a short-lived PR that sets the final version
 and adds versioned notes. Verify the exact main SHA, checks and documentation.
-Run a manual dry run on that SHA with `historical_version` empty. With explicit
+Run a manual dry run with `expected_sha` set to that full SHA on main
+and `historical_version` empty. With explicit
 approval **either** push `vX.Y.Z` at that commit (real `USER_MANAGED` upload)
 **or** dispatch the workflow on the same main commit and let it create the
 tag. Never do both. If main moves, do not release its new tip by mistake.
@@ -29,6 +30,25 @@ then record the final SHA as published. Resume development with a new snapshot.
 The historical workflow is not a backport tool. The registry expects
 first-parent main commits; a maintenance patch needs its own release review,
 including the workflow revision, credentials policy and latest-release flag.
+
+### Ordinary release provenance
+
+Before signing (also on dry runs), check the exact main first-parent
+commit, the merged PR targeting main, equality of the tested head and
+merge trees and the successful automatic Integration Tests and Compatibility
+attempts. A missing run or a different tested tree blocks the release.
+Refresh the PR against main and retest before merging. Do not bypass a
+mismatch after merge: prepare a new reviewed candidate. If GitHub omits
+the merged PR link from a run, the exact head must identify that single
+PR independently. A conflicting link is not eligible for this fallback.
+
+Main may advance without replacing the selected commit. At reservation
+the pushed tag must still resolve to it. Manual dispatch does not need
+a pre-existing tag. Protect main, release and reservation refs, require
+review of workflow changes and restrict the `maven-central` environment
+to authorized releases. A merged PR plus passing tests does not establish
+human approval. Keep required job names and provenance fixtures in sync
+when reviewing CI changes.
 
 ## Development Milestones
 
@@ -170,8 +190,8 @@ an upload, even if its version and all runtime JARs match a later build.
 The signed handoff rechecks the digest of the summary and its referenced
 evidence before saving the ZIP. A separate attempt check runs before
 reservation. If the upload job alone fails **before reservation**, recheck
-Central and the reservation first. A new attempt must include the build
-and qualification jobs; rerunning only the upload cannot reuse a previous
+Central and the reservation first. A new attempt must include validation,
+build and qualification; rerunning only the upload cannot reuse a previous
 attempt. After reservation follow the recovery rules below instead.
 
 ### Upload reservations and recovery
@@ -185,7 +205,7 @@ preparation nor a dry run creates it. Releases run serially.
 
 - If a reservation exists, inspect the original run and Central Portal first.
   Complete a pending deployment there. Never submit the ZIP a second time.
-  For a failed verification or announcement, retry only the failed downstream jobs.
+  For a failed verification or announcement, use [Finalize release](#finalize-release).
 - A timeout or crash after reservation is ambiguous. Keep the reservation
   until the owner confirms the upload was never accepted or was conclusively
   dropped, and the public preflight is clear. Only then may an explicitly
@@ -430,8 +450,8 @@ The same check is available from GitHub Actions:
 
 The workflow checks the POM and JAR of each published module before starting
 Gradle. Run `node scripts/check-central.mjs <releaseVersion>` to check availability
-locally. For `AUTOMATIC` publication, the release workflow retries missing files
-and transient errors for up to 20 attempts before allowing the GitHub Release.
+locally. This diagnostic suite never substitutes for the receipt-bound
+[publication checks](#finalize-release).
 If verification fails, inspect the Central Portal deployment before retrying
 the failed job. Do not upload the same version again.
 
@@ -514,11 +534,8 @@ Then either:
 
 Tag-triggered releases use `USER_MANAGED`. Manual releases can use either
 `USER_MANAGED` or `AUTOMATIC`. A tag-triggered version must match the version in
-`gradle.properties`. After a successful non-dry-run Central upload (and
-public artifact verification for `AUTOMATIC`), the workflow creates the
-`v<releaseVersion>` tag when needed and fills the GitHub Release from
-`docs/releases/v<releaseVersion>.md`. If only the GitHub Release failed,
-retry that job rather than repeating the upload.
+`gradle.properties`. An accepted upload saves a receipt, not a GitHub
+Release. Only [finalization](#finalize-release) may announce the version.
 
 ### Conflicting Tags
 
@@ -536,7 +553,8 @@ assembly without uploading anything to Central Portal:
 3. Select `Release to Maven Central`.
 4. Click `Run workflow`.
 5. Select `main` containing the final version in `gradle.properties`. Leave
-   `historical_version` blank for an ordinary release.
+   `historical_version` blank and enter the full reviewed `expected_sha`
+   for an ordinary release. Leave `expected_sha` blank for historical dispatch.
 6. Select `publishing_type`: `USER_MANAGED`.
 7. Leave `dry_run`: `true`.
 8. Click `Run workflow`.
@@ -548,6 +566,7 @@ When the dry run is green, confirm the SHA has not changed. For the manual
 publication path only, run the workflow again from that same commit with:
 
 ```text
+expected_sha = <verifiedMainSHA>
 publishing_type = USER_MANAGED
 dry_run = false
 ```
@@ -561,6 +580,40 @@ After a `USER_MANAGED` upload succeeds:
 1. Open `https://central.sonatype.com/publishing`.
 2. Wait for the deployment to reach `VALIDATED`.
 3. Publish it manually.
+4. Run [Finalize release](#finalize-release) after publication.
+
+### Finalize release
+
+For `USER_MANAGED`, open **Actions > Finalize release > Run workflow**
+on `main`. Enter `source_run` and `source_attempt` from the successful
+upload summary, not the deployment UUID, a dry run or a later retry.
+For `AUTOMATIC` the caller invokes the same verifier after the upload.
+Never use an upload rerun to recover a missing announcement.
+
+The verifier checks the source workflow, successful upload job and
+the receipt ID and digest recorded by the separate seal job for that
+attempt, original artifact IDs and SHA-256, main history, lock, notes,
+tag and any frozen historical refs. For ordinary releases it replays the
+signed qualification handoff. It downloads all 20 public POMs and main
+JARs (18 through 0.16.x) and compares bytes to the ZIP. Missing or
+transient responses have bounded retries. The pinned checkout runs fresh
+Java 17 consumers with Central as its only dependency repository.
+Inspect `published-<run>-<attempt>` for the receipt, inventory, origin
+proof, JUnit XML and complete report. A Portal status or HEAD response
+alone is insufficient.
+
+Only a successful verifier can request announcement. Dispatch creates
+the tag at the candidate SHA as part of release creation if absent.
+Matching releases are left untouched. Conflicting notes, targets or
+drafts stop the run. Historical, prerelease and delayed older versions
+do not replace the latest stable version.
+
+If publication succeeded but indexing, consumers or announcement failed,
+fix the cause and dispatch **Finalize release** again with the same original
+inputs. This reruns verification, never signing or uploading. A failed
+consumer does not withdraw artifacts from Central. Missing, inconsistent
+or expired evidence, or an uncertain POST, requires owner investigation;
+do not reconstruct proof from a new build or clear the reservation.
 
 Use `AUTOMATIC` only after at least one `USER_MANAGED` release has validated cleanly.
 

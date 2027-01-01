@@ -24,7 +24,9 @@ The maintainer accepted [Stage C](#stage-c-exit-assessment) after
 [PR #60](plan-0.55.0.md#merge-and-ci). The [combined 0.55.0 release](#combined-0550-release)
 is available on Maven Central. Stage D began with
 [direct upgrade and cold rollback](plan-0.56.0.md#merge-and-ci) in PR #63.
-Next, [check the exact Central bundle](plan-0.57.0.md). See the
+[PR #64](plan-0.57.0.md#merge-and-ci) added verification of the exact
+Central bundle. The maintainer then approved the
+[next two Stage D priorities](#approved-stage-d-priorities). See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
 
@@ -77,7 +79,8 @@ Next, [check the exact Central bundle](plan-0.57.0.md). See the
 | [0.54.0](plan-0.54.0.md) (C, merged) | Start without a JCache manager when only manual diagnostics are requested | Verified startup and the maps route with and without a manager, checked standalone binder dependencies and documented intentional adapter differences. |
 | [0.55.0](plan-0.55.0.md) (C, merged) | Know which upgrades require migration and which combinations are tested | Checked the JVM matrix and scanner retention; rehearsed SemVer decisions and the removal window without changing runtime behavior. |
 | [0.56.0](plan-0.56.0.md) (D, merged) | Rehearse a direct upgrade from published 0.55.0 and return to it | Verified unchanged binaries, configuration and runtime origins on each Boot line. Kept the 0.17.0 comparison independent. |
-| [0.57.0](plan-0.57.0.md) (D, in development) | Know that the application ran against the bytes intended for upload | Bind Java, configuration metadata and both upgrade paths to one verified final ZIP. Rehearse without signing on PRs. |
+| [0.57.0](plan-0.57.0.md) (D, merged) | Know that the application ran against the bytes intended for upload | Bound Java, configuration metadata and both upgrade paths to one verified final ZIP. Rehearsed without signing on PRs. |
+| [0.58.0](plan-0.58.0.md) (D, in development) | Trust the announced version and resolve it from Central | Verify the reviewed main revision before ordinary releases. Require matching public artifacts and passing consumers before a GitHub Release. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -760,7 +763,7 @@ No freeze, release candidate, tag or publication is authorized.
 
 ## 0.57.0 | Verify the exact Central bundle
 
-**Stage D, in development.** The maintainer requested implementation under
+**Stage D, merged without release.** The maintainer requested implementation under
 the approved [final payload criterion](library-audit.md#distribution).
 The [plan](plan-0.57.0.md) extends the previous rehearsal to final
 coordinates. Run the Java API review, configuration metadata checks and
@@ -768,9 +771,42 @@ both unchanged-binary comparisons on the verified bundle before an
 ordinary upload. Rebuilding examples remains a separate requirement.
 An unsigned rehearsal tests the mechanism, not a release candidate.
 
-Keep historical publication rules intact. Reviewed main and tag provenance,
-announcement timing, retained-data recovery, cumulative review and the
-1.0 decision remain open. No release or publication in this step.
+[PR #64](plan-0.57.0.md#merge-and-ci) passed the unsigned rehearsal and
+the snapshot checks. The first signed run still requires explicit approval.
+
+## Approved Stage D priorities
+
+After PR #64 the maintainer approved these two outcomes, in order:
+
+1. **Release provenance and announcement timing together.** Require a
+   reviewed main revision for ordinary dispatch and release tags. Keep
+   historical releases pinned. Announce a release only after checking
+   the public Maven Central files and published consumers. A pending
+   upload must not displace the last verified GitHub release.
+2. **Rollback with retained cache data.** Keep one isolated Hazelcast
+   cluster alive while a published client writes, the candidate reads
+   and writes, and the restored published client reads the new values.
+   Exercise Compact serialization, JCache and Spring Cache. Verify
+   the same member, keys and values without clearing or refilling the
+   cache. Include a control that detects loss of state or an incompatible
+   value. Record failures and any required migration before making a
+   compatibility claim. Keep the existing cold restart test. This is
+   not a rolling member upgrade, persistence guarantee or permission
+   to change data formats. Schedule separately after the first outcome.
+
+Neither approval closes Stage D, freezes contracts or authorizes a
+release candidate, tag, upload, publication or 1.0 decision.
+
+## 0.58.0 | Release provenance and announcement timing
+
+**Stage D, in development.** The [plan](plan-0.58.0.md) covers the first
+approved outcome. Match the ordinary candidate to the tested PR tree
+before signing. Keep the historical verification path separate. For
+both paths, verify public bytes and run published consumers before
+announcing the release. A maintainer can resume verification after
+manual Portal publication without repeating the upload.
+
+The retained-data exercise follows separately, with no version assigned.
 
 ## Approved stages to 1.0.0
 
