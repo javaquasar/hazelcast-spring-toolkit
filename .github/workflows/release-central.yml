@@ -3,6 +3,11 @@ name: Release to Maven Central
 on:
   workflow_dispatch:
     inputs:
+      expected_sha:
+        description: Full reviewed main SHA (required for ordinary dispatch, including dry runs)
+        required: false
+        type: string
+        default: ''
       historical_version:
         description: Optional prepared milestone version (run on main only)
         required: false
@@ -36,13 +41,16 @@ jobs:
   release_validation:
     name: Validate release request and documentation
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
+      provenance: ${{ steps.origin.outputs.provenance }}
+      validated_attempt: ${{ steps.release.outputs.attempt }}
       commit: ${{ steps.release.outputs.commit }}
       source: ${{ steps.release.outputs.source }}
       version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag }}
-      title: ${{ steps.release.outputs.title }}
-      notes_file: ${{ steps.release.outputs.notes_file }}
       publishing_type: ${{ steps.release.outputs.publishing_type }}
       dry_run: ${{ steps.release.outputs.dry_run }}
 
@@ -77,7 +85,7 @@ jobs:
             echo "source=$(git rev-parse --verify "refs/tags/milestone/$VERSION^{commit}")" >> "$GITHUB_OUTPUT"
           else
             VERSION="$(node scripts/resolve-release-version.mjs "${GITHUB_EVENT_NAME}" "${GITHUB_REF_NAME}")"
-            COMMIT="$GITHUB_SHA"
+            COMMIT="$(git rev-parse HEAD)"
           fi
           TAG="v${VERSION}"
           if [[ "$DRY_RUN" == false ]] && git show-ref --verify --quiet "refs/tags/central-upload/$VERSION"; then
@@ -91,13 +99,11 @@ jobs:
             }
           fi
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           TITLE="Hazelcast Toolkit ${TAG}"
           NOTES_FILE="docs/releases/${TAG}.md"
 
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          echo "title=${TITLE}" >> "${GITHUB_OUTPUT}"
-          echo "notes_file=${NOTES_FILE}" >> "${GITHUB_OUTPUT}"
           echo "publishing_type=${PUBLISHING_TYPE}" >> "${GITHUB_OUTPUT}"
           echo "dry_run=${DRY_RUN}" >> "${GITHUB_OUTPUT}"
 
@@ -114,6 +120,18 @@ jobs:
             echo "| Publishing type | \`${PUBLISHING_TYPE}\` |"
             echo "| Dry run | \`${DRY_RUN}\` |"
           } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Verify the reviewed ordinary candidate before signing
+        id: origin
+        if: inputs.historical_version == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          node scripts/release-provenance.mjs > "$RUNNER_TEMP/provenance.json"
+          printf 'provenance=%s\n' "$(cat "$RUNNER_TEMP/provenance.json")" >> "$GITHUB_OUTPUT"
+          jq . "$RUNNER_TEMP/provenance.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate release documentation
         env:
@@ -137,6 +155,9 @@ jobs:
       artifact: central-bundle-${{ needs.release_validation.outputs.version }}-${{ github.run_attempt }}
       sha256: ${{ steps.verify.outputs.sha256 }}
       qualified_attempt: ${{ steps.handoff.outputs.attempt }}
+      bundle_id: ${{ steps.bundle.outputs.artifact-id }}
+      evidence_id: ${{ steps.evidence.outputs.artifact-id }}
+      report_sha256: ${{ steps.qualify.outputs.report_sha256 }}
     runs-on: ubuntu-latest
     environment: maven-central
     env:
@@ -146,6 +167,12 @@ jobs:
       TRACING_RUN: ${{ github.run_id }}-${{ github.run_attempt }}-release
 
     steps:
+      - name: Require this attempt before accessing release credentials
+        id: validated
+        env:
+          VALIDATED_ATTEMPT: ${{ needs.release_validation.outputs.validated_attempt }}
+        run: test "$VALIDATED_ATTEMPT" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+
       - name: Check out repository
         uses: actions/checkout@v5
         with:
@@ -287,6 +314,7 @@ jobs:
         run: python3 -B scripts/final_payload.py signed "$RELEASE_VERSION"
 
       - name: Retain final payload evidence
+        id: evidence
         if: always() && inputs.historical_version == '' && steps.qualify.outcome != 'skipped'
         uses: actions/upload-artifact@v7
         with:
@@ -319,6 +347,7 @@ jobs:
           echo "attempt=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
       - name: Save Central bundle
+        id: bundle
         uses: actions/upload-artifact@v7
         with:
           name: central-bundle-${{ needs.release_validation.outputs.version }}-${{ github.run_attempt }}
@@ -346,6 +375,10 @@ jobs:
 
   upload:
     name: Reserve version and upload verified bundle
+    outputs:
+      receipt_id: ${{ steps.save_receipt.outputs.artifact-id }}
+      receipt_digest: ${{ steps.receipt.outputs.digest }}
+      deployment: ${{ steps.upload.outputs.deployment_id }}
     needs: [release_validation, release]
     if: success() && needs.release_validation.outputs.dry_run == 'false' && needs.release.outputs.sha256 != ''
     runs-on: ubuntu-latest
@@ -357,6 +390,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           sparse-checkout: scripts
       - uses: actions/download-artifact@v5
         with:
@@ -367,6 +401,20 @@ jobs:
         env:
           QUALIFIED_ATTEMPT: ${{ needs.release.outputs.qualified_attempt }}
         run: test "$QUALIFIED_ATTEMPT" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Prepare and validate the receipt before reservation
+        id: prepare
+        env:
+          PROVENANCE: ${{ needs.release_validation.outputs.provenance }}
+          BUILD_COMMIT: ${{ needs.release_validation.outputs.commit }}
+          SOURCE_COMMIT: ${{ needs.release_validation.outputs.source }}
+          RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
+          PUBLISHING_TYPE: ${{ needs.release_validation.outputs.publishing_type }}
+          BUNDLE_ID: ${{ needs.release.outputs.bundle_id }}
+          BUNDLE_SHA256: ${{ needs.release.outputs.sha256 }}
+          EVIDENCE_ID: ${{ needs.release.outputs.evidence_id }}
+          REPORT_SHA256: ${{ needs.release.outputs.report_sha256 }}
+        run: python3 -B scripts/release_receipt.py prepare
+
       - name: Recheck Central and remote refs, then reserve the version
         id: reserve
         env:
@@ -401,79 +449,54 @@ jobs:
             --form "bundle=@${BUNDLE}" \
             "https://central.sonatype.com/api/v1/publisher/upload?name=hazelcast-toolkit-${RELEASE_VERSION}&publishingType=${PUBLISHING_TYPE}")"
 
+          [[ "$DEPLOYMENT_ID" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] || exit 1
           echo "deployment_id=${DEPLOYMENT_ID}" >> "${GITHUB_OUTPUT}"
           echo "Uploaded Central deployment: ${DEPLOYMENT_ID}"
 
-      - name: Print follow-up
-        run: |
-          echo "Central deployment id: ${{ steps.upload.outputs.deployment_id }}"
-          echo "Publishing type: ${{ needs.release_validation.outputs.publishing_type }}"
-          echo "Dry run: ${{ needs.release_validation.outputs.dry_run }}"
-          echo "For USER_MANAGED releases, open https://central.sonatype.com/publishing and publish after validation succeeds."
+      - name: Bind deployment to candidate and qualified artifacts
+        id: receipt
+        env:
+          DEPLOYMENT_ID: ${{ steps.upload.outputs.deployment_id }}
+        run: python3 -B scripts/release_receipt.py record
 
-  github-release:
-    name: Publish GitHub release notes
-    needs: [release_validation, upload, verify-central]
-    if: >-
-      !cancelled() && needs.upload.result == 'success' &&
-      needs.release_validation.outputs.dry_run == 'false' &&
-      (needs.release_validation.outputs.publishing_type == 'USER_MANAGED' ||
-       needs.verify-central.result == 'success')
+      - name: Save upload receipt
+        id: save_receipt
+        uses: actions/upload-artifact@v7
+        with:
+          name: receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error
+
+  seal:
+    needs: [release_validation, upload]
+    name: "Receipt artifact-id ${{ needs.upload.outputs.receipt_id }} sha256 ${{ needs.upload.outputs.receipt_digest }}"
     runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Record the original receipt identity
+        env:
+          DEPLOYMENT: ${{ needs.upload.outputs.deployment }}
+          RECEIPT_ID: ${{ needs.upload.outputs.receipt_id }}
+          RECEIPT_DIGEST: ${{ needs.upload.outputs.receipt_digest }}
+          MODE: ${{ needs.release_validation.outputs.publishing_type }}
+        run: |
+          [[ "$RECEIPT_ID" =~ ^[1-9][0-9]*$ && "$RECEIPT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          {
+            echo "Central deployment $DEPLOYMENT ($MODE). Upload is not publication."
+            if [[ "$MODE" == USER_MANAGED ]]; then
+              echo "Publish manually in https://central.sonatype.com/publishing after validation."
+            fi
+            echo "For manual completion or verification retry, run Finalize release on main:"
+            echo "source_run=$GITHUB_RUN_ID source_attempt=$GITHUB_RUN_ATTEMPT. Never rerun upload."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  finalize:
+    needs: [release_validation, upload, seal]
+    if: success() && needs.release_validation.outputs.dry_run == 'false' && needs.release_validation.outputs.publishing_type == 'AUTOMATIC'
     permissions:
       contents: write
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.release_validation.outputs.commit }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Create or update GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.release_validation.outputs.tag }}
-          RELEASE_TITLE: ${{ needs.release_validation.outputs.title }}
-          RELEASE_NOTES_FILE: ${{ needs.release_validation.outputs.notes_file }}
-          BUILD_COMMIT: ${{ needs.release_validation.outputs.commit }}
-          HISTORICAL_VERSION: ${{ inputs.historical_version }}
-        run: |
-          TAG="${RELEASE_TAG}"
-          TITLE="${RELEASE_TITLE}"
-          NOTES_FILE="${RELEASE_NOTES_FILE}"
-          WORKFLOW_COMMIT="$(git rev-parse HEAD)"
-          [[ "$WORKFLOW_COMMIT" == "$BUILD_COMMIT" ]] || exit 1
-          LATEST=--latest
-          if [[ -n "$HISTORICAL_VERSION" ]]; then LATEST=--latest=false; fi
-
-          if git rev-parse --verify --quiet "refs/tags/${TAG}" >/dev/null; then
-            TAG_COMMIT="$(git rev-list -n 1 "${TAG}")"
-            if [[ "${TAG_COMMIT}" != "${WORKFLOW_COMMIT}" ]]; then
-              echo "Tag ${TAG} points to ${TAG_COMMIT}, not workflow commit ${WORKFLOW_COMMIT}." >&2
-              exit 1
-            fi
-          fi
-
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --title "${TITLE}" --notes-file "${NOTES_FILE}" "$LATEST"
-            echo "Updated GitHub Release ${TAG}."
-          else
-            gh release create "${TAG}" --target "${WORKFLOW_COMMIT}" --title "${TITLE}" --notes-file "${NOTES_FILE}" "$LATEST"
-            echo "Created GitHub Release ${TAG}."
-          fi
-
-  verify-central:
-    name: Verify published POMs and JARs
-    needs: [release_validation, upload]
-    if: needs.release_validation.outputs.dry_run == 'false' && needs.release_validation.outputs.publishing_type == 'AUTOMATIC'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-      - name: Wait for Maven Central
-        env:
-          RELEASE_VERSION: ${{ needs.release_validation.outputs.version }}
-        run: node scripts/check-central.mjs "${RELEASE_VERSION}" --wait
+      actions: read
+    uses: ./.github/workflows/finalize-release.yml
+    with:
+      source_run: ${{ format('{0}', github.run_id) }}
+      source_attempt: ${{ format('{0}', github.run_attempt) }}

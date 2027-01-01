@@ -1,0 +1,108 @@
+name: Finalize release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Original Release to Maven Central run ID
+        required: true
+        type: string
+      source_attempt:
+        description: Attempt that uploaded the bundle
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      source_run:
+        required: true
+        type: string
+      source_attempt:
+        required: true
+        type: string
+
+# Automatic completion is already serialized by the caller.
+concurrency:
+  group: ${{ github.workflow == 'Finalize release' && 'central-publication' || format('completion-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_RUN: ${{ inputs.source_run }}
+  SOURCE_ATTEMPT: ${{ inputs.source_attempt }}
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      digest: ${{ steps.evidence.outputs.digest }}
+      attempt: ${{ steps.completed.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the original run, receipt and signed bundle
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/release_receipt.py verify
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify public bytes and execute isolated published consumers
+        id: consumers
+        env:
+          EXPECTED_SHA: ${{ steps.evidence.outputs.commit }}
+          RELEASE_VERSION: ${{ steps.evidence.outputs.version }}
+          BUNDLE_SHA256: ${{ steps.evidence.outputs.bundle }}
+          RECEIPT_SHA256: ${{ steps.evidence.outputs.digest }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/candidate" "$EXPECTED_SHA"
+          python3 -B scripts/verify-published.py "$RELEASE_VERSION" "$RUNNER_TEMP/candidate" \
+            "$RUNNER_TEMP/original/bundle/hazelcast-toolkit-$RELEASE_VERSION-central-bundle.zip" \
+            "$RUNNER_TEMP/published"
+      - name: Retain the publication evidence
+        if: always() && steps.consumers.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: published-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/published
+            ${{ runner.temp }}/original/receipt
+          if-no-files-found: error
+      - name: Require this consumer attempt before announcement
+        id: completed
+        env:
+          OUTCOME: ${{ steps.consumers.outcome }}
+        run: |
+          test "$OUTCOME" = success
+          jq -e '.status == "complete"' "$RUNNER_TEMP/published/report.json"
+          echo "attempt=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  announce:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Announce the verified release once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECEIPT_SHA256: ${{ needs.verify.outputs.digest }}
+          VERIFIED_ATTEMPT: ${{ needs.verify.outputs.attempt }}
+        run: |
+          test "$VERIFIED_ATTEMPT" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 -B scripts/release_receipt.py announce

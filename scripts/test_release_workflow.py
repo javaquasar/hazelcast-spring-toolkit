@@ -15,6 +15,58 @@ from test_tracing_workflows import BASH
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_no_announcement_on_upload(self):
+        workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+        release = yaml.safe_load((workflows / "release-central.yml").read_text(encoding="utf-8"))
+        jobs = release["jobs"]
+        self.assertNotIn("github-release", jobs)
+        validation = jobs["release_validation"]
+        origin, = [s for s in validation["steps"] if s.get("id") == "origin"]
+        self.assertIn("release-provenance.mjs", origin["run"])
+        self.assertEqual(origin["env"]["EXPECTED_SHA"], "${{ inputs.expected_sha }}")
+        self.assertEqual(validation["permissions"]["pull-requests"], "read")
+        self.assertEqual(jobs["release"]["needs"], "release_validation")
+        self.assertEqual(jobs["finalize"]["uses"], "./.github/workflows/finalize-release.yml")
+        self.assertIn("upload", jobs["finalize"]["needs"])
+        self.assertIn("publishing_type == 'AUTOMATIC'", jobs["finalize"]["if"])
+        self.assertIn("dry_run == 'false'", jobs["finalize"]["if"])
+        steps = jobs["upload"]["steps"]
+        ids = [s.get("id") for s in steps]
+        self.assertLess(ids.index("upload"), ids.index("receipt"))
+        self.assertLess(ids.index("receipt"), ids.index("save_receipt"))
+        self.assertLess(ids.index("prepare"), ids.index("reserve"))
+        self.assertIn("receipt_id", jobs["seal"]["name"])
+        self.assertIn("receipt_digest", jobs["seal"]["name"])
+        self.assertIn("seal", jobs["finalize"]["needs"])
+        guard = jobs["release"]["steps"][0]
+        self.assertEqual(guard["id"], "validated")
+        self.assertEqual(guard["env"]["VALIDATED_ATTEMPT"], "${{ needs.release_validation.outputs.validated_attempt }}")
+        self.assertNotIn("if", guard)
+
+    def test_resume_only_verifies_and_announces(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/finalize-release.yml"
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        self.assertEqual(set(config[True]), {"workflow_call", "workflow_dispatch"})
+        self.assertEqual(set(config[True]["workflow_dispatch"]["inputs"]), {"source_run", "source_attempt"})
+        jobs = config["jobs"]
+        self.assertEqual(set(jobs), {"verify", "announce"})
+        for forbidden in ("secrets.", "reserve-upload", "publisher/upload", "environment:", "signingKey"):
+            self.assertNotIn(forbidden, workflow.read_text(encoding="utf-8"))
+        self.assertIn("refs/heads/main", jobs["verify"]["if"])
+        self.assertEqual(jobs["verify"]["permissions"], {"actions": "read", "contents": "read"})
+        self.assertEqual(jobs["announce"]["needs"], "verify")
+        self.assertNotIn("if", jobs["announce"])
+        self.assertEqual(jobs["announce"]["permissions"]["contents"], "write")
+        for job in jobs.values():
+            for step in job["steps"]:
+                self.assertFalse(step.get("continue-on-error"))
+        verify = jobs["verify"]["steps"]
+        ids = [s.get("id") for s in verify]
+        self.assertLess(ids.index("evidence"), ids.index("consumers"))
+        self.assertNotIn("if", verify[ids.index("consumers")])
+        self.assertNotIn("GH_TOKEN", verify[ids.index("consumers")].get("env", {}))
+        self.assertIn("release_receipt.py announce", str(jobs["announce"]["steps"]))
+
     def test_exact_payload_required_before_handoff(self):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
         def steps(file, job):
@@ -88,8 +140,11 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertFalse(guard.get("continue-on-error"))
         self.assertEqual(guard["env"]["QUALIFIED_ATTEMPT"], "${{ needs.release.outputs.qualified_attempt }}")
         for previous in ("100-1", "100-2", ""):
-            env = dict(os.environ, GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2", QUALIFIED_ATTEMPT=previous)
+            env = dict(os.environ, GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2",
+                       QUALIFIED_ATTEMPT=previous, VALIDATED_ATTEMPT=previous)
             self.assertEqual(subprocess.run([BASH, "-c", guard["run"]], env=env).returncode == 0, previous == "100-2")
+            check = jobs["release"]["steps"][0]["run"]
+            self.assertEqual(subprocess.run([BASH, "-c", check], env=env).returncode == 0, previous == "100-2")
 
     def test_testkit_proof_is_required_before_clean_only_for_current_candidates(self):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"

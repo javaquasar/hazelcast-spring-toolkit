@@ -4,7 +4,16 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.57.0 milestone (in development)
+## 0.58.0 milestone (in development)
+
+Ordinary release dispatch now requires the reviewed main SHA. Both
+ordinary entry points check the merged PR tree and automatic CI results.
+An upload no longer announces a release. After manual Portal publication,
+run [Finalize release](release-publishing.md#finalize-release) on main
+with the upload run ID and attempt. Automatic publication uses the same
+public file and isolated consumer checks. No application changes required.
+
+## 0.57.0 milestone (merged, not published)
 
 The [final payload check](release-publishing.md#final-payload-check)
 rehearses final coordinates without signing in Compatibility. Ordinary

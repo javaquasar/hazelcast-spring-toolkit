@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as central from './check-central.mjs';
@@ -147,4 +148,126 @@ test('distinguishes missing artifacts, invalid versions and repository errors', 
     await assert.rejects(checkCentral('0.13.0-SNAPSHOT'), /release version/);
     await assert.rejects(checkCentral('0.13.0', { request: async () => ({ status: 404 }) }), /Missing on Maven Central/);
     await assert.rejects(checkCentral('0.13.0', { request: async () => ({ status: 429 }) }), /HTTP 429/);
+});
+
+const publicRoot = 'https://repo.maven.apache.org/maven2/';
+const digest = data => createHash('sha256').update(data).digest('hex');
+function bytesFixture(version) {
+    const modules = [
+        'core', 'runtime', 'scan-api', 'scan-reflections', 'metrics-spring',
+        'spring-common', 'spring-boot2', 'spring-boot3', 'spring-boot4'
+    ];
+    if (version === '0.17.0') modules.push('test');
+    return Object.fromEntries(modules.flatMap(suffix => {
+        const id = 'hazelcast-toolkit-' + suffix;
+        return ['pom', 'jar'].map(extension => {
+            const path = `io/github/javaquasar/${id}/${version}/${id}-${version}.${extension}`;
+            return [path, { sha256: digest(path), size: Buffer.byteLength(path) }];
+        });
+    }));
+}
+
+test('requires a direct GET and exact bytes for each versioned POM and main JAR', async () => {
+    for (const [version, count] of [['0.12.3', 18], ['0.17.0', 20]]) {
+        const expected = bytesFixture(version);
+        const seen = new Set();
+        const result = await central.verifyPublicBytes(version, expected, {
+            request: async (url, options) => {
+                assert.equal(options.method, 'GET');
+                assert.equal(options.redirect, 'manual');
+                assert.ok(options.signal instanceof AbortSignal);
+                assert.ok(url.startsWith(publicRoot));
+                const path = url.slice(publicRoot.length);
+                assert.ok(expected[path]);
+                assert.ok(!seen.has(path));
+                seen.add(path);
+                return new Response(path);
+            }
+        });
+        assert.equal(seen.size, count);
+        assert.deepEqual(result, { repository: publicRoot, version, files: expected });
+        delete expected[Object.keys(expected)[0]];
+        await assert.rejects(central.verifyPublicBytes(version, expected, {
+            request: async () => assert.fail('Unexpected GET with an incomplete inventory')
+        }), /inventory/);
+    }
+});
+
+test('retries only pending transient failures including incomplete body reads', async () => {
+    const version = '0.17.0';
+    const expected = bytesFixture(version);
+    const paths = Object.keys(expected);
+    const seen = new Map();
+    let delays = 0;
+    await central.verifyPublicBytes(version, expected, {
+        attempts: 2, delay: async () => { delays++; }, log: () => {},
+        request: async url => {
+            const path = url.slice(publicRoot.length);
+            seen.set(path, (seen.get(path) ?? 0) + 1);
+            if (seen.get(path) === 1) {
+                if (path === paths[0]) return new Response(null, { status: 404 });
+                if (path === paths[1]) return new Response(null, { status: 429 });
+                if (path === paths[2]) throw new DOMException('timeout', 'TimeoutError');
+                if (path === paths[3]) {
+                    return new Response(new ReadableStream({
+                        start(controller) { controller.error(new TypeError('connection lost')); }
+                    }));
+                }
+            }
+            return new Response(path);
+        }
+    });
+    assert.equal(delays, 1);
+    assert.deepEqual(paths.map(path => seen.get(path)), [2, 2, 2, 2, ...Array(16).fill(1)]);
+});
+
+test('reports missing, mismatched and unavailable paths separately without retrying wrong bytes', async () => {
+    const version = '0.17.0';
+    const expected = bytesFixture(version);
+    const [missing, wrong, unavailable] = Object.keys(expected);
+    const counts = {};
+    await assert.rejects(central.verifyPublicBytes(version, expected, {
+        attempts: 2, delay: async () => {}, log: () => {},
+        request: async url => {
+            const path = url.slice(publicRoot.length);
+            counts[path] = (counts[path] ?? 0) + 1;
+            if (path === missing) return new Response(null, { status: 404 });
+            if (path === wrong) return new Response('x'.repeat(expected[path].size));
+            if (path === unavailable) return new Response(null, { status: 503 });
+            return new Response(path);
+        }
+    }), error => error.message.includes('Missing on Maven Central: ' + missing) &&
+        error.message.includes('SHA-256 mismatch: ' + wrong) &&
+        error.message.includes('Unavailable on Maven Central: ' + unavailable));
+    assert.deepEqual([counts[missing], counts[wrong], counts[unavailable]], [2, 1, 2]);
+});
+
+test('rejects redirects and non-200 success statuses without retrying them', async () => {
+    const version = '0.17.0';
+    const expected = bytesFixture(version);
+    for (const [response, pattern] of [
+        [Response.redirect('https://example.invalid/'), /HTTP 302/],
+        [{ status: 200, redirected: true }, /redirect/i],
+        [new Response(null, { status: 204 }), /HTTP 204/]
+    ]) {
+        let calls = 0;
+        await assert.rejects(central.verifyPublicBytes(version, expected, {
+            attempts: 2, delay: async () => assert.fail('Unexpected retry'),
+            request: async () => { calls++; return response; }
+        }), pattern);
+        assert.equal(calls, 20);
+    }
+});
+
+test('verify-bytes CLI reads the inventory from stdin and returns JSON', () => {
+    const script = fileURLToPath(new URL('./check-central.mjs', import.meta.url));
+    const mock = `globalThis.fetch = async url => new Response(url.slice(${publicRoot.length}));`;
+    const version = '0.17.0';
+    const expected = bytesFixture(version);
+    const result = spawnSync(process.execPath, [
+        '--import', `data:text/javascript,${encodeURIComponent(mock)}`, script, version, '--verify-bytes'
+    ], { input: JSON.stringify(expected), encoding: 'utf8', timeout: 5000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { repository: publicRoot, version, files: expected });
 });
