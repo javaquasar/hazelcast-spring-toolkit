@@ -1,9 +1,72 @@
-# Upgrade From Hazelcast Toolkit 0.17.0
+# Hazelcast Toolkit upgrades
+
+## Direct upgrade and cold rollback
+
+Use the [published 0.55.0 baseline](release-registry.md) for a direct
+upgrade. Keep the [0.17.0 path](#upgrade-from-hazelcast-toolkit-0170)
+for older consumers, including the [Boot 2 logging change](#boot-2-logging).
+The direct rehearsal uses **one application JAR per Boot line**, built
+on Java 17 with 0.55.0. Only the toolkit runtime changes between JVMs.
+The candidate below is a local snapshot, not an available release.
+
+From a disposable checkout, with Bash, Python 3.11 or newer and Java 17:
+
+```bash
+set -euo pipefail
+export VERSION=0.56.0-SNAPSHOT
+export EXPECTED_SHA=$(git rev-parse HEAD)
+export POLICY_RUN="local-$(date -u +%Y%m%d%H%M%S)"
+./gradlew clean stageCompatibility "-PreleaseVersion=$VERSION"
+export DIGEST=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
+./gradlew -p experiments/upgrade checkDirectUpgrade \
+  "-PtoolkitStagingRepo=$PWD/build/development-repo" \
+  "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
+```
+
+For diagnosis add `-Pboot=3` to the final command; a single line does not
+qualify the build. After warming dependencies repeat it with `--offline`.
+When consuming CI artifacts, use the digest from the producing job.
+If the [pinned release](../experiments/upgrade/direct-baseline.json) or
+the stage cannot be verified, stop. Do not select another version or
+replace hashes from a failed run. Baseline rotation requires review of the
+release registry, published binaries, POMs, Gradle metadata and example
+inventory. It must not replace the historical API baseline.
+
+Inspect `experiments/upgrade/build/direct/boot{2,3,4}/report.json`.
+Require `phase: passed`, the intended revision, attempt and manifest,
+and ordered `baseline`, `candidate`, `rollback` observations. Compare
+the consumer and packaged resource hashes, non-toolkit graph and loaded
+toolkit identities. Each JVM uses a fresh loopback member and cluster.
+Do not upload the neighboring local `inputs.json`, which contains paths.
+
+| Runtime (Hazelcast and Hazelcast Spring 5.7.0) | Check before returning traffic |
+|---|---|
+| Boot 2.7.18 | Legacy native cache profile, member write and client-owned JCache |
+| Boot 3.5.7 | JCache profile, single-member routing, shared Hibernate cache, Compact and listener delivery |
+| Boot 4.0.0 | Strict member health, member-owned JCache, Hibernate L2 and listener removal |
+
+For the direct Boot 2 exercise both graphs apply the [logging exclusion](#boot-2-logging)
+to the additional scanner dependency. They require SLF4J 1.7.36 and an
+active Logback 1.2.12 provider. The frozen 0.17.0 graph deliberately keeps
+the old request. Its successful startup is not proof of working logging.
+
+**Recovery checklist.** Save the original deployable, full dependency set,
+configuration and recovery source before upgrading. On a failed check,
+stop the affected instance, preserve the first failure and verify resource
+shutdown. Restore the complete previous set together. Confirm the original
+settings, dependency origins, cache behavior and health before resuming.
+The test repopulates an empty disposable map from a fixed value and checks
+that a candidate-only key is absent after restart. A fresh map is not
+proof that retained data can be read by the old code. Never clear a shared
+cache or replay writes as a rollback step. Stop if retained data needs a
+migration or the source of truth is unavailable.
+
+## Upgrade From Hazelcast Toolkit 0.17.0
 
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.55.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.56.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release. See the
 [support policy](support-policy.md) for the tested scope and removal rules.
 
@@ -12,7 +75,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.55.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.56.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit

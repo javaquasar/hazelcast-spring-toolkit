@@ -34,6 +34,10 @@ public final class Probe {
     }
 
     public static Map<String, String> run() throws Exception {
+        return run(null);
+    }
+
+    static Map<String, String> run(ProbeSupport.Direct direct) throws Exception {
         var app = ProbeSupport.application(ExampleSpringBoot3Application.class, WebApplicationType.SERVLET);
         app.setApplicationContextFactory(type -> new GenericWebApplicationContext(new MockServletContext()));
         if (!Boolean.getBoolean("upgrade.omitProfile")) {
@@ -78,6 +82,7 @@ public final class Probe {
             assertThat(roundTrip.getIsbn()).isEqualTo(token);
             assertThat(roundTrip.getPublisher().getCity()).isEqualTo("Valletta");
             assertThat(roundTrip.getInventory().getTags()).containsExactly("hazelcast", "spring", "distributed-systems");
+            if (direct != null) fixture.exercise(direct, client);
         }
         return Map.of("profile", "jcache", "routing", "SINGLE_MEMBER", "jcacheOwner", "client",
                 "cacheSharing", "spring-hibernate", "compact", "round-trip", "listener", "delivered", "shutdown", "verified");

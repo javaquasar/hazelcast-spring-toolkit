@@ -89,6 +89,9 @@ def check_grid(cells, identity):
 
 
 def check_consumers(root, identity):
+    sys.path.insert(0, str(ROOT / "experiments/upgrade"))
+    from direct import verify_matrix
+    from upgrade import verify_historical
     sys.path.insert(0, str(ROOT / "experiments/maven-consumer"))
     from verify import check_reports
 
@@ -115,18 +118,20 @@ def check_consumers(root, identity):
         expected = dict(phase="passed", revision=identity["candidateRevision"], boot=version,
                         stage=identity["manifest"], candidate=identity["candidate"], published="0.17.0")
         require(expected.items() <= upgrade.items(), f"Unexpected upgrade evidence: {boot}")
+        verify_historical(upgrade, boot)
     require(reports[0]["run"], "Missing Maven run")
     check_reports(reports, ["boot" + b for b in BOOTS],
                   dict(run=reports[0]["run"], revision=identity["candidateRevision"],
                        digest=identity["manifest"], version=identity["candidate"]))
-    return {"gradle": len(cells), "maven": len(BOOTS), "upgrade": len(upgrades)}
+    return {"gradle": len(cells), "maven": len(BOOTS), "upgrade": len(upgrades),
+            "direct": verify_matrix(root, BOOTS, identity)}
 
 
 def review_snapshot(review, version, inventories):
     require(review.keys() == {"candidate", "baseline", "decision", "inventories", "evidence"} and
             review["candidate"] == version and review["decision"] == "no-protected-change",
             "Missing or stale no-change review")
-    require(review["baseline"] == "0.54.0-SNAPSHOT", "Unexpected policy baseline")
+    require(review["baseline"] == "0.55.0-SNAPSHOT", "Unexpected policy baseline")
     require(set(inventories) == {"api", "metadata", "configuration", "register", "observations"},
             "Incomplete contract inventories")
     evidence = review["evidence"]

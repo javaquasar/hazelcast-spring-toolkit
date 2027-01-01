@@ -33,9 +33,14 @@ public final class Probe {
     }
 
     public static Map<String, String> run() throws Exception {
+        return run(null);
+    }
+
+    static Map<String, String> run(ProbeSupport.Direct direct) throws Exception {
         var app = ProbeSupport.application(ExampleSpringBoot4Application.class, WebApplicationType.NONE);
         HazelcastMemberConfigCustomizer socketIsolation = config -> {
             config.getNetworkConfig().getInterfaces().setEnabled(true).addInterface("127.0.0.1");
+            if (direct != null) config.getNetworkConfig().setPortAutoIncrement(false);
             config.setProperty("hazelcast.socket.server.bind.any", "false");
             config.setProperty("hazelcast.shutdownhook.enabled", "false");
         };
@@ -59,6 +64,13 @@ public final class Probe {
             assertCacheOwner(shutdown.cache, shutdown.ownedInstance);
             assertThat(context.getBean(JCacheCacheManager.class).getCacheManager()).isSameAs(shutdown.cache);
             assertSecondLevelCache(context.getBean(EntityManagerFactory.class), shutdown.cache);
+            if (direct != null) {
+                var member = shutdown.ownedInstance;
+                assertThat(member.getConfig().getClusterName())
+                        .as("packaged member cluster name has a per-launch UUID")
+                        .matches("example-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+                direct.exercise(member, member);
+            }
         }
         assertListenerRemoval();
         return Map.of("profile", "none", "healthPolicy", "strict", "health", "UP", "jcacheOwner", "member",

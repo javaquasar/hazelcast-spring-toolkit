@@ -5,12 +5,28 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from upgrade import check_resources, compare_graphs, launch, materialize, origins_match, require_result, sha
+from upgrade import check_resources, compare_graphs, launch, materialize, origins_match, require_result, sha, verify_historical
 from logging_checks import check_output
 from logging_upgrade import API, check_export
 
 
 class UpgradeControls(unittest.TestCase):
+    def test_historical_header_does_not_prove_a_pair(self):
+        header = dict(phase="passed", revision="abc", boot="3.5.7", stage="digest",
+                      candidate="0.56.0-SNAPSHOT", published="0.17.0")
+        with self.assertRaisesRegex(ValueError, "historical"):
+            verify_historical(header, "3")
+
+    def test_direct_comparison_does_not_replace_the_frozen_baseline(self):
+        key = "io.github.javaquasar:starter"
+        old = {key: ["0.55.0", "same"]}
+        new = {key: ["0.56.0-SNAPSHOT", "same"]}
+        compare_graphs(old, new, "0.56.0-SNAPSHOT", published="0.55.0")
+        with self.assertRaisesRegex(ValueError, "version"):
+            compare_graphs(old, new, "0.56.0-SNAPSHOT")
+        with self.assertRaisesRegex(ValueError, "version"):
+            compare_graphs(old, old, "0.55.0", published="0.55.0")
+
     def test_runtime_only_is_not_an_api_export(self):
         runtime = {API: ["2.0.16", "abc"]}
         check_export(runtime, runtime)

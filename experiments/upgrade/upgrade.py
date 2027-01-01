@@ -15,12 +15,14 @@ from api_inputs import GROUP, read, sha, verified_inputs, write
 import callers
 
 
-def compare_graphs(old, new, version):
+def compare_graphs(old, new, version, *, published="0.17.0"):
+    if published == version:
+        raise ValueError("Identical toolkit versions")
     if old.keys() != new.keys():
         raise ValueError("Changed dependency inventory")
     for module, (revision, digest) in old.items():
         if module.startswith(GROUP + ":"):
-            if revision != "0.17.0" or new[module][0] != version:
+            if revision != published or new[module][0] != version:
                 raise ValueError(f"Incorrect toolkit version: {module}")
         elif new[module] != [revision, digest]:
             raise ValueError(f"Changed external dependency: {module}")
@@ -31,11 +33,14 @@ def require_result(actual, run, expected):
         raise ValueError("Missing, stale or unexpected probe result")
 
 
-def inventory(config, lane, verified):
-    boot = config["boot"]
-    toolkit = {f"hazelcast-toolkit-{name}" for name in (
+def toolkit_modules(boot):
+    return {f"hazelcast-toolkit-{name}" for name in (
         "core", "runtime", "scan-api", "scan-reflections", "metrics-spring",
         "spring-common", "test", f"spring-boot{boot}")}
+
+
+def inventory(config, lane, verified):
+    toolkit = toolkit_modules(config["boot"])
     files, graph = {}, {}
     for item in config[lane]:
         group, name, revision = item["gav"].split(":")
@@ -146,7 +151,23 @@ def observed_digests(origins):
     return {key.removeprefix("origin."): sha(Path(path)) for key, path in origins.items()}
 
 
-def launch(config, work, env, jar, digest, files, graph, verified, reject=""):
+def verify_historical(report, boot):
+    """Revalidate the frozen pair after CI transports the per-line artifact."""
+    expected = EXPECTED[boot]
+    if (report.get("control") != expected or report.get("upgrade") != expected
+            or report.get("baselineAsCandidate") != "rejected"):
+        raise ValueError("Incomplete historical runtime evidence")
+    graphs = report["classpaths"]
+    compare_graphs(graphs["baseline"], graphs["candidate"], report["candidate"])
+    for lane in ("baseline", "candidate"):
+        observed = report["loaded"][lane]
+        if set(observed) != toolkit_modules(boot) or any(
+                graphs[lane][f"{GROUP}:{name}"][1] != digest for name, digest in observed.items()):
+            raise ValueError("Unexpected historical origins")
+    callers.validate(report["callers"], boot, report["run"], graphs["baseline"], graphs["candidate"])
+
+
+def launch(config, work, env, jar, digest, files, graph, verified, reject="", *, phase=None):
     if sha(jar) != digest:
         raise ValueError("Changed application bytes")
     args = ["-Dspring.main.banner-mode=off", "-Dlogging.level.root=WARN", "-Dhazelcast.logging.type=none",
@@ -163,6 +184,9 @@ def launch(config, work, env, jar, digest, files, graph, verified, reject=""):
     if reject == "NATIVE_PROFILE_REQUIRED":
         args.append("-Dhazelcast.toolkit.spring-cache.mode=native")
     run = uuid.uuid4().hex
+    if phase:
+        args.extend(["-Dupgrade.phase=" + phase, "-Dupgrade.sequence=" + config["run"],
+                     "-Dupgrade.challenge=" + config["challenge"]])
     result = work / (run + ".txt")
     args.extend(["-cp", os.pathsep.join(map(str, ordered)), "upgrade.Launcher",
                  config["boot"], run, result, reject or "normal"])
@@ -174,6 +198,10 @@ def launch(config, work, env, jar, digest, files, graph, verified, reject=""):
     origins = {k: actual.pop(k) for k in list(actual) if k.startswith("origin.")}
     if not origins_match(origins, verified, config["boot"]):
         raise ValueError("Wrong runtime origins")
+    if phase:
+        if actual.get("run") != run:
+            raise ValueError("Stale JVM result")
+        return actual, origins
     require_result(actual, run, {"rejected": reject} if reject else EXPECTED[config["boot"]])
     actual.pop("run")
     return actual, origins
@@ -194,10 +222,14 @@ def remove_native(original, mutated):
     return sha(mutated)
 
 
+def launch_environment():
+    return {k: v for k, v in os.environ.items() if k.upper() in {
+        "SYSTEMROOT", "WINDIR", "PATH", "JAVA_HOME", "USERPROFILE", "HOME", "TEMP", "TMP", "LANG"}}
+
+
 def rehearse(config, work, report):
     boot = config["boot"]
-    env = {k: v for k, v in os.environ.items() if k.upper() in {
-        "SYSTEMROOT", "WINDIR", "PATH", "JAVA_HOME", "USERPROFILE", "HOME", "TEMP", "TMP", "LANG"}}
+    env = launch_environment()
     report["phase"] = "inputs"
     pins, old, new, digest, _, _ = verified_inputs(config, Path(config["repo"]), consumer=True)
     before, baseline = inventory(config, "baseline", old)
