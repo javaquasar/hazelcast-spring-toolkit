@@ -13,7 +13,8 @@ a Git tag or an upload. Always recheck Central and the Portal before uploading.
   { "version": "0.14.0", "sha": "7727353809027e36e1883cda13925ecf58f28d66", "status": "published" },
   { "version": "0.15.0", "sha": "b1951efaa6f9fa499f110a75657604855e1e0387", "status": "published" },
   { "version": "0.16.0", "sha": "cd186fd58542dd83c29e58cca70899391c287f53", "status": "published" },
-  { "version": "0.17.0", "sha": "b219b94f7eef0e10936c4d662789f221e0342825", "status": "published" }
+  { "version": "0.17.0", "sha": "b219b94f7eef0e10936c4d662789f221e0342825", "status": "published" },
+  { "version": "0.55.0", "sha": "e71e176c900306c886a207edc574fecf6f8a42bb", "status": "published" }
 ]
 ```
 
@@ -61,6 +62,15 @@ The original `milestone/0.17.0` source
 candidate (`f1f2448d047cce22bb78fdf708f53eecc31e6665`) are retained for
 audit only. That candidate [failed the Docker suite](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/51445338565)
 before upload. Do not dispatch it with `historical_version`.
+
+The [0.55.0 release](https://github.com/javaquasar/hazelcast-spring-toolkit/releases/tag/v0.55.0)
+combines [38 milestones](releases/v0.55.0.md) from 0.18.0 through 0.55.0
+at `e71e176` on `main`. On 2027-01-01 all ten POMs and ten main JARs
+downloaded from Maven Central matched the SHA-256 checksums of the
+[signed bundle](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53046818905/attempts/2).
+The [published consumer suite](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53065299285/attempts/2)
+passed on the release tag for Boot 2, 3 and 4. All 23 local consumer tests
+passed without skips on Java 17 against the same published version.
 
 For [ordinary releases](release-publishing.md#hybrid-release-strategy), add
 the verified final main SHA after publication. For a deferred standalone

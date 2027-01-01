@@ -21,8 +21,8 @@ aligned manual diagnostics across starters, verified standalone metrics
 and recorded adapter differences. The maintainer then approved the
 [compatibility policy](#approved-compatibility-policy) in full.
 The maintainer accepted [Stage C](#stage-c-exit-assessment) after
-[PR #60](plan-0.55.0.md#merge-and-ci). The [combined 0.55.0 candidate](#combined-0550-candidate)
-is in preparation. Stage D has not started. See the
+[PR #60](plan-0.55.0.md#merge-and-ci). The [combined 0.55.0 release](#combined-0550-release)
+is available on Maven Central. Stage D has not started. See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
 
@@ -730,27 +730,18 @@ exhaustive compatibility. Final signed payloads, direct upgrade and
 rollback remain separate distribution checks. No Stage D work or
 publication is authorized by this assessment.
 
-### Combined 0.55.0 candidate
+### Combined 0.55.0 release
 
-The [combined candidate](releases/v0.55.0.md) covers the 38 development milestones
-from 0.18.0 through 0.55.0 since [0.17.0](release-registry.md).
-Use the ordinary main-based path, without intermediate tags or historical
-branches. Keep all [unreleased entries](unreleased.md) until publication
-and consumer verification are complete.
-On 2026-12-31 all ten public module metadata files still listed 0.17.0
-as the release. Its public version directories contained 500 files.
-The [optimized inventory](release-publishing.md#central-zip-inventory)
-projects 300 versioned files plus 50 repository metadata files. This is
-not the measured [Portal usage](https://central.sonatype.org/publish/maven-central-publishing-limits/).
+The [combined release](releases/v0.55.0.md) shipped 38 development milestones
+from 0.18.0 through 0.55.0 in one upgrade from 0.17.0. The release tag
+points to the reviewed [PR #61](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/61)
+merge on `main`. On 2027-01-01 the [publication checks](release-registry.md)
+confirmed all 20 public POMs and main JARs and the Boot 2, 3 and 4 consumers.
 
-Do not tag the assessed snapshot. Review the final version and cumulative
-notes together, then verify a signed dry run on the exact final main
-revision before seeking upload approval. Compatibility
-uses snapshot coordinates, so check the actual final artifacts separately.
-At assessment time the 20 public 0.55.0 POM and JAR paths returned 404
-and neither the release tag nor the upload reservation existed. Repeat
-those checks and verify live limits and pending Portal deployments
-before any separately approved upload. See the [checklist](release-confidence-checklist.md).
+The [optimized bundle](release-publishing.md#central-zip-inventory) contained
+300 versioned files and 50 repository metadata files. The 0.17.0 public
+version directories contained 500 files. These counts do not measure
+[Portal usage](https://central.sonatype.org/publish/maven-central-publishing-limits/).
 
 ## Approved stages to 1.0.0
 
