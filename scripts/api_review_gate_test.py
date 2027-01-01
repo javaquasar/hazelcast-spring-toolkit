@@ -131,17 +131,28 @@ class ScannerRetentionTest(unittest.TestCase):
                 jar.writestr(self.entry(name), data)
         return {artifact or self.artifact: {"jar": path}}
 
-    def check(self, baseline, candidate, notes):
+    def check(self, baseline, candidate, notes, *, input_kind=None):
         inputs = {"api-baseline.json": {"artifacts": {}}, "api-review.json": {"retainedNotes": notes},
                   "inputs.json": {"modules": {}}, "findings.json": {}}
+        version = "0.55.0-SNAPSHOT"
+        if input_kind is not None:
+            inputs["inputs.json"]["inputKind"] = input_kind
+            version = "0.57.0"
         with (patch.object(api_review_gate, "load", side_effect=lambda path: inputs.get(path.name)),
-              patch.object(api_review_gate, "staged", return_value=(candidate, None)),
+              patch.object(api_review_gate, "candidate_inputs", return_value=(candidate, None)) as reader,
               patch.object(api_review_gate, "published", return_value=baseline),
               patch.object(api_review_gate, "verify", return_value={}),
               patch.object(api_review_gate, "validate", return_value={"totalReviewed": 0}),
               patch.object(api_review_gate.subprocess, "check_output", return_value="head"),
               patch.dict(api_review_gate.os.environ, {"EXPECTED_SHA": "head"})):
-            api_review_gate.main(self.work, self.work, "0.55.0-SNAPSHOT", "digest", "run", "inputs.json")
+            api_review_gate.main(self.work, self.work, version, "digest", "run", "inputs.json")
+        reader.assert_called_once_with(self.work, version, {}, "digest", input_kind or "snapshot")
+
+    def test_explicit_final_modes_are_read_from_inputs_config(self):
+        valid = self.pairs("final", self.classes["valid"])
+        for kind in ("rehearsal", "signed"):
+            with self.subTest(kind=kind):
+                self.check(valid, valid, [], input_kind=kind)
 
     def test_candidate_annotations_are_required_on_both_types(self):
         baseline = self.pairs("baseline", self.classes["missing"])

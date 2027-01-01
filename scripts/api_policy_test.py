@@ -99,10 +99,10 @@ class SnapshotPolicyTest(unittest.TestCase):
         self.version = self.review["candidate"]
 
     def test_inventory_and_review_are_required(self):
-        self.assertEqual(self.version, "0.56.0-SNAPSHOT")
-        self.assertEqual(self.review["baseline"], "0.55.0-SNAPSHOT")
+        self.assertEqual(self.version, "0.57.0-SNAPSHOT")
+        self.assertEqual(self.review["baseline"], "0.56.0-SNAPSHOT")
         with self.assertRaises(ValueError):
-            review_snapshot(dict(self.review, baseline="0.54.0-SNAPSHOT"), self.version, self.inputs)
+            review_snapshot(dict(self.review, baseline="0.55.0-SNAPSHOT"), self.version, self.inputs)
         review_snapshot(self.review, self.version, self.inputs)
         for field in ("candidate", "baseline", "decision"):
             with self.subTest(field=field), self.assertRaises(ValueError):

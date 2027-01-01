@@ -22,8 +22,9 @@ and recorded adapter differences. The maintainer then approved the
 [compatibility policy](#approved-compatibility-policy) in full.
 The maintainer accepted [Stage C](#stage-c-exit-assessment) after
 [PR #60](plan-0.55.0.md#merge-and-ci). The [combined 0.55.0 release](#combined-0550-release)
-is available on Maven Central. Stage D starts with
-[direct upgrade and rollback checks](plan-0.56.0.md). See the
+is available on Maven Central. Stage D began with
+[direct upgrade and cold rollback](plan-0.56.0.md#merge-and-ci) in PR #63.
+Next, [check the exact Central bundle](plan-0.57.0.md). See the
 [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
 
@@ -75,7 +76,8 @@ is available on Maven Central. Stage D starts with
 | [0.53.0](plan-0.53.0.md) (C, merged) | Avoid a false ready signal across a reconnect and preserve operator expectations | Rejected interrupted membership observations, verified recovery and checked passive HTTP fields, startup warnings and meter identities on all three Boot lines. |
 | [0.54.0](plan-0.54.0.md) (C, merged) | Start without a JCache manager when only manual diagnostics are requested | Verified startup and the maps route with and without a manager, checked standalone binder dependencies and documented intentional adapter differences. |
 | [0.55.0](plan-0.55.0.md) (C, merged) | Know which upgrades require migration and which combinations are tested | Checked the JVM matrix and scanner retention; rehearsed SemVer decisions and the removal window without changing runtime behavior. |
-| [0.56.0](plan-0.56.0.md) (D, in development) | Rehearse a direct upgrade from published 0.55.0 and return to it | Require an unchanged binary, configuration and verified runtime origins on each Boot line. Keep the 0.17.0 comparison independent. |
+| [0.56.0](plan-0.56.0.md) (D, merged) | Rehearse a direct upgrade from published 0.55.0 and return to it | Verified unchanged binaries, configuration and runtime origins on each Boot line. Kept the 0.17.0 comparison independent. |
+| [0.57.0](plan-0.57.0.md) (D, in development) | Know that the application ran against the bytes intended for upload | Bind Java, configuration metadata and both upgrade paths to one verified final ZIP. Rehearse without signing on PRs. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -747,16 +749,28 @@ version directories contained 500 files. These counts do not measure
 
 ## 0.56.0 | Direct upgrade and cold rollback
 
-**Stage D, in development.** After closing [0.55.0](#combined-0550-release),
-the maintainer requested implementation of the approved direct upgrade
-and rollback rehearsal. The [first increment](plan-0.56.0.md) uses the
-published 0.55.0 runtime, one staged snapshot and the restored 0.55.0
-runtime in that order. Reuse the Boot 2, 3 and 4 examples on Java 17
-and Hazelcast 5.7.0. Retain the separate 0.17.0 upgrade checks.
+**Stage D, merged without release.** [PR #63](plan-0.56.0.md#merge-and-ci)
+verified the published 0.55.0 runtime, one staged snapshot and the
+restored 0.55.0 runtime in that order on Boot 2, 3 and 4, Java 17 and
+Hazelcast 5.7.0. All three separate 0.17.0 upgrade checks passed.
 
 Cold restart with disposable data does not establish recovery of
 retained data, qualify signed release artifacts or close Stage D.
 No freeze, release candidate, tag or publication is authorized.
+
+## 0.57.0 | Verify the exact Central bundle
+
+**Stage D, in development.** The maintainer requested implementation under
+the approved [final payload criterion](library-audit.md#distribution).
+The [plan](plan-0.57.0.md) extends the previous rehearsal to final
+coordinates. Run the Java API review, configuration metadata checks and
+both unchanged-binary comparisons on the verified bundle before an
+ordinary upload. Rebuilding examples remains a separate requirement.
+An unsigned rehearsal tests the mechanism, not a release candidate.
+
+Keep historical publication rules intact. Reviewed main and tag provenance,
+announcement timing, retained-data recovery, cumulative review and the
+1.0 decision remain open. No release or publication in this step.
 
 ## Approved stages to 1.0.0
 
@@ -771,7 +785,7 @@ a promise of a separate release. Assign new versions only after approval.
 | A. Safe startup and operation (complete) | A Spring context owns only its own member. An offline client cannot appear ready just because monitoring started late. Failed metrics registration is retriable. | Prove collision handling, close and failed refresh, offline startup and recovery, and retry without missing or duplicate meters across starters. Document migration for intentional sharing. |
 | B. Predictable cache reads (complete) | A runnable application demonstrates tenant-safe keys, updates and eviction, bounded reads and when to bypass Near Cache. | Verify native and JCache modes, tenant isolation, a disconnected reader and an uncached control. Document freshness limits. Distinguish absence, timeout and offline without implicit write replay or new defaults. |
 | C. Stable contracts (complete) | Consumers know which Java types, settings, diagnostics and integrations are stable and how to upgrade. | Review API and metadata differences, optional dependencies, adapter duplication, support tiers and deprecations. Rehearse unchanged binaries and rebuilds. Document supported versions, exclusions and migration windows before freezing contracts. |
-| D. Release candidate and 1.0 decision (planning) | Consumers can reproduce the direct upgrade and rollback with the intended artifacts. | Meet the [release criteria](#100--release-criteria) and [distribution checks](library-audit.md#distribution). Review the cumulative changes, final payloads, upgrade evidence and rollback. Stop on unresolved ownership, readiness or upgrade failures. |
+| D. Release candidate and 1.0 decision (in progress) | Consumers can reproduce the direct upgrade and rollback with the intended artifacts. | Meet the [release criteria](#100--release-criteria) and [distribution checks](library-audit.md#distribution). Review the cumulative changes, final payloads, upgrade evidence and rollback. Stop on unresolved ownership, readiness or upgrade failures. |
 
 Keep regression tests, runnable examples and upgrade notes with each
 change. Decide on a public checkpoint separately. No tag, upload or

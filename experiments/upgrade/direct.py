@@ -8,6 +8,7 @@ import tempfile
 import time
 
 import upgrade
+import callers
 from api_inputs import GROUP, read, sha, write
 from api_review_gate import load
 from direct_inputs import descriptor, descriptor_digest, verified_direct
@@ -22,12 +23,12 @@ def require(ok, message):
 
 
 def profiles_for(boot):
-    prefix = f"example-spring-boot{boot}/src/main/resources/"
-    return {path: digest for path, digest in load(upgrade.HERE / "examples.json").items()
-            if path.startswith(prefix)}
+    return upgrade.profiles_for(boot)
 
 
 def challenge(identity, boot, binary):
+    if identity.get("inputKind", "snapshot") != "snapshot":
+        return callers.fingerprint([upgrade.report_identity(identity), boot, binary, descriptor_digest()])
     fields = [identity[key] for key in ("verificationRun", "candidateRevision", "manifest", "candidate")]
     return hashlib.sha256(":".join([*fields, boot, binary, descriptor_digest()]).encode()).hexdigest()
 
@@ -43,35 +44,20 @@ def verify_launch(result, phase, sequence, boot, stamp):
 
 
 def validate(report, boot, spring, identity, pins, candidate_hashes):
-    expected = dict(phase="passed", boot=spring, stage=identity["manifest"],
-                    revision=identity["candidateRevision"], verificationRun=identity["verificationRun"],
-                    candidate=identity["candidate"], published=pins["version"],
+    expected = dict(upgrade.report_identity(identity), phase="passed", boot=spring, published=pins["version"],
                     source=pins["revision"], descriptor=descriptor_digest())
-    require(expected.items() <= report.items(), "Stale or incomplete direct upgrade")
+    if "inputKind" in expected:
+        expected["candidateHashes"] = candidate_hashes
+    require(all(report.get(key) == value for key, value in expected.items()), "Stale or incomplete direct upgrade")
     sequence = report["run"]
     require(re.fullmatch("[0-9a-f]{32}", sequence) and re.fullmatch("[0-9a-f]{64}", report["consumer"]),
             "Invalid direct run or consumer digest")
     profiles = profiles_for(boot)
     require(profiles and report["profiles"] == profiles, "Wrong packaged configuration")
     graphs = report["classpaths"]
-    require(set(graphs) == {"baseline", "candidate"}, "Unexpected classpaths")
-    upgrade.compare_graphs(graphs["baseline"], graphs["candidate"], report["candidate"],
-                           published=pins["version"])
+    upgrade.verify_graphs(graphs, boot, spring, pins["version"], identity["candidate"], pins["artifacts"],
+                          candidate_hashes, direct=True)
     modules = upgrade.toolkit_modules(boot)
-    for lane, graph in graphs.items():
-        require({name.split(":")[1] for name in graph if name.startswith(GROUP + ":")} == modules,
-                "Unexpected toolkit modules")
-        require(graph["org.springframework.boot:spring-boot"][0] == spring and
-                all(value[0] == spring for name, value in graph.items()
-                    if name.startswith("org.springframework.boot:")), "Wrong Spring Boot version")
-        for hz in ("hazelcast", "hazelcast-spring"):
-            require(graph["com.hazelcast:" + hz][0] == "5.7.0", "Wrong Hazelcast version")
-        if boot == "2":
-            require(graph["org.slf4j:slf4j-api"][0] == "1.7.36" and
-                    graph["ch.qos.logback:logback-classic"][0] == "1.2.12", "Mixed Boot 2 logging")
-        hashes = pins["artifacts"] if lane == "baseline" else candidate_hashes
-        for module in modules:
-            require(graph[f"{GROUP}:{module}"][1] == hashes[module]["jar"], "Wrong toolkit JAR")
 
     launches = report["launches"]
     require([entry["phase"] for entry in launches] == list(PHASES), "Missing or out-of-order launch")
@@ -113,6 +99,43 @@ def verify_matrix(root, boots, identity):
     return len(boots)
 
 
+def verify_final(root, boots, identity, candidate_hashes):
+    """Revalidate both upgrade paths against independently verified final inputs."""
+    require(identity.get("inputKind") in ("signed", "rehearsal"), "Expected final upgrade identity")
+    upgrade.report_identity(identity)
+    require(boots.keys() == upgrade.EXPECTED.keys(), "Incomplete Boot matrix")
+    pins = descriptor()
+    require(candidate_hashes.keys() == pins["artifacts"].keys() and
+            all(isinstance(pair, dict) and pair.keys() == {"jar", "pom", "module"} and
+                all(upgrade.matches(r"[0-9a-f]{64}", digest) for digest in pair.values())
+                for pair in candidate_hashes.values()), "Incomplete or invalid candidate inventory")
+
+    seen = set()
+    folders = {f"boot{boot}" for boot in boots}
+    for historical, directory in ((True, root), (False, root / "direct")):
+        require(not directory.is_symlink() and {path.name for path in directory.glob("boot*")} == folders,
+                "Missing or unexpected upgrade report set")
+        for boot, spring in boots.items():
+            path = directory / f"boot{boot}/report.json"
+            require(path.is_file() and not path.is_symlink() and not path.parent.is_symlink(),
+                    f"Missing or linked upgrade report: {path.name} for Boot {boot}")
+            try:
+                report = load(path)
+                require("failure" not in report, "Failed upgrade report")
+                if historical:
+                    ids = upgrade.verify_historical(report, boot, spring, identity, candidate_hashes)
+                else:
+                    ids = validate(report, boot, spring, identity, pins, candidate_hashes)
+                    ids.add(report["run"])
+                    require(len(ids) == 4, "Reused direct run")
+            except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+                lane = "historical" if historical else "direct"
+                raise ValueError(f"Invalid {lane} report for Boot {boot}: {error}") from error
+            require(seen.isdisjoint(ids), "Reused upgrade run")
+            seen.update(ids)
+    return len(boots)
+
+
 def rehearse(config, work, report):
     boot = config["boot"]
     head = upgrade.git("rev-parse", "HEAD").decode().strip()
@@ -123,8 +146,11 @@ def rehearse(config, work, report):
     before, baseline = upgrade.inventory(config, "baseline", old)
     after, candidate = upgrade.inventory(config, "candidate", new)
     upgrade.compare_graphs(before, after, config["version"], published=pins["version"])
-    identity = dict(candidateRevision=head, verificationRun=config["verificationRun"],
-                    manifest=digest, candidate=config["version"])
+    identity = upgrade.runner_identity(config, digest, head)
+    final = "inputKind" in identity
+    hashes = upgrade.payload_hashes(new) if final else {name: {"jar": sha(files["jar"])} for name, files in new.items()}
+    if final:
+        report.update(upgrade.report_identity(identity), candidateHashes=hashes)
     report.update(published=pins["version"], source=pins["revision"], descriptor=descriptor_digest(),
                   classpaths=dict(baseline=before, candidate=after), launches=[])
     report["phase"] = "compile"
@@ -147,7 +173,6 @@ def rehearse(config, work, report):
         report["launches"].append(dict(phase=phase, consumer=binary, profiles=profiles, loaded=loaded,
                                        result=result, elapsedMs=round((time.monotonic() - start) * 1000)))
     report["phase"] = "validating"
-    hashes = {name: {"jar": sha(files["jar"])} for name, files in new.items()}
     validate(dict(report, phase="passed"), boot, config["spring"], identity, pins, hashes)
     report["phase"] = "passed"
     print(f"Boot {boot}: {pins['version']} -> {config['version']} -> {pins['version']} passed")

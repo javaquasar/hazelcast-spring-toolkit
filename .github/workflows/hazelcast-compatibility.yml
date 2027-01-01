@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - ".github/workflows/hazelcast-compatibility.yml"
+      - ".github/workflows/release-central.yml"
+      - "scripts/*final_payload.py"
+      - "scripts/central_bundle.py"
+      - "scripts/test_release_workflow.py"
       - "build.gradle"
       - "gradle/**"
       - "scripts/api_*.py"
@@ -27,6 +31,7 @@ on:
       - "docs/support-policy.md"
       - "docs/plan-0.55.0.md"
       - "docs/plan-0.56.0.md"
+      - "docs/plan-0.57.0.md"
       - "docs/release-registry.md"
       - "docs/java-api-compatibility.md"
       - "docs/configuration-compatibility.md"
@@ -113,6 +118,35 @@ jobs:
           path: |
             build/development-repo
             build/consumer-manifest.json
+          if-no-files-found: error
+
+  final-rehearsal:
+    name: Rehearse final coordinates without signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      POLICY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}-rehearsal
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Rebuild examples and run both binary comparisons
+        run: |
+          chmod +x ./gradlew
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          python3 -B scripts/final_payload.py rehearsal "${version%-SNAPSHOT}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: final-rehearsal-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/final-payload/${{ env.POLICY_RUN }}
           if-no-files-found: error
 
   maven:

@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from zipfile import ZipFile, ZipInfo
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import api_inputs
 from api_inputs import GROUP, read, sha, verified_inputs, write
 import callers
 
@@ -37,6 +39,73 @@ def toolkit_modules(boot):
     return {f"hazelcast-toolkit-{name}" for name in (
         "core", "runtime", "scan-api", "scan-reflections", "metrics-spring",
         "spring-common", "test", f"spring-boot{boot}")}
+
+
+def matches(pattern, value):
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def report_identity(identity):
+    fields = dict(revision=identity["candidateRevision"], stage=identity["manifest"],
+                  candidate=identity["candidate"], verificationRun=identity["verificationRun"])
+    kind = identity.get("inputKind", "snapshot")
+    if kind != "snapshot":
+        bundle = identity.get("bundleSha256")
+        if (kind not in ("signed", "rehearsal") or
+                not (matches(callers.HEX, bundle) if kind == "signed" else bundle == "") or
+                not matches(r"[0-9a-f]{40}", fields["revision"]) or not matches(callers.HEX, fields["stage"]) or
+                not api_inputs.is_final_version(fields["candidate"]) or
+                not isinstance(fields["verificationRun"], str) or not fields["verificationRun"].strip()):
+            raise ValueError("Invalid final upgrade identity")
+        fields.update(inputKind=kind, bundleSha256=bundle)
+    return fields
+
+
+def runner_identity(config, digest, head):
+    identity = dict(candidateRevision=head, manifest=digest, candidate=config["version"],
+                    verificationRun=config.get("verificationRun"))
+    kind = config.get("inputKind", "snapshot")
+    if kind != "snapshot":
+        if kind not in ("signed", "rehearsal") or digest != config["expectedDigest"]:
+            raise ValueError("Unexpected final upgrade inputs")
+        identity.update(inputKind=kind, bundleSha256=config.get("bundleSha256"))
+        report_identity(identity)
+    return identity
+
+
+def payload_hashes(files):
+    return {name: {ext: sha(path) for ext, path in pair.items()} for name, pair in files.items()}
+
+
+def profiles_for(boot):
+    prefix = f"example-spring-boot{boot}/src/main/resources/"
+    return {path: digest for path, digest in read(HERE / "examples.json").items() if path.startswith(prefix)}
+
+
+def verify_graphs(graphs, boot, spring, published, candidate, old_hashes, new_hashes, *, direct=False):
+    if graphs.keys() != {"baseline", "candidate"}:
+        raise ValueError("Unexpected classpaths")
+    for graph in graphs.values():
+        if any(not isinstance(value, list) or len(value) != 2 or not isinstance(value[0], str) or not value[0]
+               or not matches(callers.HEX, value[1]) for value in graph.values()):
+            raise ValueError("Invalid resolved dependency evidence")
+    compare_graphs(graphs["baseline"], graphs["candidate"], candidate, published=published)
+    modules = toolkit_modules(boot)
+    for lane, graph in graphs.items():
+        if {name for name in graph if name.startswith(GROUP + ":")} != {f"{GROUP}:{name}" for name in modules}:
+            raise ValueError("Unexpected toolkit modules")
+        if (graph.get("org.springframework.boot:spring-boot", [None])[0] != spring or
+                any(value[0] != spring for name, value in graph.items() if name.startswith("org.springframework.boot:"))):
+            raise ValueError("Wrong Spring Boot version")
+        for hz in ("hazelcast", "hazelcast-spring"):
+            if graph.get("com.hazelcast:" + hz, [None])[0] != "5.7.0":
+                raise ValueError("Wrong Hazelcast version")
+        if direct and boot == "2" and (graph.get("org.slf4j:slf4j-api", [None])[0] != "1.7.36" or
+                                      graph.get("ch.qos.logback:logback-classic", [None])[0] != "1.2.12"):
+            raise ValueError("Mixed Boot 2 logging")
+        hashes = old_hashes if lane == "baseline" else new_hashes
+        if any(graph[f"{GROUP}:{name}"][1] != hashes[name]["jar"] for name in modules):
+            raise ValueError("Wrong toolkit JAR")
 
 
 def inventory(config, lane, verified):
@@ -151,23 +220,81 @@ def observed_digests(origins):
     return {key.removeprefix("origin."): sha(Path(path)) for key, path in origins.items()}
 
 
-def verify_historical(report, boot):
+def historical_phases(boot):
+    controls = {"2": ("shadow", "negative"), "3": ("negative",), "4": ()}
+    return ("baseline", "substitution", *controls[boot], "candidate")
+
+
+def historical_nonce(identity, boot, sequence, phase, binary):
+    # The existing launcher echoes its nonce, binding the JVM result without changing its probe.
+    return callers.fingerprint([report_identity(identity), boot, sequence, phase, binary])[:32]
+
+
+def verify_historical(report, boot, spring=None, identity=None, candidate_hashes=None):
     """Revalidate the frozen pair after CI transports the per-line artifact."""
     expected = EXPECTED[boot]
     if (report.get("control") != expected or report.get("upgrade") != expected
             or report.get("baselineAsCandidate") != "rejected"):
         raise ValueError("Incomplete historical runtime evidence")
     graphs = report["classpaths"]
-    compare_graphs(graphs["baseline"], graphs["candidate"], report["candidate"])
+    if identity is None:
+        compare_graphs(graphs["baseline"], graphs["candidate"], report["candidate"])
+    else:
+        pins = read(ROOT / "gradle/api-baseline.json")
+        header = dict(report_identity(identity), phase="passed", boot=spring,
+                      published=pins["version"], source=pins["revision"], candidateHashes=candidate_hashes)
+        if any(report.get(key) != value for key, value in header.items()):
+            raise ValueError("Stale or incomplete historical upgrade")
+        if report["loaded"].keys() != {"baseline", "candidate"}:
+            raise ValueError("Unexpected historical origins")
+        verify_graphs(graphs, boot, spring, pins["version"], identity["candidate"], pins["artifacts"], candidate_hashes)
     for lane in ("baseline", "candidate"):
         observed = report["loaded"][lane]
         if set(observed) != toolkit_modules(boot) or any(
                 graphs[lane][f"{GROUP}:{name}"][1] != digest for name, digest in observed.items()):
             raise ValueError("Unexpected historical origins")
     callers.validate(report["callers"], boot, report["run"], graphs["baseline"], graphs["candidate"])
+    if identity is None:
+        return
+
+    profiles = profiles_for(boot)
+    if not profiles or report["profiles"] != profiles or not matches(callers.HEX, report["consumer"]):
+        raise ValueError("Wrong historical application or configuration")
+    if boot == "2" and (not matches(callers.HEX, report.get("mutation")) or report["mutation"] == report["consumer"] or
+                        report.get("shadow") != {"rejected": "NATIVE_PROFILE_REQUIRED"} or
+                        report.get("negative") != {"rejected": "NATIVE_MANAGER_REQUIRED"}):
+        raise ValueError("Incomplete historical Boot 2 controls")
+    if boot == "3" and report.get("negative") != {"rejected": "JCACHE_PROFILE_REQUIRED"}:
+        raise ValueError("Incomplete historical Boot 3 control")
+
+    launches = report["launches"]
+    if [row["phase"] for row in launches] != list(historical_phases(boot)):
+        raise ValueError("Missing or out-of-order historical launch")
+    ids = {uuid.UUID(report["run"]).hex}
+
+    def remember(run):
+        if run in ids:
+            raise ValueError("Replayed historical run")
+        ids.add(run)
+
+    for lane, cases in report["callers"].items():
+        for record in cases.values():
+            if lane != "unchanged":
+                remember(record["compile"]["run"])
+            if "runtime" in record:
+                remember(record["runtime"]["run"])
+    for row in launches:
+        phase = row["phase"]
+        binary = report["mutation"] if boot == "2" and phase in ("shadow", "negative") else report["consumer"]
+        run = historical_nonce(identity, boot, report["run"], phase, binary)
+        loaded = report["loaded"]["candidate" if phase == "candidate" else "baseline"]
+        if row != dict(phase=phase, run=run, consumer=binary, loaded=loaded):
+            raise ValueError("Stale or inconsistent historical launch")
+        remember(run)
+    return ids
 
 
-def launch(config, work, env, jar, digest, files, graph, verified, reject="", *, phase=None):
+def launch(config, work, env, jar, digest, files, graph, verified, reject="", *, phase=None, nonce=None):
     if sha(jar) != digest:
         raise ValueError("Changed application bytes")
     args = ["-Dspring.main.banner-mode=off", "-Dlogging.level.root=WARN", "-Dhazelcast.logging.type=none",
@@ -183,11 +310,13 @@ def launch(config, work, env, jar, digest, files, graph, verified, reject="", *,
         args.append("-Dupgrade.omitProfile=true")
     if reject == "NATIVE_PROFILE_REQUIRED":
         args.append("-Dhazelcast.toolkit.spring-cache.mode=native")
-    run = uuid.uuid4().hex
+    run = nonce if nonce is not None else uuid.uuid4().hex
     if phase:
         args.extend(["-Dupgrade.phase=" + phase, "-Dupgrade.sequence=" + config["run"],
                      "-Dupgrade.challenge=" + config["challenge"]])
     result = work / (run + ".txt")
+    if result.exists():
+        raise ValueError("Reused JVM result path")
     args.extend(["-cp", os.pathsep.join(map(str, ordered)), "upgrade.Launcher",
                  config["boot"], run, result, reject or "normal"])
     execute(config["jdk"], "java", args, work, env).check_returncode()
@@ -235,19 +364,39 @@ def rehearse(config, work, report):
     before, baseline = inventory(config, "baseline", old)
     after, candidate = inventory(config, "candidate", new)
     compare_graphs(before, after, config["version"])
-    report.update(revision=git("rev-parse", "HEAD").decode().strip(), stage=digest, run=config["run"],
+    head = git("rev-parse", "HEAD").decode().strip()
+    identity = runner_identity(config, digest, head)
+    final = "inputKind" in identity
+    report.update(revision=head, stage=digest, run=config["run"],
                   boot=config["spring"], published=pins["version"], candidate=config["version"],
                   profiles=materialize(boot, work), classpaths={"baseline": before, "candidate": after})
+    if final:
+        if os.environ.get("EXPECTED_SHA", head) != head:
+            raise ValueError("Unexpected checkout")
+        report.update(report_identity(identity), source=pins["revision"], candidateHashes=payload_hashes(new), launches=[])
     report["phase"] = "compile"
     jar = compile_once(config, work, [baseline[k] for k in sorted(baseline)], env)
     check_resources(jar, report["profiles"])
     binary = report["consumer"] = sha(jar)
+
+    def run_probe(phase, archive=jar, jar_hash=binary, reject=""):
+        files, graph, verified = (candidate, after, new) if phase == "candidate" else (baseline, before, old)
+        kwargs = {"nonce": historical_nonce(identity, boot, config["run"], phase, jar_hash)} if final else {}
+        args = (config, work, env, archive, jar_hash, files, graph, verified)
+        if reject:
+            args += (reject,)
+        result, origins = launch(*args, **kwargs)
+        if final:
+            report["launches"].append(dict(phase=phase, run=kwargs["nonce"], consumer=jar_hash,
+                                           loaded=observed_digests(origins)))
+        return result, origins
+
     report["phase"] = "baseline"
-    report["control"], observed = launch(config, work, env, jar, binary, baseline, before, old)
+    report["control"], observed = run_probe("baseline")
     report["phase"] = "negative"
     # Replay a successful control in another JVM. Identical observations
     # must not let the second baseline pass as the candidate.
-    replay, replay_origins = launch(config, work, env, jar, binary, baseline, before, old)
+    replay, replay_origins = run_probe("substitution")
     if replay != report["control"] or origins_match(replay_origins, new, boot):
         raise ValueError("Baseline origins accepted as candidate")
     report["baselineAsCandidate"] = "rejected"
@@ -256,18 +405,20 @@ def rehearse(config, work, report):
         changed = work / "no-native.jar"
         report["mutation"] = remove_native(jar, changed)
         for key, reason in (("shadow", "NATIVE_PROFILE_REQUIRED"), ("negative", "NATIVE_MANAGER_REQUIRED")):
-            report[key], _ = launch(config, work, env, changed, report["mutation"], baseline, before, old, reason)
+            report[key], _ = run_probe(key, changed, report["mutation"], reason)
     if boot == "3":
-        report["negative"], _ = launch(config, work, env, jar, binary, baseline, before, old,
-                                       "JCACHE_PROFILE_REQUIRED")
+        report["negative"], _ = run_probe("negative", reject="JCACHE_PROFILE_REQUIRED")
     report["phase"] = "candidate"
-    report["upgrade"], observed = launch(config, work, env, jar, binary, candidate, after, new)
+    report["upgrade"], observed = run_probe("candidate")
     report["loaded"]["candidate"] = observed_digests(observed)
     if report["control"] != report["upgrade"] or sha(jar) != binary:
         raise ValueError("Consumer or observations changed")
     report["phase"] = "callers"
     report["callers"] = callers.rehearse(config, work, env, baseline, candidate, before, after, execute)
-    callers.validate(report["callers"], boot, config["run"], before, after)
+    if final:
+        verify_historical(dict(report, phase="passed"), boot, config["spring"], identity, report["candidateHashes"])
+    else:
+        callers.validate(report["callers"], boot, config["run"], before, after)
     report["phase"] = "passed"
     print(f"Boot {boot}: baseline and candidate passed, consumer SHA-256 {binary}")
 

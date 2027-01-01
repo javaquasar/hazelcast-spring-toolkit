@@ -204,6 +204,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                 [(name): cfg.files.collect { [gav: byFile[it], file: it.absolutePath] }]
             }
             dest.setText(JsonOutput.toJson([graphs: graphs, version: snapshot, boot: example.name[-1], run: invocation,
+                    inputKind: providers.gradleProperty('finalInputKind').getOrElse('snapshot'),
                     hazelcast: expected, expectedDigest: manifestDigest, repo: repository.absolutePath, directories: directories,
                     jdk: jdk.get().metadata.installationPath.asFile.absolutePath]), 'UTF-8')
             commandLine python, '-B', probe.absolutePath, dest.absolutePath
@@ -376,6 +377,12 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             }
             required.each { test, minimum ->
                 if (counts[test] < minimum) throw new GradleException("Expected $minimum tests in $test; ran ${counts[test]}")
+            }
+            if (providers.gradleProperty('finalExampleDir').isPresent()) {
+                def evidence = new File(providers.gradleProperty('finalExampleDir').get(), example.name + '.json')
+                evidence.parentFile.mkdirs()
+                evidence.setText(JsonOutput.toJson([counts: counts, manifest: manifestDigest, version: snapshot,
+                        run: invocation, verificationRun: System.getenv('POLICY_RUN'), boot: example.name[-1]]), 'UTF-8')
             }
             logger.lifecycle("{} / Hazelcast {}: {} passed, no skips", example.name, expected, counts.values().sum())
         }

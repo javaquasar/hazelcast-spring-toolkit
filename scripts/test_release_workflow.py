@@ -11,8 +11,86 @@ import unittest
 
 import yaml
 
+from test_tracing_workflows import BASH
+
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_exact_payload_required_before_handoff(self):
+        workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+        def steps(file, job):
+            return yaml.safe_load((workflows / (file + ".yml")).read_text(encoding="utf-8"))["jobs"][job]["steps"]
+        build = steps("release-central", "release")
+        verify, = [s for s in build if s.get("id") == "verify"]
+        qualify, = [s for s in build if s.get("id") == "qualify"]
+        save, = [s for s in build if s.get("name") == "Save Central bundle"]
+        self.assertLess(build.index(verify), build.index(qualify))
+        self.assertLess(build.index(qualify), build.index(save))
+        self.assertEqual(qualify["if"], "inputs.historical_version == ''")
+        self.assertEqual(qualify["env"]["BUNDLE_SHA256"], "${{ steps.verify.outputs.sha256 }}")
+        self.assertIn("final_payload.py signed", qualify["run"])
+        handoff, = [s for s in build if s.get("id") == "handoff"]
+        self.assertLess(build.index(qualify), build.index(handoff))
+        self.assertLess(build.index(handoff), build.index(save))
+        self.assertNotIn("if", handoff)
+        self.assertIn("final_payload.py handoff", handoff["run"])
+        self.assertEqual(handoff["env"]["BUNDLE_SHA256"], qualify["env"]["BUNDLE_SHA256"])
+        self.assertEqual(handoff["env"]["HISTORICAL_VERSION"], "${{ inputs.historical_version }}")
+        self.assertFalse(handoff.get("continue-on-error"))
+        self.assertNotIn("secrets.", str(qualify))
+        self.assertFalse(qualify.get("continue-on-error"))
+        rehearsal, = [s for s in steps("hazelcast-compatibility", "final-rehearsal")
+                      if "final_payload.py rehearsal" in s.get("run", "")]
+        self.assertNotIn("secrets.", str(rehearsal))
+        self.assertFalse(rehearsal.get("continue-on-error"))
+
+    @unittest.skipUnless(BASH, "Workflow commands require Bash")
+    def test_handoff_commands(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-central.yml"
+        steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["release"]["steps"]
+        command, = [s["run"] for s in steps if s.get("id") == "handoff"]
+        # Execute the actual shell guard, replacing only the external tools.
+        tools = """
+        function git { echo candidate; }
+        function sha256sum { echo verified; }
+        function python3 {
+          [[ "$*" == "-B scripts/final_payload.py handoff 0.57.0" ]] || exit 3
+          echo ordinary
+        }
+        """
+        for event, historical, outcome, expected in (
+            ("push", "", "success", "ordinary"),
+            ("workflow_dispatch", "", "success", "ordinary"),
+            ("workflow_dispatch", "0.57.0", "skipped", "historical"),
+            ("push", "0.57.0", "skipped", "blocked"),
+            ("workflow_dispatch", "0.12.3", "skipped", "blocked"),
+            ("workflow_dispatch", "", "skipped", "blocked"),
+            ("push", "", "failure", "blocked"),
+        ):
+            with self.subTest(event=event, historical=historical, outcome=outcome):
+                env = dict(os.environ, GITHUB_EVENT_NAME=event, HISTORICAL_VERSION=historical,
+                           GITHUB_REF="refs/heads/main", SOURCE="pinned" if historical else "",
+                           QUALIFIED=outcome, EXPECTED_SHA="candidate", RELEASE_VERSION="0.57.0",
+                           BUNDLE_SHA256="verified", GITHUB_OUTPUT="/dev/null", GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2")
+                proc = subprocess.run([BASH, "-eo", "pipefail", "-c", tools + command], env=env,
+                                      capture_output=True, text=True)
+                self.assertEqual(proc.returncode == 0, expected != "blocked", proc.stderr)
+                self.assertEqual(proc.stdout.strip(), "ordinary" if expected == "ordinary" else "")
+
+    @unittest.skipUnless(BASH, "Workflow commands require Bash")
+    def test_upload_only_rerun_cannot_reuse_previous_attempt(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-central.yml"
+        jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
+        steps = jobs["upload"]["steps"]
+        guard, = [s for s in steps if s.get("id") == "check_attempt"]
+        reserve, = [s for s in steps if s.get("id") == "reserve"]
+        self.assertLess(steps.index(guard), steps.index(reserve))
+        self.assertNotIn("if", guard)
+        self.assertFalse(guard.get("continue-on-error"))
+        self.assertEqual(guard["env"]["QUALIFIED_ATTEMPT"], "${{ needs.release.outputs.qualified_attempt }}")
+        for previous in ("100-1", "100-2", ""):
+            env = dict(os.environ, GITHUB_RUN_ID="100", GITHUB_RUN_ATTEMPT="2", QUALIFIED_ATTEMPT=previous)
+            self.assertEqual(subprocess.run([BASH, "-c", guard["run"]], env=env).returncode == 0, previous == "100-2")
+
     def test_testkit_proof_is_required_before_clean_only_for_current_candidates(self):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
         for file, job, condition, tools in (
