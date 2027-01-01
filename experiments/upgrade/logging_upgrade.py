@@ -67,6 +67,8 @@ def verify(config, work, report):
     if revision != os.getenv("EXPECTED_SHA", revision):
         raise ValueError("Unexpected checkout")
     report.update(stage=digest, revision=revision, run=config["run"], published=pins["version"], candidate=config["version"],
+                  verificationRun=config.get("verificationRun"), inputKind=config.get("inputKind", "snapshot"),
+                  bundleSha256=config.get("bundleSha256", ""),
                   metadata="pom" if config["pomOnly"] else "module", results={})
     files, inventories = {}, {}
     for name, items in config["graphs"].items():

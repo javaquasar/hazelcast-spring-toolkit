@@ -7,6 +7,9 @@ plugins {
 }
 
 def root = file('../..')
+if (providers.gradleProperty('finalUpgradeDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('finalUpgradeDir').get()))
+}
 def pins = new JsonSlurper().parse(new File(root, 'gradle/api-baseline.json'))
 def groupId = 'io.github.javaquasar'
 def snapshot = providers.gradleProperty('releaseVersion').get()
@@ -122,6 +125,9 @@ def inputsFor = { artifacts = published ->
         [(name): pair.collectEntries { ext, cfg -> [(ext): cfg.singleFile.absolutePath] }]
     }
     [group: groupId, version: snapshot, expectedDigest: expected, modules: baseline,
+     inputKind: providers.gradleProperty('finalInputKind').getOrElse('snapshot'),
+     bundleSha256: providers.gradleProperty('bundleSha256').getOrElse(''),
+     verificationRun: providers.environmentVariable('POLICY_RUN').orNull,
      repo: stage.absolutePath, jdk: jdk.get().metadata.installationPath.asFile.absolutePath]
 }
 

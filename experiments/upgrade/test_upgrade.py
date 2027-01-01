@@ -5,12 +5,32 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from upgrade import check_resources, compare_graphs, launch, materialize, origins_match, require_result, sha, verify_historical
+from upgrade import (check_resources, compare_graphs, launch, materialize, origins_match, require_result,
+                     report_identity, runner_identity, sha, verify_historical)
 from logging_checks import check_output
 from logging_upgrade import API, check_export
 
 
 class UpgradeControls(unittest.TestCase):
+    def test_explicit_snapshot_accepts_null_attempt(self):
+        config = dict(inputKind="snapshot", bundleSha256="", verificationRun=None, version="0.57.0-SNAPSHOT")
+        identity = runner_identity(config, "b" * 64, "a" * 40)
+        self.assertNotIn("inputKind", report_identity(identity))
+        self.assertIsNone(report_identity(identity)["verificationRun"])
+
+    def test_final_runner_identity_requires_attempt_and_supports_semver(self):
+        config = dict(inputKind="signed", bundleSha256="c" * 64, verificationRun="100-2",
+                      version="0.57.0-rc.1+build.2", expectedDigest="b" * 64)
+        def verify(**changes):
+            return report_identity(runner_identity(dict(config, **changes), "b" * 64, "a" * 40))
+
+        self.assertEqual(verify()["candidate"], config["version"])
+        self.assertEqual(verify(inputKind="rehearsal", bundleSha256="")["inputKind"], "rehearsal")
+        for changes in (dict(verificationRun=None), dict(expectedDigest="d" * 64), dict(bundleSha256=""),
+                        dict(inputKind="rehearsal"), dict(version="0.57.0-SNAPSHOT")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                verify(**changes)
+
     def test_historical_header_does_not_prove_a_pair(self):
         header = dict(phase="passed", revision="abc", boot="3.5.7", stage="digest",
                       candidate="0.56.0-SNAPSHOT", published="0.17.0")

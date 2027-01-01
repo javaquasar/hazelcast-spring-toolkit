@@ -140,6 +140,10 @@ def pomMeta = [
 ]
 
 def developmentSnapshot = version.toString().endsWith('-SNAPSHOT')
+def finalInput = providers.gradleProperty('finalInputKind').orNull
+if (finalInput != null && (developmentSnapshot || !(finalInput in ['rehearsal', 'signed']))) {
+    throw new GradleException('Final verification requires final coordinates and an explicit input kind')
+}
 // Central requires the detached signatures, but not checksums of the signatures.
 def signatureChecksums = ['md5', 'sha1', 'sha256', 'sha512'].collect { "**/*.asc.${it}".toString() }
 configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
@@ -187,6 +191,9 @@ configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
                 if (developmentSnapshot) {
                     name = 'development'
                     url = rootProject.layout.buildDirectory.dir('development-repo')
+                } else if (finalInput == 'rehearsal') {
+                    name = 'rehearsal'
+                    url = rootProject.file(providers.gradleProperty('rehearsalRepo').get())
                 } else {
                     name = 'localStaging'
                     url = p.layout.buildDirectory.dir('staging-repo')
@@ -196,7 +203,7 @@ configure(subprojects.findAll { it.name in publishedModules }) { Project p ->
     }
 
     // Keep unsigned development builds separate from the Central staging directories.
-    if (developmentSnapshot) {
+    if (developmentSnapshot || finalInput != null) {
         return
     }
 
@@ -235,8 +242,13 @@ apply from: 'gradle/http-contract.gradle'
 apply from: 'gradle/consumer-compatibility.gradle'
 
 // Only final versions have signed Central staging repositories.
-if (developmentSnapshot) {
+if (developmentSnapshot || finalInput != null) {
     apply from: 'gradle/api-compatibility.gradle'
+    if (finalInput == 'rehearsal') {
+        tasks.register('stageFinalRehearsal') {
+            dependsOn publishedModules.collect { ":${it}:publishMavenJavaPublicationToRehearsalRepository" }
+        }
+    }
     return
 }
 

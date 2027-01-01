@@ -7,7 +7,7 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
-from api_inputs import GROUP, ROOT, published, sha, staged, write
+from api_inputs import GROUP, ROOT, candidate_inputs, distinct, published, sha, write
 from api_review import validate
 
 
@@ -18,15 +18,6 @@ SCANNER_RETENTION = {
         "io.github.javaquasar.hazelcast.toolkit.scan.reflections.compat.CompactScanResult",
     ),
 }
-
-
-def distinct(pairs):
-    values = {}
-    for key, value in pairs:
-        if key in values:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        values[key] = value
-    return values
 
 
 def load(path):
@@ -82,7 +73,8 @@ def main(output, repo, version, digest, run, inputs):
     if os.environ.get("EXPECTED_SHA", head) != head:
         raise ValueError("Candidate checkout differs from EXPECTED_SHA")
     pins = load(ROOT / "gradle/api-baseline.json")
-    pairs, _ = staged(repo, version, pins["artifacts"], digest)
+    config = load(Path(inputs))
+    pairs, _ = candidate_inputs(repo, version, pins["artifacts"], digest, config.get("inputKind", "snapshot"))
     hashes = {name: {ext: sha(path) for ext, path in pair.items()} for name, pair in pairs.items()}
     modules = load(output / "findings.json")
     evidence = verify(load(output / "status.json"), load(output / "report.json"), modules,
@@ -91,7 +83,7 @@ def main(output, repo, version, digest, run, inputs):
     decisions = load(register)
     coverage = validate(modules, decisions)
     notes = [*decisions["retainedNotes"], SCANNER_RETENTION]
-    check_retained(notes, published(load(Path(inputs))["modules"], pins))
+    check_retained(notes, published(config["modules"], pins))
     check_retained(notes, pairs)
     check_scanner_annotations(pairs)
     write(result, dict(evidence, status="complete", register=sha(register),

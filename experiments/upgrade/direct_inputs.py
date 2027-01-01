@@ -9,16 +9,13 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from api_inputs import GROUP, pom_graph, published, sha, staged
+from api_inputs import (
+    ARTIFACTS, GROUP, PAYLOADS, candidate_inputs, check_module_metadata, distinct, pom_graph, published, sha,
+)
 
 DESCRIPTOR = HERE / "direct-baseline.json"
 EXAMPLES = HERE / "examples.json"
 REGISTRY = ROOT / "docs/release-registry.md"
-ARTIFACTS = frozenset(f"hazelcast-toolkit-{name}" for name in (
-    "core", "runtime", "scan-api", "scan-reflections", "metrics-spring", "spring-common",
-    "spring-boot2", "spring-boot3", "spring-boot4", "test",
-))
-PAYLOADS = ("jar", "pom", "module")
 
 
 def _matches(pattern, value):
@@ -29,17 +26,8 @@ def _sha256(value):
     return _matches(r"[0-9a-f]{64}", value)
 
 
-def _unique_object(items):
-    obj = {}
-    for key, value in items:
-        if key in obj:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        obj[key] = value
-    return obj
-
-
 def _json(text):
-    return json.loads(text, object_pairs_hook=_unique_object)
+    return json.loads(text, object_pairs_hook=distinct)
 
 
 def descriptor():
@@ -78,33 +66,6 @@ def descriptor_digest():
     return sha(DESCRIPTOR)
 
 
-def _check_metadata(pairs, version):
-    for name, pair in pairs.items():
-        metadata = _json(pair["module"].read_text(encoding="utf-8"))
-        component = metadata["component"]
-        if tuple(component.get(key) for key in ("group", "module", "version")) != (GROUP, name, version):
-            raise ValueError(f"Wrong Gradle coordinates for {name}")
-        variants = {}
-        for variant in metadata["variants"]:
-            key = variant["name"]
-            if key in variants or "available-at" in variant:
-                raise ValueError(f"Duplicate or redirected Gradle variant: {name}:{key}")
-            variants[key] = variant
-            for kind in ("dependencies", "dependencyConstraints"):
-                for dep in variant.get(kind, []):
-                    if dep.get("group") == GROUP:
-                        sibling, constraint = dep.get("module"), dep.get("version", {})
-                        if sibling not in pairs or constraint != {"requires": version}:
-                            raise ValueError(f"Invalid Gradle sibling {sibling}:{constraint} in {name}")
-        filename = f"{name}-{version}.jar"
-        digest = sha(pair["jar"])
-        for key in ("apiElements", "runtimeElements"):
-            files = variants.get(key, {}).get("files", [])
-            if (len(files) != 1 or files[0].get("name") != filename or files[0].get("url") != filename
-                    or files[0].get("sha256") != digest):
-                raise ValueError(f"Wrong Gradle binary for {name}:{key}")
-
-
 def _file_id(path):
     stat = path.stat()
     return (stat.st_dev, stat.st_ino) if stat.st_ino else path
@@ -121,8 +82,11 @@ def verified_direct(config):
     if not _sha256(expected):
         raise ValueError("Expected an independently supplied stage manifest digest")
 
-    repo = Path(config["repo"]).resolve(strict=True)
-    new, digest = staged(repo, config["version"], ARTIFACTS, expected)
+    input_kind = config.get("inputKind", "snapshot")
+    directory = Path(config["repo"])
+    repo = directory.resolve(strict=True)
+    new, digest = candidate_inputs(repo if input_kind == "snapshot" else directory,
+                                   config["version"], ARTIFACTS, expected, input_kind)
     seen = set()
     for pair in new.values():
         for path in pair.values():
@@ -150,6 +114,7 @@ def verified_direct(config):
         pair["module"] = module
     before = pom_graph(old, pins["version"], consumer=True)
     after = pom_graph(new, config["version"], consumer=True)
-    _check_metadata(old, pins["version"])
-    _check_metadata(new, config["version"])
+    check_module_metadata(old, pins["version"])
+    if input_kind == "snapshot":
+        check_module_metadata(new, config["version"])
     return pins, old, new, digest, before, after

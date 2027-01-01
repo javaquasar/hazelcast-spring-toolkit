@@ -195,9 +195,26 @@ class DirectInputControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from manifest"):
             direct_inputs.verified_direct(self.config)
 
-    def test_candidate_remains_snapshot_only(self):
+    def test_default_candidate_mode_remains_snapshot_only(self):
         with self.assertRaisesRegex(ValueError, "Expected snapshot version"):
             direct_inputs.verified_direct({**self.config, "version": RELEASE})
+
+    def test_final_candidate_uses_the_same_pinned_baseline(self):
+        version = "0.57.0-rc.1+build.2"
+        self.repo = Path(self.tmp) / "final"
+        self.new = self.make_repo(self.repo, version)
+        self.config.update(repo=str(self.repo), version=version)
+        self.bind_stage()
+        for kind in ("rehearsal", "signed"):
+            with self.subTest(kind=kind):
+                config = {**self.config, "inputKind": kind}
+                pins, old, new, digest, before, after = direct_inputs.verified_direct(config)
+                self.assertEqual((pins, old, new, digest), (self.pins, self.old, self.new, sha(self.manifest)))
+                self.assertEqual(before, after)
+                config["modules"] = {name: {ext: str(path) for ext, path in pair.items()}
+                                     for name, pair in self.new.items()}
+                with self.assertRaisesRegex(ValueError, "Duplicate or mixed-source"):
+                    direct_inputs.verified_direct(config)
 
     def test_stage_rejects_swapped_jars_even_with_rewritten_manifest(self):
         core, runtime = self.new[CORE]["jar"], self.new[RUNTIME]["jar"]

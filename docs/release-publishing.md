@@ -129,6 +129,51 @@ missing refs. A milestone tag is not evidence of publication.
    Historical releases are not forced to be Latest. Update registry status
    and unreleased notes by PR. Keep source SHAs and prior release notes intact.
 
+### Final payload check
+
+Ordinary release builds, including signed dry runs, verify the signatures
+and ZIP inventory first. The [qualification runner](../scripts/final_payload.py)
+checks that ZIP against the digest from the verification step before
+extracting it. It verifies all ten JAR/POM/module triples and checks:
+
+- Java API review and Spring configuration metadata against pinned 0.17.0;
+- unchanged applications on Boot 2, 3 and 4, including the 0.17.0 upgrade
+  and the [0.55.0 cold rollback](upgrade-guide.md#direct-upgrade-and-cold-rollback);
+- Boot 2 logging with Gradle metadata and POMs, then freshly rebuilt
+  examples with class origin checks.
+
+The runner rechecks the full extracted tree and ZIP after testing.
+Inspect the separate `final-payload-<run>-<attempt>` evidence artifact.
+Require a complete signed result for the candidate commit, version,
+run attempt and ZIP SHA-256. A missing, stale or failed check stops
+handoff before reservation. The historical workflow uses the pinned
+candidate and its own rebuilt examples, not current binary fixtures.
+
+For a **local unsigned rehearsal** on Java 17, run from the project root
+in a dedicated checkout with Python 3 and a fresh run identifier:
+
+```sh
+export EXPECTED_SHA=$(git rev-parse HEAD)
+export POLICY_RUN=local-$(date +%s)
+version=$(sed -n 's/^version=//p' gradle.properties)
+python3 -B scripts/final_payload.py rehearsal "${version%-SNAPSHOT}"
+```
+
+Compatibility runs the same command on the PR head. Gradle stages
+final coordinates in a temporary filesystem repository. This requires
+no signing key, Portal token or release dispatch. Dependencies and pinned
+baselines must be available. Inspect `build/final-payload/<run>/report.json`
+and the adjacent manifest and reports. Do not reuse the run directory.
+The rehearsal cannot substitute for signature verification or authorize
+an upload, even if its version and all runtime JARs match a later build.
+
+The signed handoff rechecks the digest of the summary and its referenced
+evidence before saving the ZIP. A separate attempt check runs before
+reservation. If the upload job alone fails **before reservation**, recheck
+Central and the reservation first. A new attempt must include the build
+and qualification jobs; rerunning only the upload cannot reuse a previous
+attempt. After reservation follow the recovery rules below instead.
+
 ### Upload reservations and recovery
 
 The current workflow saves the verified ZIP before upload. A separate job

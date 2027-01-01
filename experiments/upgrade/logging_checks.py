@@ -6,7 +6,7 @@ import tempfile
 import uuid
 
 from upgrade import ROOT, GROUP, execute, git, read, sha, write
-from api_inputs import staged
+from api_inputs import candidate_inputs
 
 API = "org.slf4j:slf4j-api"
 BOOT = "org.springframework.boot:spring-boot"
@@ -85,7 +85,8 @@ def verify(config, work, report):
     boot = config["boot"]
     spring, api, logback = STACK[boot]
     ids = read(ROOT / "gradle/api-baseline.json")["artifacts"]
-    stage, digest = staged(Path(config["repo"]), config["version"], set(ids), config["expectedDigest"])
+    stage, digest = candidate_inputs(Path(config["repo"]), config["version"], set(ids), config["expectedDigest"],
+                                     config.get("inputKind", "snapshot"))
     revision = git("rev-parse", "HEAD").decode().strip()
     if os.getenv("EXPECTED_SHA", revision) != revision:
         raise ValueError("Unexpected checkout")

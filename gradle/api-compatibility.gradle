@@ -7,6 +7,8 @@ import java.security.MessageDigest
 def baselineFile = file('gradle/api-baseline.json')
 def toolkitGroup = project.group.toString()
 def candidateVersion = project.version.toString()
+def reports = providers.gradleProperty('finalComparisonDir').map { file(it) }
+        .orElse(layout.buildDirectory.dir('reports').map { it.asFile })
 def policyRun = providers.environmentVariable('POLICY_RUN').orNull
 def apiRun = (policyRun ? policyRun + ':' : '') + UUID.randomUUID().toString()
 def jdk = project(':toolkit-core').extensions.getByType(JavaToolchainService).launcherFor {
@@ -17,10 +19,10 @@ def resolve = { String notation ->
     configurations.detachedConfiguration(dependencies.create(notation)).singleFile
 }
 def compare = { task, boolean fixtures, boolean metadata ->
-    def reportDir = layout.buildDirectory.dir(metadata ? 'reports/configuration-metadata' : 'reports/api-compatibility')
+    def reportDir = reports.map { new File(it, metadata ? 'configuration-metadata' : 'api-compatibility') }
     task.group = 'verification'
     task.doLast {
-        def directory = reportDir.get().asFile
+        def directory = reportDir.get()
         def status = new File(directory, 'status.json')
         if (!fixtures) {
             directory.mkdirs()
@@ -104,6 +106,7 @@ def compare = { task, boolean fixtures, boolean metadata ->
         }
         def config = new File(task.temporaryDir, 'inputs.json')
         def inputs = [group: toolkitGroup, version: candidateVersion, modules: modules, run: apiRun,
+                      inputKind: providers.gradleProperty('finalInputKind').getOrElse('snapshot'),
                       expectedDigest: providers.gradleProperty('expectedManifestDigest').orNull]
         if (metadata) {
             inputs.candidateRevision = providers.exec {
@@ -148,7 +151,7 @@ tasks.register('apiCompatibilityReview', Exec) {
         def expected = providers.gradleProperty('expectedManifestDigest').orNull
         if (!expected) throw new GradleException('Review requires -PexpectedManifestDigest')
         commandLine providers.gradleProperty('apiPython').getOrElse('python'), '-B',
-                'scripts/api_review_gate.py', layout.buildDirectory.dir('reports/api-compatibility').get().asFile,
+                'scripts/api_review_gate.py', new File(reports.get(), 'api-compatibility'),
                 file(providers.gradleProperty('apiCandidateRepo').getOrElse('build/development-repo')),
                 candidateVersion, expected, apiRun, new File(tasks.apiCompatibilityReport.temporaryDir, 'inputs.json')
     }

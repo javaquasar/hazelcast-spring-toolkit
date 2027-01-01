@@ -1,6 +1,6 @@
 # 0.56.0 plan: direct upgrade and cold rollback
 
-**Stage D, in development.** The maintainer requested implementation under the
+**Stage D, merged without release.** The maintainer requested implementation under the
 [approved route](roadmap-to-1.0.md#approved-stages-to-100). Base: main
 `e57ac9d7facb82124fd0898a0b396ca60e6ae6a2` after
 [PR #62](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/62).
@@ -242,3 +242,24 @@ cumulative review and the 1.0 decision open under the existing
 [distribution criteria](library-audit.md#distribution). No runtime change,
 new support claim, rolling cluster upgrade, contract freeze, tag, upload
 or publication is part of this plan.
+
+## Merge and CI
+
+[PR #63](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/63)
+merged into main as `e582aaeddece8e6cfddd3d42880a1d71045be3fd`.
+Its tree matched the tested head `68f975f80e039d5c34cb249837c25bccdb899668`.
+All 33 checks passed. The read-only GitHub monitor (`gpt-6.2-sol`, low)
+verified the reports against that head.
+
+- [Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53150839798):
+  `all-tests` passed in 11m 19s, including Docker and ten tracing tests.
+- [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53150839869):
+  passed in 11m 11s, including three tracing reports with ten tests each,
+  a separate Docker proof and 22 JMH smoke cases.
+- [Policy](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53150839869/artifacts/18406558709):
+  `complete`, `no-protected-change` for `0.56.0-SNAPSHOT`. Nine Gradle
+  cells, three Maven profiles, three historical pairs, three direct
+  sequences and 25 unique named observations passed.
+
+This confirms the snapshot rehearsal only. No release was made.
+The [next plan](plan-0.57.0.md) addresses final bundle evidence.
