@@ -58,7 +58,12 @@ def graph = { String line, String version, String label ->
     dependencies {
         add(cfg.name, platform("org.springframework.boot:spring-boot-dependencies:${bootVersions[line]}"))
         ["spring-boot$line", "scan-reflections", "test"].each {
-            add(cfg.name, "$groupId:hazelcast-toolkit-$it:$version")
+            def dep = dependencies.create("$groupId:hazelcast-toolkit-$it:$version")
+            // The extra scanner path otherwise overrides Boot 2's SLF4J 1.7 API.
+            if (line == '2' && label.startsWith('Direct') && it == 'scan-reflections') {
+                dep.exclude group: 'org.slf4j', module: 'slf4j-api'
+            }
+            add(cfg.name, dep)
         }
         add(cfg.name, 'org.springframework.boot:spring-boot-starter-actuator')
         add(cfg.name, 'org.springframework.boot:spring-boot-starter-test')
@@ -95,12 +100,15 @@ def inventory = { cfg ->
     }
 }
 
-def published = pins.artifacts.keySet().collectEntries { name ->
-    [(name): ['jar', 'pom'].collectEntries { ext ->
-        def dep = dependencies.create("$groupId:$name:${pins.version}@$ext")
-        [(ext): configurations.detachedConfiguration(dep)]
-    }]
+def publishedFiles = { descriptor, extensions ->
+    descriptor.artifacts.keySet().collectEntries { name ->
+        [(name): extensions.collectEntries { ext ->
+            def dep = dependencies.create("$groupId:$name:${descriptor.version}@$ext")
+            [(ext): configurations.detachedConfiguration(dep)]
+        }]
+    }
 }
+def published = publishedFiles(pins, ['jar', 'pom'])
 
 def prepare = tasks.register('verifyUpgradeControls', Exec) {
     commandLine python, '-B', 'test_upgrade.py'
@@ -109,8 +117,8 @@ def callerControls = tasks.register('verifyCallerControls', Exec) {
     commandLine python, '-B', 'callers_test.py'
 }
 def jdk = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
-def inputsFor = {
-    def baseline = published.collectEntries { name, pair ->
+def inputsFor = { artifacts = published ->
+    def baseline = artifacts.collectEntries { name, pair ->
         [(name): pair.collectEntries { ext, cfg -> [(ext): cfg.singleFile.absolutePath] }]
     }
     [group: groupId, version: snapshot, expectedDigest: expected, modules: baseline,
@@ -227,4 +235,46 @@ bootVersions.each { line, bootVersion ->
         }
     }
     gate.configure { dependsOn run }
+}
+
+// Keep cold rollback independent of the historical callers and logging controls.
+def directPins = new JsonSlurper().parse(file('direct-baseline.json'))
+def directFiles = publishedFiles(directPins, ['jar', 'pom', 'module'])
+def directControls = tasks.register('verifyDirectControls', Exec) {
+    commandLine python, '-B', '-m', 'unittest', 'discover', '-p', 'test_direct*.py'
+}
+def directGate = tasks.register('checkDirectUpgrade') { group = 'verification' }
+bootVersions.each { line, bootVersion ->
+    if (selected && line != selected) return
+    def old = graph(line, directPins.version, 'DirectBaseline')
+    def candidate = graph(line, snapshot, 'DirectCandidate')
+    def run = tasks.register("directUpgradeBoot$line", Exec) {
+        dependsOn directControls
+        def revision = providers.exec { commandLine 'git', 'rev-parse', 'HEAD' }.standardOutput.asText
+        def invocation = UUID.randomUUID().toString().replace('-', '')
+        def attempt = providers.environmentVariable('POLICY_RUN').getOrElse("local-$invocation")
+        def folder = layout.buildDirectory.dir("direct/boot$line").get().asFile
+        def result = new File(folder, 'report.json')
+        doFirst {
+            folder.mkdirs()
+            result.setText(JsonOutput.toJson([phase: 'blocked', reason: 'resolution', boot: bootVersion,
+                revision: revision.get().trim(), stage: expected, candidate: snapshot,
+                verificationRun: attempt, run: invocation]), 'UTF-8')
+            def config = inputsFor(directFiles) + [boot: line, spring: bootVersion, run: invocation,
+                verificationRun: attempt, baseline: inventory(old), candidate: inventory(candidate)]
+            def input = new File(folder, 'inputs.json')
+            input.setText(JsonOutput.toJson(config), 'UTF-8')
+            commandLine python, '-B', 'direct.py', input.absolutePath
+        }
+        doLast {
+            def report = new JsonSlurper().parse(result)
+            if (report.phase != 'passed' || report.boot != bootVersion || report.stage != expected ||
+                    report.run != invocation || report.verificationRun != attempt ||
+                    report.revision != revision.get().trim() || report.candidate != snapshot ||
+                    report.published != directPins.version || report.launches*.phase != ['baseline', 'candidate', 'rollback']) {
+                throw new GradleException("Incomplete or stale direct upgrade for Boot $line")
+            }
+        }
+    }
+    directGate.configure { dependsOn run }
 }

@@ -26,6 +26,8 @@ on:
       - "scripts/ApiScannerRetention.java"
       - "docs/support-policy.md"
       - "docs/plan-0.55.0.md"
+      - "docs/plan-0.56.0.md"
+      - "docs/release-registry.md"
       - "docs/java-api-compatibility.md"
       - "docs/configuration-compatibility.md"
       - "docs/upgrade-guide.md"
@@ -160,7 +162,7 @@ jobs:
           if-no-files-found: error
 
   upgrade:
-    name: Upgrade from 0.17.0 / Boot ${{ matrix.boot }}
+    name: Historical upgrade and direct rollback / Boot ${{ matrix.boot }}
     needs: stage
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -181,8 +183,9 @@ jobs:
         with:
           name: staged-consumers
           path: build
-      - name: Run the frozen consumer and compare legacy and rebuilt callers
+      - name: Run the frozen consumer, direct rollback and caller checks
         env:
+          POLICY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
           DIGEST: ${{ needs.stage.outputs.digest }}
           VERSION: ${{ needs.stage.outputs.version }}
           BOOT: ${{ matrix.boot }}
@@ -190,7 +193,15 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           chmod +x ./gradlew
-          ./gradlew -p experiments/upgrade checkUpgrade "-Pboot=$BOOT" \
+          for folder in "boot$BOOT" "direct/boot$BOOT"; do
+            dest="experiments/upgrade/build/$folder"
+            mkdir -p "$dest"
+            jq -n --arg boot "$BOOT" --arg revision "$EXPECTED_SHA" --arg stage "$DIGEST" \
+              --arg candidate "$VERSION" --arg verificationRun "$POLICY_RUN" \
+              '{phase:"blocked", reason:"prerequisites", $boot, $revision, $stage, $candidate, $verificationRun}' \
+              > "$dest/report.json"
+          done
+          ./gradlew -p experiments/upgrade checkUpgrade checkDirectUpgrade --continue "-Pboot=$BOOT" \
             "-PtoolkitStagingRepo=$PWD/build/development-repo" \
             "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
       - name: Check Boot 2 logging and standalone API linkage
@@ -216,6 +227,12 @@ jobs:
         with:
           name: upgrade-boot-${{ matrix.boot }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: experiments/upgrade/build/boot${{ matrix.boot }}/report.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: direct-boot-${{ matrix.boot }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: experiments/upgrade/build/direct/boot${{ matrix.boot }}/report.json
           if-no-files-found: error
 
   java-api:
@@ -770,6 +787,10 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           pattern: "upgrade-boot-*-${{ github.run_id }}-${{ github.run_attempt }}"
+          path: build/reports
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: "direct-boot-*-${{ github.run_id }}-${{ github.run_attempt }}"
           path: build/reports
       - uses: actions/download-artifact@v5
         with:

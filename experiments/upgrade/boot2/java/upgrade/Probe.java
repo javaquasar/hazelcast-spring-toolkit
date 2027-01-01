@@ -18,6 +18,10 @@ public final class Probe {
     }
 
     public static Map<String, String> run() throws Exception {
+        return run(null);
+    }
+
+    static Map<String, String> run(ProbeSupport.Direct direct) throws Exception {
         var app = ProbeSupport.application(ExampleSpringBoot2Application.class, WebApplicationType.NONE);
         app.setAdditionalProfiles("legacy-native-cache");
         try (var fixture = new ProbeSupport.Fixture(); var shutdown = new ProbeSupport.ShutdownChecks();
@@ -43,6 +47,11 @@ public final class Probe {
             assertThat(cache).isNotNull();
             cache.put(key, "native-value");
             assertThat(fixture.member.getMap("upgrade-native").get(key)).isEqualTo("native-value");
+            if (direct != null) {
+                assertThat(org.slf4j.LoggerFactory.getILoggerFactory())
+                        .isInstanceOf(ch.qos.logback.classic.LoggerContext.class);
+                fixture.exercise(direct, shutdown.ownedInstance);
+            }
         }
         return Map.of("profile", "legacy-native-cache", "springCache", "native",
                 "jcacheOwner", "client", "memberMap", "written", "shutdown", "verified");

@@ -1,0 +1,58 @@
+{
+  "version": "0.55.0",
+  "revision": "e71e176c900306c886a207edc574fecf6f8a42bb",
+  "artifacts": {
+    "hazelcast-toolkit-core": {
+      "jar": "dc14976f7c1784baad853e2f1aaf23c6f44d4a2d4b8b36066c27e3b0b730f1c8",
+      "pom": "bbf734a098429da2e5cc42dabd939a2e449b96681a4a3504eaa8668e4b4c4f66",
+      "module": "d7d5fa2c86d72a2196a044ef821b4112a2b14addb9e547ca44a4ec7cd44b1e01"
+    },
+    "hazelcast-toolkit-metrics-spring": {
+      "jar": "19d6fde023b226646922baff9e9620fa812189ce162d5667f9a6948c46fec2ce",
+      "pom": "31f6ce17357a4a6783219f6e1ee5ed9fc58f3222a8cc309778ff00434740ba23",
+      "module": "dbeaea74d437ce47e231d1284c5dbdca42f9b2fcff6fd916703ee9e4564e5ab5"
+    },
+    "hazelcast-toolkit-runtime": {
+      "jar": "eb2c0d0b6a482061d038a2f1a78e8cfa3a605c241e0295d3271309886ae182d2",
+      "pom": "29abdf11a701dff3d23d8a2aa76d46abd656ebc8b9c8756d67b85348e009cdd1",
+      "module": "64b1ace42e1f4d2fe3611b6da32b10161724f1c4d58cd0443013a1dffb2b0e0e"
+    },
+    "hazelcast-toolkit-scan-api": {
+      "jar": "99d10d3d62661c7a0016d2048dab8f3733c781905a28ba4fc61fd11ec2a04255",
+      "pom": "975f02932e2aa38807fc8d2475f7c9df84afd630607a9be093acd76c67c00f9a",
+      "module": "e067374776dad81ce9e07450b1adf53451caeb3b78fa30cc0ce889385c2ee094"
+    },
+    "hazelcast-toolkit-scan-reflections": {
+      "jar": "3619cbdc59b6894cbb6cefe991095fae4831fb89c1c98895e88ccb0485709ae9",
+      "pom": "5f32136ddcd760872f84b4a3c488d05de90963cd610bf0d21b39395a77a136a6",
+      "module": "8fb3ad2328a1fb1da66bbc04b0a3428c47f3300fd4d9f929b731b0fb98ec8e3a"
+    },
+    "hazelcast-toolkit-spring-boot2": {
+      "jar": "8e4f4c19f9921fdfc60aa564e0532b8e69860a3d57890ece8aef96de5150c1a5",
+      "pom": "b7e7c845c19f954c6ec9fc3079a4ccc6a6a01ccd9455bd7516810b132485c270",
+      "module": "bbe026c413b95fef3a8a907c7b4fd894d4dd124397ea00c8fa0c65d765e9e7a5"
+    },
+    "hazelcast-toolkit-spring-boot3": {
+      "jar": "dde92e0eed9756c611df623ead465f1056bf644f92287fec96498de62946718f",
+      "pom": "b3c15d52699848401e57c1b39038fc96df44d202246fecd1b5c9c0840c30bbb5",
+      "module": "ef64693a7b8898db2df8c1ed12b01c11ab9926cbaac76c4d5cfa77499399ede4"
+    },
+    "hazelcast-toolkit-spring-boot4": {
+      "jar": "36cc3955ba0a1e08085a6d0c4b5abf7705fc2c0da98c3a864d59e752e55e6cb8",
+      "pom": "099db7dbe7c2d10e9d3a12bf3635df1800f92d9070b1b535b8fd1f2af4f43714",
+      "module": "2c3cf34858c8c9f11aa68bfeeeb4b5b969b56c246e74172b4e7098ec37c7d126"
+    },
+    "hazelcast-toolkit-spring-common": {
+      "jar": "5bdd75d6015da5b089e0f318a40429419e30008c2b9ad9760279e2b2a22b983d",
+      "pom": "0d653ba0df92edc7023aaa873b5cb07346e85eb046531513aa27fc403398b871",
+      "module": "a3ac11e83094ccbba1d2e8ee0a32b6708897ad9faf48c4c5d7d1da8e2b959bbc"
+    },
+    "hazelcast-toolkit-test": {
+      "jar": "3032de42a406e68624d0d17eebea473d967ad5b573d7d945a103656651a94643",
+      "pom": "b75da831cd65fb16753dd309ddf134636ee915555b4afe17f0339f2a268bbf97",
+      "module": "59739881daee9c9e8fe92653b85f5f34e63eba53d77c693314c0c93a11cb1fd3"
+    }
+  },
+  "examples": "1b2d585241a5da1bce028e5a644636c6e5d25ba4ddd7b515e2ac0451b355f965",
+  "bundle": "14ae095cfa3e70bcd83ed375eb770c569fc82adeb78241cbb8ce5cd363c50b69"
+}

@@ -16,6 +16,7 @@ import javax.cache.CacheManager;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,9 +56,82 @@ final class ProbeSupport {
         assertThat(((HazelcastCacheManager) cache).getHazelcastInstance()).isSameAs(instance);
     }
 
+    static final class Direct {
+        private final String phase;
+        private final String sequence;
+        private Map<String, String> evidence;
+
+        private Direct(String phase, String sequence) {
+            this.phase = phase;
+            this.sequence = sequence;
+        }
+
+        static Direct fromProperties() {
+            String phase = System.getProperty("upgrade.phase");
+            String sequence = System.getProperty("upgrade.sequence");
+            if (phase == null && sequence == null) return null;
+            if (phase == null || !phase.matches("baseline|candidate|rollback")
+                    || sequence == null || !sequence.matches("[0-9a-f]{32}")) {
+                throw new IllegalArgumentException("Expected a direct phase and a 32-digit lowercase hexadecimal sequence");
+            }
+            return new Direct(phase, sequence);
+        }
+
+        void exercise(HazelcastInstance instance, HazelcastInstance member) {
+            if (evidence != null) throw new AssertionError("Direct recovery already exercised");
+            assertThat(instance.getLifecycleService().isRunning()).isTrue();
+            assertThat(Hazelcast.getAllHazelcastInstances()).as("only the fixture member is running").containsExactly(member);
+            var local = member.getCluster().getLocalMember();
+            assertThat(instance.getCluster().getMembers()).extracting(m -> m.getUuid()).containsExactly(local.getUuid());
+            assertThat(instance.getCluster().getMembers()).extracting(m -> m.getAddress()).containsExactly(local.getAddress());
+            assertThat(local.getAddress().getHost()).isEqualTo("127.0.0.1");
+            assertThat(local.getAddress().getPort()).isBetween(1, 65535);
+            var config = member.getConfig();
+            var network = config.getNetworkConfig();
+            assertThat(network.getPort()).as("OS-assigned port").isZero();
+            assertThat(network.isPortAutoIncrement()).isFalse();
+            assertThat(network.getJoin().getAutoDetectionConfig().isEnabled()).isFalse();
+            assertThat(network.getJoin().getMulticastConfig().isEnabled()).isFalse();
+            assertThat(network.getJoin().getTcpIpConfig().isEnabled()).isFalse();
+
+            // The namespace deliberately excludes phase, so rollback checks the candidate's exact key.
+            var cache = instance.<String, String>getMap("upgrade-cold-disposable");
+            String key = sequence + ":fixture";
+            String sentinelKey = sequence + ":sentinel";
+            assertThat(cache.get(sentinelKey)).as("candidate sentinel before writes").isNull();
+            assertThat(cache.get(key)).as("cold cache miss").isNull();
+            String fixtureValue = "upgrade-fixture-v1";
+            assertThat(cache.putIfAbsent(key, fixtureValue)).as("cold refill").isNull();
+            assertThat(cache.get(key)).as("refilled cache readback").isEqualTo(fixtureValue);
+            boolean candidate = "candidate".equals(phase);
+            if (candidate) {
+                assertThat(cache.putIfAbsent(sentinelKey, "candidate-only")).isNull();
+                assertThat(cache.get(sentinelKey)).as("candidate sentinel readback").isEqualTo("candidate-only");
+            }
+            evidence = Map.of("phase", phase, "sequence", sequence, "java", Runtime.version().toString(),
+                    "recovery", "miss-refilled-read", "sentinel", candidate ? "written" : "absent",
+                    "cluster", config.getClusterName(), "challenge", System.getProperty("upgrade.challenge"));
+        }
+
+        Map<String, String> observations() {
+            if (evidence == null) throw new AssertionError("Missing direct recovery evidence");
+            return evidence;
+        }
+    }
+
     static final class Fixture implements AutoCloseable {
         private final HazelcastTestCluster cluster = HazelcastTestCluster.embedded();
         final HazelcastInstance member = Objects.requireNonNull(Hazelcast.getHazelcastInstanceByName(cluster.clusterName()));
+
+        void exercise(Direct direct, HazelcastInstance client) {
+            assertThat(client).isNotSameAs(member);
+            assertThat(client.getLocalEndpoint()).isInstanceOf(com.hazelcast.client.Client.class);
+            var config = member.getConfig();
+            var address = member.getCluster().getLocalMember().getAddress();
+            assertThat(config.getClusterName()).isEqualTo(cluster.clusterName());
+            assertThat(cluster.address()).isEqualTo(address.getHost() + ":" + address.getPort());
+            direct.exercise(client, member);
+        }
 
         String[] clientArguments(String... additional) {
             var arguments = new ArrayList<>(List.of(
@@ -71,7 +145,9 @@ final class ProbeSupport {
 
         @Override
         public void close() {
+            boolean running = member.getLifecycleService().isRunning();
             cluster.close();
+            assertThat(running).as("fixture member survives context close").isTrue();
             assertThat(member.getLifecycleService().isRunning()).as("fixture member stopped").isFalse();
         }
     }
