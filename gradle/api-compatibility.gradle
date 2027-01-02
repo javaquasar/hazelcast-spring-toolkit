@@ -65,6 +65,7 @@ def compare = { task, boolean fixtures, boolean metadata, boolean direct = false
                 return
             }
             run(['scripts/api_findings_test.py'])
+            run(['scripts/test_direct_api.py'])
             run(['scripts/api_review_test.py'])
             run(['scripts/api_review_gate_test.py'])
             run(['scripts/api_removal_test.py'])

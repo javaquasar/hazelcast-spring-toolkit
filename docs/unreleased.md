@@ -4,7 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.66.0 milestone (in development)
+## 0.67.0 milestone (in development)
+
+[Review the proposed Java contract](stable-contract.md#java-inventory)
+for all ten modules. The direct comparison now retains JVM descriptors
+and checks every type against a disposition, including unchanged types.
+No API freeze or change to published modules.
+
+## 0.66.0 milestone (merged, not published)
 
 Distinguish an additional TCP connection from loss of the original
 Near Cache reader in the local expiry sample. Check relay and lifecycle

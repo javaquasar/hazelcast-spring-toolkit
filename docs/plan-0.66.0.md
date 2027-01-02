@@ -1,6 +1,6 @@
 # 0.66.0 plan: reliable Near Cache evidence
 
-**Stage D, in development.** Base: main
+**Stage D, merged, not published.** Base: main
 `9d79d06d8b27cbcd7136e3c6224799b3a1623b9c` after
 [PR #67](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/67).
 Implement the first two [approved decisions](roadmap-to-1.0.md#approved-stage-d-completion-path)
@@ -195,3 +195,16 @@ observation (134 to 137 samples per key). These counts are not pass
 thresholds. No change to caching semantics or freshness guarantees
 follows from the successful TTL controls. The unsigned final-coordinate
 rehearsal and automatic PR checks remain required on the reviewed head.
+
+## Merge and CI
+
+[PR #68](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/68)
+merged as `34da08bb0f71918f44c562277ae63879c9db36db`. On PR head
+`0079082097832c2bad2ea49d1d57da7302af35f0`, attempt 1 passed
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53326293324)
+and [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53326293381)
+(27 jobs). The monitor verified Docker, four tracing reports, 22 JMH
+smoke cases, the integration relay controls and all nine consumer trace
+replays. Policy reported `complete` and `no-protected-change`. The
+unsigned rehearsal used 0.66.0, not 1.0.0. No signature, release tag
+or Central upload followed.

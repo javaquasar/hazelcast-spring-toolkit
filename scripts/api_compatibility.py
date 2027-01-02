@@ -26,7 +26,7 @@ def class_hashes(jar):
     return classes
 
 
-def compare(jdk, tool, old, new, old_cp, new_cp):
+def compare(jdk, tool, old, new, old_cp, new_cp, *, include_names=False):
     with tempfile.TemporaryDirectory() as work:
         xml = Path(work) / "comparison.xml"
         args = [jdk / "bin/java", "-jar", tool, "-a", "protected", "--include-synthetic",
@@ -46,7 +46,7 @@ def compare(jdk, tool, old, new, old_cp, new_cp):
                                 text=True, errors="replace")
         if result.returncode:
             raise RuntimeError(f"japicmp failed on {old.name} / {new.name}: {result.stderr[:2000]}")
-        return normalize(xml, candidate=new, classpath=new_cp, jdk=jdk)
+        return normalize(xml, candidate=new, classpath=new_cp, jdk=jdk, include_names=include_names)
 
 
 def classpath(artifact, graph, pairs, external):

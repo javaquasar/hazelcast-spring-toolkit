@@ -37,6 +37,7 @@ on:
       - "scripts/ApiOverloads.java"
       - "scripts/ApiScannerRetention.java"
       - "docs/support-policy.md"
+      - "docs/stable-contract.md"
       - "docs/plan-0.55.0.md"
       - "docs/plan-0.56.0.md"
       - "docs/plan-0.57.0.md"

@@ -16,6 +16,19 @@ SNAPSHOT = "0.60.0-SNAPSHOT"
 HEAD = "1" * 40
 
 
+class CoverageTests(unittest.TestCase):
+    def test_unchanged_types_still_need_exact_dispositions(self):
+        declarations = {CORE: {"io.github.javaquasar.hazelcast.toolkit.annotation.HzCompact": []}}
+        row = "| J01 | core | proposed | `annotation.HzCompact` | use | test | keep |"
+        self.assertEqual(direct_api.review_types([row], declarations), {"J01": 1})
+        for rows in ([], [row, row], [row, row.replace("J01", "J02")],
+                     [row.replace("core", "runtime")], [row.replace("core", "")],
+                     [row.replace("test", "")], [row.replace("HzCompact", "Unknown")],
+                     [row.replace("proposed", "undecided")]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                direct_api.review_types(rows, declarations)
+
+
 class DirectApiTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT)))
@@ -57,8 +70,12 @@ class DirectApiTests(unittest.TestCase):
         consumer = {name: {} for name in ARTIFACTS}
         self.verify = self.enterContext(patch.object(direct_api, "verified_direct", return_value=(
             self.pins, self.old, self.new, self.stage_digest, consumer, consumer)))
+        (self.root / "docs").mkdir()
+        (self.root / "docs/stable-contract.md").write_text("\n".join(
+            f"| J{i} | {module.removeprefix('hazelcast-toolkit-')} | proposed | `Api` | use | test | keep |"
+            for i, module in enumerate(sorted(ARTIFACTS))))
         self.compare = self.enterContext(patch.object(direct_api, "compare", return_value={
-            "types": 1, "findings": [],
+            "types": 1, "findings": [], "declarations": {"io.github.javaquasar.hazelcast.toolkit.Api": []},
         }))
 
     def payloads(self, directory, version, *, optional_core):
@@ -93,6 +110,7 @@ class DirectApiTests(unittest.TestCase):
         })
         calls = {call.args[2]: call.args for call in self.compare.call_args_list}
         self.assertEqual(self.compare.call_count, 10)
+        self.assertEqual(sum(report["dispositions"].values()), 10)
         for name in ARTIFACTS:
             with self.subTest(name=name):
                 _, tool, _, new, before, after = calls[self.old[name]["jar"]]
@@ -126,7 +144,7 @@ class DirectApiTests(unittest.TestCase):
         write(self.evidence, {"status": "complete"})
         finding = dict(symbol="fixture.Api#send", descriptor="(Ljava/lang/String;)V", category="overload",
                        status="NEW", severity="review", binaryCompatible=True, sourceCompatible=True)
-        self.compare.side_effect = lambda jdk, tool, old, *args: {
+        self.compare.side_effect = lambda jdk, tool, old, *args, **kwargs: {
             "types": 1, "findings": [finding] if old == self.old[CORE]["jar"] else [],
         }
         with self.assertRaisesRegex(ValueError, "1 unreviewed API finding"):

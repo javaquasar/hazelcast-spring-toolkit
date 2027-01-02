@@ -31,7 +31,9 @@ announcement checks. [PR #66](plan-0.59.0.md#merge-and-ci) added retained rollba
 The maintainer approved [six further Stage D milestones](#stage-d-follow-up)
 in order, without publication. [PR #67](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/67)
 merged them together. The [Stage D assessment](stage-d-assessment.md)
-records the CI results and open decisions. Stage D remains open.
+records the CI results and open decisions. [PR #68](plan-0.66.0.md#merge-and-ci)
+completed the first two [completion decisions](#approved-stage-d-completion-path).
+Stage D remains open.
 See the [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
 
@@ -93,7 +95,11 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.63.0](upgrade-guide.md#independent-reconnect-control) (D, merged) | Select a read path after Near Cache reconnect | The uncached control passed. Cached updates and deletions did not converge in the observed window. |
 | [0.64.0](upgrade-guide.md#application-migration-drill) (D, merged) | Rehearse an application migration end to end | Verified configuration rejection, shutdown and restoration on all three starter lines. |
 | [0.65.0](stage-d-assessment.md) (D, merged) | Decide whether to proceed toward 1.0 | Reconciled the unsigned rehearsal and PR evidence. Signed qualification and maintainer decisions remain open. |
-| [0.66.0](plan-0.66.0.md) (D, in development) | Know when local expiry evidence is trustworthy | Prove reader continuity independently of TCP opening counts and document when to bypass Near Cache. |
+| [0.66.0](plan-0.66.0.md#merge-and-ci) (D, merged) | Know when local expiry evidence is trustworthy | Verified reader continuity independently of TCP opening counts and documented when to bypass Near Cache. |
+| [0.67.0](plan-0.67.0.md) (D, implemented) | Know which Java entry points to rely on | Review all ten modules, including unchanged declarations and retained scanners. |
+| [0.68.0](plan-0.68.0.md) (D, planned) | Predict what Spring creates and closes | Tie settings, effective defaults, bean selection and ownership to positive and negative tests. |
+| [0.69.0](plan-0.69.0.md) (D, planned) | Know what operators and data consumers can rely on | Map health, HTTP, meters, cache reads and serialization to tested guarantees and limits. |
+| [0.70.0](plan-0.70.0.md) (D, planned) | Decide whether to prepare an internal 1.0.0 candidate | Reconcile the proposed contract, migration evidence and unsigned rehearsal. Submit a decision, not a release. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -903,7 +909,7 @@ No release workflow, tag or upload is authorized by this roadmap.
 
 ## 0.66.0 | Reliable Near Cache evidence
 
-**Stage D, in development.** The [plan](plan-0.66.0.md) covers the first two
+**Stage D, merged, not published.** The [plan](plan-0.66.0.md) covers the first two
 [completion decisions](#approved-stage-d-completion-path) together.
 An extra socket must not invalidate an otherwise proven connected
 control. A lost or unidentifiable original reader connection must not
@@ -911,6 +917,58 @@ pass, even after recovery. Keep per-key expiry, strict offline behavior
 and bounded reconnect observations independent. This is a test and
 documentation milestone, not a change to the client or its defaults.
 Contract inventory and signed candidate qualification follow separately.
+
+## Stage D contract review sequence
+
+These four development plans divide [decisions 3 and 4](#approved-stage-d-completion-path).
+They do not expand the supported surface. The planning base is
+`34da08bb0f71918f44c562277ae63879c9db36db` after [PR #68](plan-0.66.0.md#merge-and-ci).
+The coordinator and the Astra architect (`gpt-6.3-astra`, xhigh) chose
+one proposed contract index with three review passes and a final
+decision. A Java diff alone misses unchanged entry points and behavioral
+breaks. Four separate inventories would make conflicting promises harder
+to find. Reuse existing checks and add focused tests only for proven gaps.
+
+1. [0.67.0](plan-0.67.0.md) defines the index and Java coverage.
+2. [0.68.0](plan-0.68.0.md) adds configuration and lifecycle behavior
+   using those IDs. A callable factory does not guarantee a managed bean.
+3. [0.69.0](plan-0.69.0.md) adds observable behavior and data semantics
+   under the applicable settings. A successful reconnect does not prove freshness.
+4. [0.70.0](plan-0.70.0.md) reconciles the whole index with a single
+   candidate revision and asks the maintainer to review the boundary.
+   The internal 1.0.0 candidate is a later action, not the 0.70.0 build.
+
+### Common checks for the four plans
+
+- Implement sequentially from the latest reviewed main, one milestone
+  branch at a time. Do not start the next on an unreviewed predecessor.
+  At implementation only, the coordinator updates `gradle.properties`,
+  [unreleased notes](unreleased.md), [policy](../gradle/compatibility-policy.json),
+  [validator](../scripts/api_policy.py) and [pinned tests](../scripts/api_policy_test.py).
+  Advance the reviewed snapshot pair from 0.66.0 to 0.67.0, then one
+  step per milestone. Never refresh fingerprints to silence drift or
+  replace the published 0.55.0 direct and 0.17.0 historical baselines.
+- Keep a single writer for the shared index. Assign at most two
+  independent investigations or disjoint test changes. An independent
+  reviewer challenges false passes and compatibility claims before
+  handoff. The coordinator runs Gradle and owns the final diff.
+- Use Java 17 and the [exact support policy](support-policy.md#jvm-support):
+  Boot 2.7.18 Legacy, 3.5.7 and 4.0.0 Primary; nine aligned Gradle
+  combinations on Hazelcast 5.5.0, 5.6.0 and 5.7.0. Apply the documented
+  exclusion only with `hazelcast-spring:5.6.0`. Run the three Maven
+  profiles on 5.7.0 only. Test the modules and all three examples
+  against the same staged snapshot. Keep the unsigned final-coordinate
+  rehearsal separate and verify its own manifest.
+- Require automatic Integration Tests (`all-tests`) and Compatibility
+  on the same PR head. The [GitHub Monitor](multi-agent-plan.md#github-monitor)
+  checks revision, attempts, Docker, four tracing reports, 22 JMH smoke
+  cases, expiry controls and nine replays, upgrade/rollback reports,
+  policy and rehearsal. Retain links, resolved versions, input hashes,
+  counts and limitations. Missing, stale, skipped or conflicting required
+  evidence blocks acceptance. A retry does not explain an earlier failure.
+- No production behavior, dependency or support change is implicit.
+  Stop for a decision on material changes. No milestone authorizes a
+  freeze, stage closure, final version, signing, tag, upload or publication.
 
 ## Approved stages to 1.0.0
 

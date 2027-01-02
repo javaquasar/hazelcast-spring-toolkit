@@ -152,6 +152,10 @@ class RealReportTest(unittest.TestCase):
 
     def test_inventory_and_identical_control(self):
         self.assertEqual(normalize(self.identical), {"types": 5, "findings": []})
+        inventory = normalize(self.identical, include_names=True)["declarations"]
+        self.assertIn("hidden:()V", inventory["pilot.Api"])
+        self.assertIn("<init>:(Ljava/lang/String;)V", inventory["pilot.Api"])
+        self.assertEqual(len(set(inventory)), 5)
         self.assertEqual(self.result["types"], 6)
         for finding in self.findings:
             for key in ("symbol", "descriptor", "category", "severity"):
