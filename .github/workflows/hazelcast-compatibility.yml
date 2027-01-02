@@ -19,6 +19,7 @@ on:
       - "scripts/*direct_api.py"
       - "scripts/*stage_d_assessment.py"
       - "scripts/test_catalog_workflow.py"
+      - "scripts/*expiry_trace.py"
       - "scripts/junit_contract.py"
       - "scripts/check_operational_tests.py"
       - "scripts/test_operational_checks.py"
@@ -118,6 +119,7 @@ jobs:
           version=$(sed -n 's/^version=//p' gradle.properties)
           version="${version%-SNAPSHOT}-SNAPSHOT"
           ./gradlew clean stageCompatibility "-PreleaseVersion=$version"
+          python3 -B scripts/test_expiry_trace.py
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "java_runtime=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java.runtime.version = //p')" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

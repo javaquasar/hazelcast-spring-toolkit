@@ -29,7 +29,9 @@ Central bundle. Of the [two approved Stage D priorities](#approved-stage-d-prior
 [PR #65](plan-0.58.0.md#merge-and-ci) added release provenance and
 announcement checks. [PR #66](plan-0.59.0.md#merge-and-ci) added retained rollback.
 The maintainer approved [six further Stage D milestones](#stage-d-follow-up)
-in order, without publication. See the [local assessment](stage-d-assessment.md).
+in order, without publication. [PR #67](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/67)
+merged them together. The [Stage D assessment](stage-d-assessment.md)
+records the CI results and open decisions. Stage D remains open.
 See the [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
 
@@ -85,12 +87,13 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.57.0](plan-0.57.0.md) (D, merged) | Know that the application ran against the bytes intended for upload | Bound Java, configuration metadata and both upgrade paths to one verified final ZIP. Rehearsed without signing on PRs. |
 | [0.58.0](plan-0.58.0.md) (D, merged) | Trust the announced version and resolve it from Central | Added reviewed main checks and a finalizer requiring matching public artifacts and passing consumers before announcement. |
 | [0.59.0](plan-0.59.0.md) (D, merged) | Know whether the previous client can read data left by its replacement | Keep one member alive per Boot line. Check both directions through Compact, JCache and Spring Cache without refill. Preserve cold rollback. |
-| [0.60.0](java-api-compatibility.md#direct-published-comparison) (D, local) | Identify API changes since published 0.55.0 | Compared ten modules and 102 types: no API differences. Retained the independent historical gate. |
-| [0.61.0](upgrade-guide.md#compact-evolution) (D, local) | Read data across Compact schema changes | Verify old and new readers, rollback and an incompatible control. |
-| [0.62.0](upgrade-guide.md#member-upgrade-boundary) (D, local) | Know the limits of mixed-version cluster upgrades | Distinguish member upgrades from client compatibility and test the supported transition boundary. |
-| [0.63.0](upgrade-guide.md#independent-reconnect-control) (D, local) | Recover predictably after Near Cache reconnect | Observe update and delete independently against an uncached control. |
-| [0.64.0](upgrade-guide.md#application-migration-drill) (D, local) | Rehearse an application migration end to end | Exercise supported starter lines, application configuration, data, failure and restoration. |
-| [0.65.0](stage-d-assessment.md) (D, local) | Decide whether to proceed toward 1.0 | Reconcile cumulative changes, evidence, limitations and remaining blockers. |
+| [0.60.0](java-api-compatibility.md#direct-published-comparison) (D, merged) | Identify API changes since published 0.55.0 | Compared ten modules and 102 types: no API differences. Retained the independent historical gate. |
+| [0.61.0](upgrade-guide.md#compact-evolution) (D, merged) | Read data across Compact schema changes | Verified additive reads, loss of the unknown field on old-writer replacement and rejection of the wrong field type. |
+| [0.62.0](upgrade-guide.md#member-upgrade-boundary) (D, merged) | Know the limits of mixed-version cluster upgrades | Verified Community rejection of two adjacent minor joins and same-version recovery. |
+| [0.63.0](upgrade-guide.md#independent-reconnect-control) (D, merged) | Select a read path after Near Cache reconnect | The uncached control passed. Cached updates and deletions did not converge in the observed window. |
+| [0.64.0](upgrade-guide.md#application-migration-drill) (D, merged) | Rehearse an application migration end to end | Verified configuration rejection, shutdown and restoration on all three starter lines. |
+| [0.65.0](stage-d-assessment.md) (D, merged) | Decide whether to proceed toward 1.0 | Reconciled the unsigned rehearsal and PR evidence. Signed qualification and maintainer decisions remain open. |
+| [0.66.0](plan-0.66.0.md) (D, in development) | Know when local expiry evidence is trustworthy | Prove reader continuity independently of TCP opening counts and document when to bypass Near Cache. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 
@@ -859,6 +862,55 @@ Keep existing checks mandatory and record the actual tested scope.
   Present a go/no-go recommendation and explicit exclusions to the
   maintainer. Stage closure, a contract freeze and publication each
   require a separate decision.
+
+## Approved Stage D completion path
+
+After reviewing [PR #67](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/67)
+and the [Stage D assessment](stage-d-assessment.md), the maintainer
+approved all four decisions below. They supersede the choice of a
+separate public checkpoint for this work.
+
+1. **Stabilize the Near Cache TTL test.** Distinguish an additional TCP
+   channel from loss of the original reader connection. Preserve the
+   negative controls, expiry attribution and failure diagnostics. A
+   successful retry alone does not resolve the second opening seen in CI.
+2. **Accept the documented freshness limits without changing behavior.**
+   Keep Near Cache opt-in. Strict reads use a genuinely uncached client
+   from the first request with no cached fallback. For tolerant reads,
+   local TTL measures age since insertion, not time since a remote write.
+   Neither readiness nor reconnect guarantees freshness. No automatic
+   clearing, rerouting or new defaults.
+3. **Prepare the 1.x stable contract for review.** Inventory protected
+   Java entry points, settings and defaults, bean selection and lifecycle,
+   health and HTTP fields, meter names and tags, cache and serialization
+   semantics. Associate promises with tests, owners, migration paths and
+   explicit exclusions under the [approved policy](support-policy.md).
+   Preserve the exact support matrix and scanner retention through 1.x.
+   Preparing the inventory is not approval of the final freeze.
+4. **Go directly to an internal 1.0.0 candidate.** No intermediate Central
+   publication or public RC. Keep the 0.55.0 direct and 0.17.0 historical
+   baselines. After contract review, prepare cumulative notes and final
+   coordinates in a reviewed PR. Recheck the full matrix and the exact
+   merged tree. Use the [signed dry run](release-confidence-checklist.md#manual-dry-run)
+   on the reviewed main SHA with `dry_run=true`, `USER_MANAGED` and an
+   empty `historical_version`. Require verification of the signed payload,
+   rebuilt examples and both rollback modes without upload.
+
+Stage D remains open. Review the [exit criteria](#100--release-criteria)
+before requesting closure. Signing a specific candidate, approving the
+freeze, closing Stage D and publishing require separate explicit decisions.
+No release workflow, tag or upload is authorized by this roadmap.
+
+## 0.66.0 | Reliable Near Cache evidence
+
+**Stage D, in development.** The [plan](plan-0.66.0.md) covers the first two
+[completion decisions](#approved-stage-d-completion-path) together.
+An extra socket must not invalidate an otherwise proven connected
+control. A lost or unidentifiable original reader connection must not
+pass, even after recovery. Keep per-key expiry, strict offline behavior
+and bounded reconnect observations independent. This is a test and
+documentation milestone, not a change to the client or its defaults.
+Contract inventory and signed candidate qualification follow separately.
 
 ## Approved stages to 1.0.0
 

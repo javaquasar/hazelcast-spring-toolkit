@@ -12,10 +12,9 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -31,7 +30,10 @@ final class LoopbackRelay implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     });
-    private final Set<Socket> sockets = new HashSet<>();
+    private record Pair(long id, Socket downstream, Socket upstream) {}
+    private final Map<Long, Pair> active = new LinkedHashMap<>();
+    private final List<String> timeline = new ArrayList<>();
+    private final long start = System.nanoTime();
     private final List<IOException> failures = new ArrayList<>();
     private boolean open = true;
     private boolean closed;
@@ -80,10 +82,17 @@ final class LoopbackRelay implements AutoCloseable {
         });
     }
 
+    synchronized void block(long original) {
+        if (!open || !active.containsKey(original)) {
+            throw new AssertionError("inconclusive: original reader lost before block: " + original);
+        }
+        block();
+    }
+
     synchronized void block() {
         open = false;
-        sockets.forEach(this::closeSocket);
-        sockets.clear();
+        trace("BLOCK");
+        List.copyOf(active.values()).forEach(pair -> finish(pair, "BLOCK"));
     }
 
     synchronized void reopen() {
@@ -91,6 +100,31 @@ final class LoopbackRelay implements AutoCloseable {
             throw new IllegalStateException("Relay is closed");
         }
         open = true;
+        trace("REOPEN");
+    }
+
+    synchronized void trace(String event) {
+        timeline.add("seq=" + (timeline.size() + 1) + " ns=" + (System.nanoTime() - start) + " " + event);
+    }
+
+    synchronized List<String> history() {
+        return List.copyOf(timeline);
+    }
+
+    synchronized long checkpoint(String phase, InetSocketAddress reader) {
+        if (!open || active.size() != 1) {
+            throw new AssertionError("inconclusive: " + phase + " active pairs=" + active.keySet());
+        }
+        var pair = active.values().iterator().next();
+        if (!pair.upstream().getLocalSocketAddress().equals(reader)) {
+            throw new AssertionError("inconclusive: reader endpoint " + reader + " does not own pair " + pair.id());
+        }
+        trace(phase + " " + pair.id() + " " + reader.getPort());
+        return pair.id();
+    }
+
+    synchronized boolean hasDownstream(int port) {
+        return active.values().stream().anyMatch(pair -> pair.downstream().getPort() == port);
     }
 
     synchronized long openedConnections() {
@@ -128,6 +162,7 @@ final class LoopbackRelay implements AutoCloseable {
     private synchronized void attach(Socket downstream) {
         if (!open) {
             rejected++;
+            trace("REJECT " + downstream.getPort());
             closeSocket(downstream);
             notifyAll();
             return;
@@ -143,26 +178,29 @@ final class LoopbackRelay implements AutoCloseable {
             closeSocket(upstream);
             return;
         }
-        sockets.add(downstream);
-        sockets.add(upstream);
-        opened++;
-        threads.execute(() -> pump(downstream, upstream));
-        threads.execute(() -> pump(upstream, downstream));
+        var pair = new Pair(++opened, downstream, upstream);
+        active.put(pair.id(), pair);
+        trace("OPEN " + pair.id() + " " + downstream.getPort() + " " + upstream.getLocalPort());
+        threads.execute(() -> pump(pair, downstream, upstream));
+        threads.execute(() -> pump(pair, upstream, downstream));
     }
 
-    private void pump(Socket from, Socket to) {
+    private void pump(Pair pair, Socket from, Socket to) {
+        String reason = "EOF";
         try {
             from.getInputStream().transferTo(to.getOutputStream());
         } catch (IOException ignored) {
-            // Either peer or the gate can close a live stream.
+            reason = "ERROR";
         } finally {
-            synchronized (this) {
-                if (sockets.remove(from)) {
-                    sockets.remove(to);
-                    closeSocket(from);
-                    closeSocket(to);
-                }
-            }
+            finish(pair, reason);
+        }
+    }
+
+    private synchronized void finish(Pair pair, String reason) {
+        if (active.remove(pair.id()) != null) {
+            trace("CLOSE " + pair.id() + " " + reason);
+            closeSocket(pair.downstream());
+            closeSocket(pair.upstream());
         }
     }
 
@@ -181,7 +219,8 @@ final class LoopbackRelay implements AutoCloseable {
                 return;
             }
             closed = true;
-            block();
+            open = false;
+            List.copyOf(active.values()).forEach(pair -> finish(pair, "TEARDOWN"));
             notifyAll();
             try {
                 listener.close();
@@ -198,6 +237,7 @@ final class LoopbackRelay implements AutoCloseable {
             Thread.currentThread().interrupt();
             throw new AssertionError("Interrupted while closing loopback relay", failure);
         }
+        trace("CLOSED");
         if (!failures.isEmpty()) {
             var failure = new UncheckedIOException("Loopback relay failed", failures.get(0));
             failures.stream().skip(1).forEach(failure::addSuppressed);

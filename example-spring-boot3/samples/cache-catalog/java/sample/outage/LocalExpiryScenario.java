@@ -7,6 +7,7 @@ import com.hazelcast.client.config.ClientConnectionStrategyConfig.ReconnectMode;
 import com.hazelcast.config.EvictionPolicy;
 import com.hazelcast.config.ListenerConfig;
 import com.hazelcast.core.Hazelcast;
+import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.core.LifecycleEvent.LifecycleState;
 import com.hazelcast.core.LifecycleListener;
 import com.hazelcast.map.IMap;
@@ -16,6 +17,7 @@ import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperti
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.NearCacheProperties;
 import sample.catalog.TenantKey;
 
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -81,6 +83,22 @@ public final class LocalExpiryScenario {
     }
 
     private static void runCase(String label, int ttl, boolean outage, boolean hot, long deadline) throws Exception {
+        runCase(label, ttl, outage, hot, deadline, relay -> {});
+    }
+
+    interface WarmControl {
+        void exercise(LoopbackRelay relay) throws Exception;
+    }
+
+    record Window(long original, long current) {
+        void verify(boolean outage) {
+            assertThat(original != current).as("inconclusive: reader pair %s -> %s, outage=%s",
+                    original, current, outage).isEqualTo(outage);
+        }
+    }
+
+    static Window runCase(String label, int ttl, boolean outage, boolean hot, long deadline, WarmControl control)
+            throws Exception {
         requireTime(deadline);
         var log = new Log(label, UUID.randomUUID(), System.nanoTime());
         String cluster = "local-expiry-" + log.id();
@@ -98,10 +116,13 @@ public final class LocalExpiryScenario {
             var writerConfig = NearCacheScenario.clientConfig(cluster, "direct");
             writerConfig.getNetworkConfig().addAddress("127.0.0.1:" + port);
             writerConfig.getConnectionStrategyConfig().getConnectionRetryConfig().setClusterConnectTimeoutMillis(5_000);
-            var writerEvents = new Events(log, "direct", writerConfig);
-            var writer = HazelcastClient.newHazelcastClient(writerConfig);
-            try (var relay = new LoopbackRelay(port)) {
+            var relay = new LoopbackRelay(port);
+            var writerEvents = new Events(log, "direct", writerConfig, relay);
+            Window window;
+            try (relay; var owner = new ClientOwner(HazelcastClient.newHazelcastClient(writerConfig), writerEvents)) {
+                var writer = owner.client();
                 writerEvents.awaitInitialConnection();
+                var writerId = writer.getLocalEndpoint().getUuid();
                 IMap<String, String> direct = writer.getMap(MAP);
                 IMap<String, String> memberMap = member.getMap(MAP);
                 assertThat(writerConfig.getNearCacheConfigMap()).isEmpty();
@@ -111,9 +132,9 @@ public final class LocalExpiryScenario {
                 direct.set(NEIGHBOR, UNCHANGED);
 
                 var readerConfig = readerConfig(cluster, ttl, relay);
-                var readerEvents = new Events(log, "reader", readerConfig);
-                var reader = HazelcastClient.newHazelcastClient(readerConfig);
-                try {
+                var readerEvents = new Events(log, "reader", readerConfig, relay);
+                try (var cachedOwner = new ClientOwner(HazelcastClient.newHazelcastClient(readerConfig), readerEvents)) {
+                    var reader = cachedOwner.client();
                     readerEvents.awaitInitialConnection();
                     IMap<String, String> cached = reader.getMap(MAP);
                     var effective = readerConfig.getNearCacheConfig(cached.getName());
@@ -139,10 +160,12 @@ public final class LocalExpiryScenario {
                     long warmInvalidations = stats.getInvalidationRequests();
                     long opened = relay.openedConnections();
                     assertThat(opened).isPositive();
+                    long original = relay.checkpoint("BASE", endpoint(member, readerId));
+                    control.exercise(relay);
                     if (outage) {
                         long rejected = relay.rejectedConnections();
                         log.at("blocking relay opened=" + opened + " rejected=" + rejected);
-                        relay.block();
+                        relay.block(original);
                         readerEvents.await(CLIENT_DISCONNECTED);
                         assertThat(relay.awaitRejectionAfter(rejected, 2, TimeUnit.SECONDS)).isTrue();
                         var cold = read(cached, stats, COLD, "offline-cold", log);
@@ -176,27 +199,44 @@ public final class LocalExpiryScenario {
                         log.at("connected-invalidation-control requests=" + invalidations);
                         assertThat(invalidations).as("connected invalidations for update and deletion").isGreaterThanOrEqualTo(2);
                     }
-                    if (outage) {
-                        assertThat(relay.openedConnections()).as("reconnect used the relay").isGreaterThan(opened);
-                    } else {
-                        assertThat(relay.openedConnections()).as("connected control kept its connection").isEqualTo(opened);
-                    }
+                    direct.set(COLD, cluster);
+                    assertThat(cached.get(COLD)).as("live reader sentinel").isEqualTo(cluster);
+                    assertThat(writer.getLocalEndpoint().getUuid()).isEqualTo(writerId);
                     assertThat(reader.getLocalEndpoint().getUuid()).isEqualTo(readerId);
+                    assertThat(reader.getCluster().getMembers()).extracting(m -> m.getUuid()).containsExactly(local.getUuid());
                     assertThat(member.getCluster().getMembers()).extracting(m -> m.getUuid()).containsExactly(local.getUuid());
                     assertThat(writer.getCluster().getMembers()).extracting(m -> m.getUuid()).containsExactly(local.getUuid());
-                    readerEvents.requireQuiet();
-                    writerEvents.requireQuiet();
-                } finally {
-                    reader.shutdown();
+                    long current = relay.checkpoint("END", endpoint(member, readerId));
+                    window = new Window(original, current);
+                    window.verify(outage);
                 }
             } finally {
-                writer.shutdown();
+                for (String event : relay.history()) {
+                    System.out.println("EXPIRY_TRACE case=" + label + " run=" + log.id()
+                            + " invocation=" + System.getProperty("freshness.run", "local") + " " + event);
+                }
             }
+            return window;
         } catch (Exception | AssertionError failure) {
             log.at("failed reason=" + failure.getMessage());
             throw failure;
         } finally {
             member.shutdown();
+        }
+    }
+
+    private static InetSocketAddress endpoint(HazelcastInstance member, UUID readerId) {
+        var matches = member.getClientService().getConnectedClients().stream()
+                .filter(client -> readerId.equals(client.getUuid())).toList();
+        assertThat(matches).as("inconclusive: member-side reader identity").hasSize(1);
+        return matches.get(0).getSocketAddress();
+    }
+
+    private record ClientOwner(HazelcastInstance client, Events events) implements AutoCloseable {
+        @Override public void close() throws InterruptedException {
+            events.beginShutdown();
+            client.shutdown();
+            events.requireDrained();
         }
     }
 
@@ -383,11 +423,11 @@ public final class LocalExpiryScenario {
         }
     }
 
-    private record Event(LifecycleState state, long at) {}
+    record Event(LifecycleState state, long at) {}
 
-    private record Events(Log log, String route, LinkedBlockingQueue<Event> queue) {
-        Events(Log log, String route, ClientConfig config) {
-            this(log, route, new LinkedBlockingQueue<>());
+    record Events(Log log, String route, LoopbackRelay relay, LinkedBlockingQueue<Event> queue) {
+        Events(Log log, String route, ClientConfig config, LoopbackRelay relay) {
+            this(log, route, relay, new LinkedBlockingQueue<>());
             config.addListenerConfig(new ListenerConfig((LifecycleListener) e -> add(e.getState())));
         }
 
@@ -398,8 +438,9 @@ public final class LocalExpiryScenario {
             log.at(first.at(), route + " initial=CLIENT_CONNECTED");
         }
 
-        void add(LifecycleState state) {
-            if (state == CLIENT_CONNECTED || state == CLIENT_DISCONNECTED) {
+        synchronized void add(LifecycleState state) {
+            if (state == CLIENT_CONNECTED || state == CLIENT_DISCONNECTED || state == LifecycleState.SHUTTING_DOWN) {
+                relay.trace(route + " " + state);
                 queue.add(new Event(state, System.nanoTime()));
             }
         }
@@ -413,6 +454,27 @@ public final class LocalExpiryScenario {
 
         void requireQuiet() {
             assertThat(queue.peek()).as("unexpected %s lifecycle event", route).isNull();
+        }
+
+        synchronized void beginShutdown() {
+            relay.trace(route + " STOP");
+            queue.add(new Event(null, System.nanoTime()));
+        }
+
+        void requireDrained() throws InterruptedException {
+            // Shutdown drains the client's serialized callbacks. An earlier disconnect cannot
+            // disappear just because it had not reached the listener at the last map read.
+            var boundary = queue.poll();
+            assertThat(boundary).as("missing %s stop", route).isNotNull();
+            assertThat(boundary.state()).as("unexpected %s lifecycle event", route).isNull();
+            var next = queue.poll(2, TimeUnit.SECONDS);
+            assertThat(next).as("inconclusive: %s shutdown boundary", route).isNotNull();
+            assertThat(next.state()).as("unexpected %s lifecycle event", route).isEqualTo(LifecycleState.SHUTTING_DOWN);
+            var teardown = queue.poll();
+            if (teardown != null) {
+                assertThat(teardown.state()).as("unexpected %s teardown", route).isEqualTo(CLIENT_DISCONNECTED);
+            }
+            requireQuiet();
         }
     }
 

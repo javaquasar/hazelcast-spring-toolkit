@@ -4,35 +4,43 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.65.0 milestone (in development)
+## 0.66.0 milestone (in development)
+
+Distinguish an additional TCP connection from loss of the original
+Near Cache reader in the local expiry sample. Check relay and lifecycle
+history for each packaged consumer case and retain the evidence in CI.
+Clarify when an uncached IMap client is required and why local TTL is
+not a freshness deadline after reconnect. No runtime or API change.
+
+## 0.65.0 milestone (merged, not published)
 
 Reconcile candidate API evidence with final payload hashes, include schema
 and member checks in qualification and retain independent reconnect
 observations for the Stage D decision. No publication or contract freeze.
 
-## 0.64.0 milestone (in development)
+## 0.64.0 milestone (merged, not published)
 
 Inject an invalid cache mode during the retained application migration.
 Require exact Spring binding rejection and cleanup before restoring the
 0.55.0 client. Verify unchanged clients and rebuilt examples separately.
 
-## 0.63.0 milestone (in development)
+## 0.63.0 milestone (merged, not published)
 
 Verify reconnect observations against a separate uncached reader and
 check fresh, stale and unavailable counts independently for each key.
 
-## 0.62.0 milestone (in development)
+## 0.62.0 milestone (merged, not published)
 
 Verify rejection of adjacent mixed-minor Community members and successful
 same-version recovery with data retained. No change to server support.
 
-## 0.61.0 milestone (in development)
+## 0.61.0 milestone (merged, not published)
 
 Exercise Compact schema evolution, read-only rollback, replacement by an
 old writer and incompatible field rejection on a live member. No changes
 to application serializers or defaults.
 
-## 0.60.0 milestone (in development)
+## 0.60.0 milestone (merged, not published)
 
 Compare all ten public Java APIs with published 0.55.0 in addition to
 the historical 0.17.0 review. The direct comparison blocks unreviewed

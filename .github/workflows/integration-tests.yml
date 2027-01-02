@@ -87,6 +87,23 @@ jobs:
               ;;
           esac
 
+      - name: Verify the local expiry controls
+        if: env.SUITE != 'published-consumer-smoke'
+        run: |
+          python3 -B scripts/check_expiry_trace.py \
+            toolkit-spring-boot3/build/test-results/test/TEST-sample.outage.ExpiryReadFreshnessTest.xml local \
+            toolkit-spring-boot3/build/test-results/test/TEST-sample.outage.RelayContinuityTest.xml
+
+      - name: Retain expiry controls and relay timeline
+        if: always() && steps.testkit_suite.outcome != 'skipped' && env.SUITE != 'published-consumer-smoke'
+        uses: actions/upload-artifact@v7
+        with:
+          name: expiry-${{ env.CANDIDATE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            toolkit-spring-boot3/build/test-results/test/TEST-sample.outage.ExpiryReadFreshnessTest.xml
+            toolkit-spring-boot3/build/test-results/test/TEST-sample.outage.RelayContinuityTest.xml
+          if-no-files-found: error
+
       - name: Retain tracing results
         id: tracing_report
         if: always() && steps.testkit_suite.outcome != 'skipped' && env.SUITE != 'published-consumer-smoke'
