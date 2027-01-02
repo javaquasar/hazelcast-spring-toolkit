@@ -30,8 +30,8 @@ members remain linkage checks, not independent source APIs.
 
 | ID | Owner | Disposition | Binary selectors | Operation and boundary | Evidence | Migration |
 |---|---|---|---|---|---|---|
-| J01 | core | proposed | `annotation.HzCompact`, `annotation.HzCompact$NoopCompactSerializer`, `annotation.HzIMapListener`, `annotation.HzReliableTopicListener`, `annotation.HzTopicListener` | Declare Compact and map/topic listeners. Noop is the annotation sentinel, not a serializer to install. | [CoreConsumer][upgrade], [TopicEventCompatibilityTest][consumers] | Keep annotations; supply real serializers explicitly. |
-| J02 | scan-api | proposed | `scan.api.ClassScanner` | Implement findAnnotated and findSubTypes; discovery is not registration. | [ScanApiConsumer][upgrade] | Keep SPI implementations. |
+| J01 | core | proposed | `annotation.HzCompact`, `annotation.HzCompact$NoopCompactSerializer`, `annotation.HzIMapListener`, `annotation.HzReliableTopicListener`, `annotation.HzTopicListener` | Declare Compact and map/topic listeners. Noop is the annotation sentinel, not a serializer to install. | [CompactHierarchyCompatibilityTest][hierarchy], [ListenerCleanupCompatibilityTest][cleanup], [TopicEventCompatibilityTest][consumers] | Keep annotations; supply real serializers explicitly. |
+| J02 | scan-api | proposed | `scan.api.ClassScanner` | Implement findAnnotated and findSubTypes; discovery is not registration. | [CompactHierarchyCompatibilityTest.FixtureScanner][hierarchy] | Keep SPI implementations. |
 | J03 | scan-reflections | proposed | `scan.reflections.ReflectionsClassScanner` | Construct the Reflections adapter. | [ScannerExample.verify][scanner] | Register discovered types separately. |
 | J04 | scan-reflections | retained | `scan.reflections.compat.CompactClassesScanner`, `scan.reflections.compat.CompactScanResult` | Link old scan and scanCompactSchemas callers and results. | [ScannerCaller][callers], [retention check][retention] | Optional [migration][scanner]; no removal in 1.x. |
 | J05 | runtime | proposed | `hazelcast.HazelcastClientConfigCustomizer`, `hazelcast.HazelcastClientFactory` | Construct a client or configuration; implement the client customizer. | [HazelcastCompatibilityTest][consumers] runningClientAndDiagnosticsReflectEffectiveRouting | Keep existing overloads and explicit overrides. |
@@ -78,6 +78,8 @@ the prose. Mark a missing test as a gap, never as a successful run.
 
 [upgrade]: ../experiments/upgrade/linkage
 [consumers]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer
+[hierarchy]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/CompactHierarchyCompatibilityTest.java
+[cleanup]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/ListenerCleanupCompatibilityTest.java
 [scanner]: upgrade-guide.md#optional-scanner-migration
 [retention]: ../scripts/ApiScannerRetention.java
 [runtime]: ../toolkit-runtime/src/test/java/io/github/javaquasar/hazelcast/toolkit/hazelcast
