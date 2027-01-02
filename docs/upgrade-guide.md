@@ -1904,3 +1904,12 @@ Java 17, the Boot version, cluster and serializers fixed for this move.
    origins and lifecycle reports before returning traffic. A starter
    major change, custom serializer conversion or server replacement is a
    separate application migration, not covered by this rollback.
+
+## Stage D assessment
+
+Use the final-payload rehearsal to review one candidate, not a collection
+of unrelated green runs. Match the baseline descriptor and candidate
+module hashes in the direct API comparison. Inspect retained configuration
+failure and recovery, both member boundaries, all Compact phases and the
+per-key reconnect counts (update followed by deletion). A successful
+unsigned rehearsal does not qualify a signed bundle or close Stage D.

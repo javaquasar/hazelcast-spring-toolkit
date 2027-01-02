@@ -57,6 +57,34 @@ class FinalPayloadTest(unittest.TestCase):
             self.assertIn("retained findings", result["reason"])
             write(self.root / folder / "review.json", {"status": "complete"})
 
+    def test_direct_report_is_bound_to_attempt_and_both_payloads(self):
+        from final_payload import direct_comparison, ROOT
+        from direct_inputs import descriptor, descriptor_digest
+
+        pins = descriptor()
+        identity = dict(self.identity, manifest="b" * 64)
+        hashes = {k: {"jar": "c" * 64} for k in ARTIFACTS}
+        name = "direct-api/report.json"
+        path = self.root / name
+        path.parent.mkdir()
+        report = dict(identity, run="same", schema=1, status="complete", findingCount=0,
+                      previous=pins["version"], revision=pins["revision"], descriptor=descriptor_digest(),
+                      classpathLock=sha(ROOT / "gradle/direct-api-classpaths.json"),
+                      modules={k: dict(findings=[], findingCount=0, types=1) for k in ARTIFACTS},
+                      inputs={k: dict(previous=dict(hashes=v), candidate=dict(hashes=hashes[k]))
+                              for k, v in pins["artifacts"].items()})
+        write(path, report)
+        verified = direct_comparison(self.root, identity, hashes, "same")
+        for change in ({"run": "other"}, {"candidateRevision": "other"}, {"manifest": "other"},
+                       {"modules": {}}, {"inputKind": "rehearsal"}, {"findingCount": 1}, {"status": "incomplete"}):
+            write(path, dict(report, **change))
+            self.assertNotEqual(verified[name], sha(path))
+            with self.assertRaises(ValueError):
+                direct_comparison(self.root, identity, hashes, "same")
+        write(path, report)
+        with self.assertRaises(ValueError):
+            direct_comparison(self.root, identity, dict.fromkeys(ARTIFACTS, {}), "same")
+
     def test_extract_only_verified_bytes_into_new_directory(self):
         repo = self.root / "repo"
         with self.assertRaises(ValueError):
@@ -146,6 +174,8 @@ class FinalPayloadTest(unittest.TestCase):
                                 path.parent.mkdir(parents=True, exist_ok=True)
                                 path.write_bytes(data)
                     if "checkUpgrade" in cmd:
+                        self.assertIn("checkCompactEvolution", cmd)
+                        self.assertIn("checkMemberBoundary", cmd)
                         self.assertIn("checkDirectUpgrade", cmd)
                         self.assertIn("checkRetainedRollback", cmd)
                         for boot, spring in BOOTS.items():
@@ -186,7 +216,7 @@ class FinalPayloadTest(unittest.TestCase):
                     return count
 
                 counts = dict.fromkeys(BOOTS, 1)
-                with patch("final_payload.subprocess.run", side_effect=gradle), patch("final_payload.comparisons"), \
+                with patch("final_payload.subprocess.run", side_effect=gradle), patch("final_payload.comparisons", return_value={}), \
                         patch("retained.verify_final", side_effect=verify), \
                         patch("final_payload.example_counts", return_value=counts) as examples:
                     args = directory, self.archive, identity, work, {}

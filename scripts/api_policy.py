@@ -132,7 +132,7 @@ def review_snapshot(review, version, inventories):
     require(review.keys() == {"candidate", "baseline", "decision", "inventories", "evidence"} and
             review["candidate"] == version and review["decision"] == "no-protected-change",
             "Missing or stale no-change review")
-    require(review["baseline"] == "0.63.0-SNAPSHOT", "Unexpected policy baseline")
+    require(review["baseline"] == "0.64.0-SNAPSHOT", "Unexpected policy baseline")
     require(set(inventories) == {"api", "metadata", "configuration", "register", "observations"},
             "Incomplete contract inventories")
     evidence = review["evidence"]

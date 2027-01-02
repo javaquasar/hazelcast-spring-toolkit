@@ -90,7 +90,7 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.62.0](upgrade-guide.md#member-upgrade-boundary) (D, local) | Know the limits of mixed-version cluster upgrades | Distinguish member upgrades from client compatibility and test the supported transition boundary. |
 | [0.63.0](upgrade-guide.md#independent-reconnect-control) (D, local) | Recover predictably after Near Cache reconnect | Observe update and delete independently against an uncached control. |
 | [0.64.0](upgrade-guide.md#application-migration-drill) (D, local) | Rehearse an application migration end to end | Exercise supported starter lines, application configuration, data, failure and restoration. |
-| 0.65.0 (D, approved) | Decide whether to proceed toward 1.0 | Reconcile cumulative changes, evidence, limitations and remaining blockers. |
+| [0.65.0](upgrade-guide.md#stage-d-assessment) (D, local) | Decide whether to proceed toward 1.0 | Reconcile cumulative changes, evidence, limitations and remaining blockers. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
 | 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
 

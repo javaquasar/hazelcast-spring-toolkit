@@ -241,6 +241,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     break
             }
             def counts = [:].withDefault { 0 }
+            def reconnect = null
             def mapCases = []
             def topicCases = []
             def budgetCases = []
@@ -300,6 +301,10 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         }) {
                             throw new GradleException("Invalid Near Cache observation counts: $report")
                         }
+                        reconnect = [status: result.group(1), samples: samples,
+                                     stale: [result.group(3).toLong(), result.group(4).toLong()],
+                                     unavailable: [result.group(5).toLong(), result.group(6).toLong()],
+                                     fresh: [result.group(7).toLong(), result.group(8).toLong()]]
                         logger.lifecycle(records[0])
                     }
                     if (suite.name == 'minimalTest' && xml.@name.text() == 'firststart.MinimalConsumerTest'
@@ -384,7 +389,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             if (providers.gradleProperty('finalExampleDir').isPresent()) {
                 def evidence = new File(providers.gradleProperty('finalExampleDir').get(), example.name + '.json')
                 evidence.parentFile.mkdirs()
-                evidence.setText(JsonOutput.toJson([counts: counts, manifest: manifestDigest, version: snapshot,
+                evidence.setText(JsonOutput.toJson([counts: counts, reconnect: reconnect, manifest: manifestDigest, version: snapshot,
                         run: invocation, verificationRun: System.getenv('POLICY_RUN'), boot: example.name[-1]]), 'UTF-8')
             }
             logger.lifecycle("{} / Hazelcast {}: {} passed, no skips", example.name, expected, counts.values().sum())

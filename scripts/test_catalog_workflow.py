@@ -15,6 +15,7 @@ class CatalogWorkflow(unittest.TestCase):
 
     def test_isolated_slots_on_staged_head(self):
         filters = self.workflow[True]["pull_request"]["paths"]
+        self.assertIn("scripts/*direct_api.py", filters)
         for directory in ("boot4-aot", "boot4-native-client", "boot4-native-support"):
             self.assertIn(f"experiments/{directory}/**", filters)
         self.assertEqual(self.build["needs"], "stage")

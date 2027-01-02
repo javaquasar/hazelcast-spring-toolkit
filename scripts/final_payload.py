@@ -104,6 +104,30 @@ def handoff(path, archive, identity, expected_report):
     require(sha(archive) == identity["bundleSha256"], "Central bundle changed before handoff")
 
 
+def direct_comparison(reports, identity, hashes, run):
+    from direct_inputs import descriptor, descriptor_digest
+
+    pins = descriptor()
+    name = "direct-api/report.json"
+    path = reports / name
+    before = sha(path)
+    data = load(path)
+    expected = {key: identity[key] for key in ("candidate", "candidateRevision", "manifest", "inputKind")}
+    expected.update(previous=pins["version"], revision=pins["revision"], descriptor=descriptor_digest(),
+                    classpathLock=sha(ROOT / "gradle/direct-api-classpaths.json"),
+                    status="complete", schema=1, findingCount=0, run=run)
+    require(expected.items() <= data.items() and data["inputs"].keys() == data["modules"].keys() == ARTIFACTS,
+            "Incomplete or stale direct API comparison")
+    for module, item in data["modules"].items():
+        pair = data["inputs"][module]
+        require(item["findings"] == [] and item["findingCount"] == 0 and type(item["types"]) is int
+                and item["types"] >= 0 and pair["candidate"]["hashes"] == hashes[module]
+                and pair["previous"]["hashes"] == pins["artifacts"][module],
+                f"Unexpected direct API comparison: {module}")
+    require(sha(path) == before, "Direct API evidence changed")
+    return {name: before}
+
+
 def comparisons(reports, identity, hashes):
     check_comparisons(reports, identity)
     api = reports / "api-compatibility"
@@ -114,6 +138,7 @@ def comparisons(reports, identity, hashes):
     metadata = load(reports / "configuration-metadata/report.json")
     require(metadata["inputs"]["candidate"]["hashes"] == hashes and metadata["run"] == review["run"],
             "Unrelated configuration inputs or attempt")
+    return direct_comparison(reports, identity, hashes, review["run"])
 
 
 def failure_details(error, directory, timings):
@@ -166,13 +191,13 @@ def qualify(directory, archive, identity, work, timings):
     write(directory / "consumer-manifest.json", manifest)
     gradle("comparisons", "apiCompatibilityReview", "directApiReview", "metadataReport", f"-PapiCandidateRepo={repo}",
            f"-PfinalComparisonDir={directory}")
-    comparisons(directory, identity, hashes)
+    compared = comparisons(directory, identity, hashes)
 
     upgrade_args = ["-p", "experiments/upgrade", f"-PtoolkitStagingRepo={repo}", f"-PfinalUpgradeDir={upgrade}",
                     "-PbundleSha256=" + identity["bundleSha256"]]
     try:
         gradle("upgrades", *upgrade_args, "checkUpgrade", "checkDirectUpgrade", "checkRetainedRollback",
-               "checkLoggingCompatibility")
+               "checkLoggingCompatibility", "checkCompactEvolution", "checkMemberBoundary")
         gradle("logging-pom", *upgrade_args, "checkLoggingCompatibility", "-PloggingPomOnly=true")
     finally:
         # Never retain inputs.json, Gradle cache paths or temporary JVM arguments.
@@ -205,6 +230,7 @@ def qualify(directory, archive, identity, work, timings):
     if kind == "signed":
         require(sha(archive) == identity["bundleSha256"], "Central bundle changed during qualification")
     require(upgrade_hashes(directory) == validated, "Upgrade evidence changed during qualification")
+    validated.update(compared)
     return dict(historical=count, direct=count, retained=retained, examples=counts, logging=["module", "pom"],
                 inputs=hashes), validated
 

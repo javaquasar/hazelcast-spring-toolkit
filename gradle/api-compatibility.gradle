@@ -26,7 +26,11 @@ def compare = { task, boolean fixtures, boolean metadata, boolean direct = false
         def status = new File(directory, 'status.json')
         if (!fixtures) {
             directory.mkdirs()
-            status.text = '{"status":"incomplete"}'
+            if (direct) {
+                status.delete()
+            } else {
+                status.text = '{"status":"incomplete"}'
+            }
             ['report.json', 'summary.md', 'findings.json', 'review.json'].each { new File(directory, it).delete() }
         }
         def baseline = new JsonSlurper().parse(baselineFile)

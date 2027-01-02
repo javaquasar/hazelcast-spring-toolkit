@@ -16,6 +16,8 @@ on:
       - "build.gradle"
       - "gradle/**"
       - "scripts/api_*.py"
+      - "scripts/*direct_api.py"
+      - "scripts/test_catalog_workflow.py"
       - "scripts/junit_contract.py"
       - "scripts/check_operational_tests.py"
       - "scripts/test_operational_checks.py"

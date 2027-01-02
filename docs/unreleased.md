@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.65.0 milestone (in development)
+
+Reconcile candidate API evidence with final payload hashes, include schema
+and member checks in qualification and retain independent reconnect
+observations for the Stage D decision. No publication or contract freeze.
+
 ## 0.64.0 milestone (in development)
 
 Inject an invalid cache mode during the retained application migration.
