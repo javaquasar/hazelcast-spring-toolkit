@@ -4,7 +4,13 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.59.0 milestone (in development)
+## 0.60.0 milestone (in development)
+
+Compare all ten public Java APIs with published 0.55.0 in addition to
+the historical 0.17.0 review. The direct comparison blocks unreviewed
+changes in staged and ordinary final candidates.
+
+## 0.59.0 milestone (merged, not published)
 
 Added [retained rollback checks](upgrade-guide.md#rollback-with-retained-cache-data)
 for all three Boot starters. A 0.55.0 client must read a candidate's

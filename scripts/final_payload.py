@@ -80,7 +80,7 @@ def upgrade_hashes(directory):
 def evidence_hashes(directory):
     files = {path.relative_to(directory).as_posix(): sha(path)
              for path in directory.rglob("*") if path.is_file() and path != directory / "report.json"}
-    required = {"consumer-manifest.json", "api-compatibility/review.json"}
+    required = {"consumer-manifest.json", "api-compatibility/review.json", "direct-api/report.json"}
     for folder in ("api-compatibility", "configuration-metadata"):
         required.update(f"{folder}/{name}.json" for name in ("status", "report", "findings"))
     required.update(f"example-spring-boot{boot}.json" for boot in BOOTS)
@@ -164,7 +164,7 @@ def qualify(directory, archive, identity, work, timings):
     pairs, _ = candidate_inputs(repo, version, ARTIFACTS, digest, kind)
     hashes = {name: {ext: sha(path) for ext, path in pair.items()} for name, pair in pairs.items()}
     write(directory / "consumer-manifest.json", manifest)
-    gradle("comparisons", "apiCompatibilityReview", "metadataReport", f"-PapiCandidateRepo={repo}",
+    gradle("comparisons", "apiCompatibilityReview", "directApiReview", "metadataReport", f"-PapiCandidateRepo={repo}",
            f"-PfinalComparisonDir={directory}")
     comparisons(directory, identity, hashes)
 

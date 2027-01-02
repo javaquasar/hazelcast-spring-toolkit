@@ -27,7 +27,7 @@ is available on Maven Central. Stage D began with
 [PR #64](plan-0.57.0.md#merge-and-ci) added verification of the exact
 Central bundle. Of the [two approved Stage D priorities](#approved-stage-d-priorities),
 [PR #65](plan-0.58.0.md#merge-and-ci) added release provenance and
-announcement checks. Next, [test rollback with retained data](plan-0.59.0.md).
+announcement checks. [PR #66](plan-0.59.0.md#merge-and-ci) added retained rollback.
 The maintainer approved [six further Stage D milestones](#stage-d-follow-up)
 in order, without publication.
 See the [decision and exit criteria](#approved-stages-to-100) and
@@ -84,8 +84,8 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.56.0](plan-0.56.0.md) (D, merged) | Rehearse a direct upgrade from published 0.55.0 and return to it | Verified unchanged binaries, configuration and runtime origins on each Boot line. Kept the 0.17.0 comparison independent. |
 | [0.57.0](plan-0.57.0.md) (D, merged) | Know that the application ran against the bytes intended for upload | Bound Java, configuration metadata and both upgrade paths to one verified final ZIP. Rehearsed without signing on PRs. |
 | [0.58.0](plan-0.58.0.md) (D, merged) | Trust the announced version and resolve it from Central | Added reviewed main checks and a finalizer requiring matching public artifacts and passing consumers before announcement. |
-| [0.59.0](plan-0.59.0.md) (D, in development) | Know whether the previous client can read data left by its replacement | Keep one member alive per Boot line. Check both directions through Compact, JCache and Spring Cache without refill. Preserve cold rollback. |
-| 0.60.0 (D, approved) | Identify API changes since published 0.55.0 | Compare all published modules independently of the 0.17.0 historical gate. |
+| [0.59.0](plan-0.59.0.md) (D, merged) | Know whether the previous client can read data left by its replacement | Keep one member alive per Boot line. Check both directions through Compact, JCache and Spring Cache without refill. Preserve cold rollback. |
+| [0.60.0](java-api-compatibility.md#direct-published-comparison) (D, local) | Identify API changes since published 0.55.0 | Compared ten modules and 102 types: no API differences. Retained the independent historical gate. |
 | 0.61.0 (D, approved) | Read data across Compact schema changes | Verify old and new readers, rollback and an incompatible control. |
 | 0.62.0 (D, approved) | Know the limits of mixed-version cluster upgrades | Distinguish member upgrades from client compatibility and test the supported transition boundary. |
 | 0.63.0 (D, approved) | Recover predictably after Near Cache reconnect | Observe update and delete independently against an uncached control. |
@@ -818,7 +818,7 @@ upload. No live release was attempted.
 
 ## 0.59.0 | Rollback with retained cache data
 
-**Stage D, in development.** The [plan](plan-0.59.0.md) addresses the
+**Stage D, merged without release.** The [plan](plan-0.59.0.md) addresses the
 second approved outcome. For each starter, keep a single isolated member
 alive through three client JVMs: published 0.55.0 writes, the candidate
 reads both keys and updates one, then restored 0.55.0 reads without

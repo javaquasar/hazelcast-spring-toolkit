@@ -16,7 +16,7 @@ from test_central_bundle import fixture_files
 
 
 def qualification_summary(directory, identity):
-    files = ["consumer-manifest.json", "api-compatibility/review.json"]
+    files = ["consumer-manifest.json", "api-compatibility/review.json", "direct-api/report.json"]
     for folder in ("api-compatibility", "configuration-metadata"):
         files.extend(f"{folder}/{name}.json" for name in ("status", "report", "findings"))
     for boot in BOOTS:
@@ -89,6 +89,7 @@ class FinalPayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "summary"):
             handoff(path, self.archive, self.identity, "0" * 64)
         for name in ("consumer-manifest.json", "upgrade/direct/boot3/report.json", "api-compatibility/review.json",
+                     "direct-api/report.json",
                      *(f"upgrade/retained/boot{boot}/report.json" for boot in "234")):
             target = evidence / name
             write(target, {"changed": True})
@@ -136,6 +137,8 @@ class FinalPayloadTest(unittest.TestCase):
                     write(path, report)
 
                 def gradle(cmd, **_):
+                    if "apiCompatibilityReview" in cmd:
+                        self.assertIn("directApiReview", cmd)
                     if "stageFinalRehearsal" in cmd:
                         for name, data in files.items():
                             if name.endswith((".jar", ".pom", ".module")):

@@ -132,6 +132,21 @@ Reconcile additions and removals with the root publication mapping, review
 the pin diff, rerun controls and repeat the report offline. Do not update
 pins just because a snapshot merged or a digest mismatched.
 
+## Direct published comparison
+
+From 0.60.0, also run `./gradlew directApiReview "-PexpectedManifestDigest=$DIGEST"`
+on the same staged input. Inspect `build/reports/direct-api/report.json`.
+This gate uses the [0.55.0 publication pins](../experiments/upgrade/direct-baseline.json)
+and a separate [external compile inventory](../gradle/direct-api-classpaths.json).
+The module builds and dependency versions match the 0.55.0 source at
+`e71e176`. The external compile configurations resolved for the unchanged
+build differ from the 0.17.0 inventory in Boot 2 logging and spring-common.
+Do not substitute the historical classpaths or update the historical register.
+
+Expect no changes. On any finding, review the actual API diff, consumer
+impact and migration before changing the contract. Rebuilding an application
+or accepting an unrelated 0.17.0 decision is not evidence for this gate.
+
 ## Interpretation
 
 Java 17 `jdeps --api-only --missing-deps` checks each side independently.

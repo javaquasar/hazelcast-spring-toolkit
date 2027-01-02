@@ -309,7 +309,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
           chmod +x ./gradlew
-          ./gradlew apiCompatibilityFixtures apiCompatibilityReport "-PreleaseVersion=$VERSION" "-PexpectedManifestDigest=$DIGEST"
+          ./gradlew apiCompatibilityFixtures apiCompatibilityReport directApiReview "-PreleaseVersion=$VERSION" "-PexpectedManifestDigest=$DIGEST"
           reports=build/reports/api-compatibility
           mkdir "$reports/first"
           cp "$reports"/{status.json,findings.json,report.json,summary.md} "$reports/first/"
@@ -323,6 +323,12 @@ jobs:
         with:
           name: java-api-compatibility
           path: build/reports/api-compatibility/
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: direct-api-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/reports/direct-api/report.json
+          if-no-files-found: error
 
   configuration-metadata:
     needs: stage

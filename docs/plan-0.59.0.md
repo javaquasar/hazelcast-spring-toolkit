@@ -1,6 +1,6 @@
 # 0.59.0 plan: rollback with retained cache data
 
-**Stage D, in development.** Base: main
+**Stage D, merged without release.** Base: main
 `98b7e3bc45f09b6cf9f6c9787016828f52055259` after
 [PR #65](plan-0.58.0.md#merge-and-ci). The maintainer requested this
 milestone under the [second approved priority](roadmap-to-1.0.md#approved-stage-d-priorities).
@@ -272,3 +272,15 @@ skips, including ten tracing and three reconnect cases. The container
 proof verified all five test kit cases, including mapped-address routing
 against `hazelcast/hazelcast:5.7.0`. These local results do not replace
 PR checks on a committed head. No signing, upload or publication ran.
+
+## Merge and CI
+
+[PR #66](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/66)
+merged as `90cef88bcd4d603e2f40d2b7da70fb0cff0f1469` with the tested
+tree of `82936ab8b9de3d8de9893165a0709fc25be62d7e`. Maven Central HTTP
+429 during dependency resolution blocked the Boot 4 / 5.7.0 consumer
+and downstream policy on the first attempt. The [full second attempt](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53288661584/attempts/2)
+passed 27/27, including all retained controls, the unsigned rehearsal,
+policy, three tracing reports, Docker and 22 JMH smoke cases.
+[Integration](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53288661702)
+passed on attempt 1 with separate Docker and tracing evidence.

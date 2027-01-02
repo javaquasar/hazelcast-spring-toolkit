@@ -18,8 +18,8 @@ def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).en
 def resolve = { String notation ->
     configurations.detachedConfiguration(dependencies.create(notation)).singleFile
 }
-def compare = { task, boolean fixtures, boolean metadata ->
-    def reportDir = reports.map { new File(it, metadata ? 'configuration-metadata' : 'api-compatibility') }
+def compare = { task, boolean fixtures, boolean metadata, boolean direct = false ->
+    def reportDir = reports.map { new File(it, direct ? 'direct-api' : (metadata ? 'configuration-metadata' : 'api-compatibility')) }
     task.group = 'verification'
     task.doLast {
         def directory = reportDir.get()
@@ -30,6 +30,10 @@ def compare = { task, boolean fixtures, boolean metadata ->
             ['report.json', 'summary.md', 'findings.json', 'review.json'].each { new File(directory, it).delete() }
         }
         def baseline = new JsonSlurper().parse(baselineFile)
+        if (direct) {
+            def pins = new JsonSlurper().parse(file('experiments/upgrade/direct-baseline.json'))
+            baseline = pins + [tool: baseline.tool]
+        }
         def tool, home
         if (!metadata) {
             tool = resolve(baseline.tool.coordinate)
@@ -87,7 +91,8 @@ def compare = { task, boolean fixtures, boolean metadata ->
             }
             modules[id] = [candidate: external]
         }
-        def lock = metadata ? modules : new JsonSlurper().parse(file('gradle/api-baseline-classpaths.json'))
+        def lock = metadata ? modules : new JsonSlurper().parse(file(direct ?
+                'gradle/direct-api-classpaths.json' : 'gradle/api-baseline-classpaths.json'))
         if (modules.size() != 10 || modules.keySet() != baseline.artifacts.keySet() || modules.keySet() != lock.keySet()) {
             throw new GradleException('Review API baseline: published module inventory changed')
         }
@@ -99,7 +104,7 @@ def compare = { task, boolean fixtures, boolean metadata ->
                     [(gav): resolved[gav]]
                 }
             }
-            ['jar', 'pom'].each { ext ->
+            (direct ? ['jar', 'pom', 'module'] : ['jar', 'pom']).each { ext ->
                 def gav = "$toolkitGroup:$id:${baseline.version}@$ext"
                 module[ext] = resolve(gav).absolutePath
             }
@@ -117,7 +122,8 @@ def compare = { task, boolean fixtures, boolean metadata ->
             }
         }
         config.setText(JsonOutput.toJson(inputs), 'UTF-8')
-        def runner = metadata ? ['scripts/metadata_report.py'] : ['scripts/api_compatibility.py', home]
+        def runner = metadata ? ['scripts/metadata_report.py'] :
+                [direct ? 'scripts/direct_api.py' : 'scripts/api_compatibility.py', home]
         run(runner + [config, input, directory])
         if (metadata) {
             try {
@@ -144,6 +150,7 @@ def compare = { task, boolean fixtures, boolean metadata ->
 
 tasks.register('apiCompatibilityFixtures') { task -> compare(task, true, false) }
 tasks.register('apiCompatibilityReport') { task -> compare(task, false, false) }
+tasks.register('directApiReview') { task -> compare(task, false, false, true) }
 tasks.register('apiCompatibilityReview', Exec) {
     group = 'verification'
     dependsOn 'apiCompatibilityReport'
