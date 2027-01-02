@@ -93,3 +93,14 @@ findings against 0.17.0 remain reviewed. The historical report format,
 register and policy inventory hashes are unchanged. The check compares
 exact type identities; reviewers must still challenge the prose and the
 scope of each operation. Spring behavior is reviewed separately.
+
+## Merge and CI
+
+[PR #69](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/69)
+merged as `24c32fbe1d749a737fe0e3d4506865b40f419ef2` with the same tree as
+`15d19a2ca3c6a440f47ffe487dfcb7277bbb17a6`. Attempt 1 passed
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53331952988)
+and [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53331953002).
+The monitor verified both Docker reports, four tracing reports, 22 JMH
+cases, expiry controls and nine replays, policy, direct API review and
+the separate unsigned rehearsal. This is snapshot evidence only.

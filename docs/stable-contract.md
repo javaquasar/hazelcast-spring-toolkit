@@ -76,6 +76,65 @@ A binary pass does not prove source selection or effective behavior.
 Keep this table and the named probes under review; counts cannot validate
 the prose. Mark a missing test as a gap, never as a successful run.
 
+## Spring activation and ownership
+
+**Proposed** for the three [tested starter lines](support-policy.md#jvm-support),
+unless narrowed below. The runtime owner maintains effective settings;
+each starter owner maintains binding, discovery and bean lifetime on
+its own line (J26, J29, J33). Use normal starter discovery. The
+[key inventory](../gradle/configuration-contract.json) is authoritative
+for exact spellings, types, field lists and metadata defaults; the rows
+below refer to its groups, not a second list of settings.
+
+Check [final metadata][binding] against **0.17.0**, not 0.55.0. In
+`previousGaps` only the historical Boot 2 JAR may lack these five
+`hazelcast.client.` definitions. All five are required now, without
+explicit metadata defaults. The legacy Java bean starts with:
+
+| S01 legacyClient field (J09) | Omitted | Explicit selection |
+|---|---|---|
+| cluster-name | dev | Client fallback when shared name is blank |
+| enterprise-license-key | empty | License fallback for both modes |
+| instance-name | empty | Used verbatim only with absent or blank client.base-name. A nonblank base wins before sanitization, even for punctuation alone. See [HazelcastClientNameSettingsTest][runtime]. |
+| network.cluster-members | empty list | Client fallback for empty shared seeds |
+| network.smart-routing | true | Legacy routing selection |
+
+Use [ConfigurationCompatibilityBindingTestSupport][yaml] and
+[ClientSelectionCompatibilityTest][consumers] for S01. Keep legacy
+inputs only where that fallback is intended. A null inventory value
+means no metadata default. Generated parents, management properties and
+the experimental Boot 3 paired-client switch (J30) are not extra promises.
+Check runtime hints in SpringConfigurationMetadataTest, not by comparing
+generated starter resources across Boot lines.
+
+| ID and scope | Effective behavior | Absence, failure and migration | Executable evidence |
+|---|---|---|---|
+| S02 shared and modes J05–J12 | CLIENT by default; MEMBER uses member settings. Shared nonblank name/license and nonempty seeds win. Blank or empty selects mode-specific fallbacks. | Invalid effective seed fails with an indexed, redacted diagnostic, not legacy fallback. NONE skips managed creation and inactive seeds; supply an instance for dependent integrations. Misplaced inputs are not aliases. | [YAML][yaml], StartupPropertyDiagnosticsTestSupport, [ClientSelectionCompatibilityTest][consumers] |
+| S03 client J05 J06 J09 J11 | Explicit reconnect and retry fields apply before customizers. Unspecified fields retain provider behavior even on a partial override. | Metadata numbers are not forced overrides. Check omitted and single-field cases after changing provider. No client tuning in MEMBER or NONE. | ClientRetryBindingTestSupport, [ClientDefaultsCompatibilityTest][consumers] |
+| S04 Near Cache J11 J13 | Off by default. When enabled, apply named maps and mapEntryFields before customizers; provider TTL, idle, size and invalidation unless set, toolkit eviction policy LRU. | Off does not suppress application customization. No starter client rules in MEMBER or NONE. Set local TTL explicitly when required. | NearCacheBindingTestSupport, [expiry controls](plan-0.66.0.md#verification) |
+| S05 member J07 J12 J13 | Member fallback cluster dev, port 5701; validate listening port before customization and effective TCP/IP seeds afterwards. Apply member.maps and memberMapEntryFields before ordered customizers. Winning profile replaces the list; empty clears. | A malformed winner cannot inherit missing entries. Use managed non-lite MEMBER for declarative maps, not CLIENT, NONE, a replacement factory or an existing instance. | [HazelcastMemberFactoryTest][runtime] customizerCanReplaceInvalidMemberPortsOrDisableTcpIp, MemberMapBindingTestSupport |
+| S06 Compact J01 J08 J11 J19 | Bind single and multiple scan roots; resolve managed serializers in the tested context hierarchy. | Discovery is not registration. Check parent/child selection; do not rely on arbitrary cross-context lookup. | [YAML][yaml] bindsCompactRootsAndOptionalFlagsFromYaml, ManagedCompactTestSupport, [hierarchy][hierarchy] |
+| S07 integration J18 J19 | Spring Cache defaults to JCACHE. Application managers override independently. Without the Spring adapter keep the underlying JCache manager if available. | Without the API no toolkit JCache manager or implicit native fallback. Boot 2/3 select alternate wiring; Boot 4 keeps core wiring. For native choose it explicitly and supply aligned hazelcast-spring. | OptionalCacheMetricsTestSupport, [isolated Maven classpaths][isolated], [migration](upgrade-guide.md#optional-jcache) |
+| S08 integration J10 J11 J22 | Hibernate L2 opt-in. Honor explicit application settings; minimal enablement is not extended manager configuration. | Extended JCache needs a manager; native needs its provider. Do not infer L2 availability from Spring Cache. Check optional dependencies before enabling. | HibernateL2OptionalJCacheTestSupport, [conditions][conditions], [migration](upgrade-guide.md#hibernate-l2-without-jcache) |
+| S09 integration J15–J17 J24–J33 | Health requires opt-in and instance. The name `hazelcastToolkitHealthIndicator` suppresses the default; another name coexists. Toolkit endpoint and Near Cache check are separate opt-ins. | Use the canonical name to replace health. Enabling a flag does not install Actuator, supply a persistence context or expose a route. | [conditions][conditions], [YAML][yaml] optionalFlagsDefaultOffWithOrWithoutOptionalClasses, [HTTP][http] |
+| S10 integration J21–J23 J26 J29 J33 | Metrics and diagnostic controller are separate opt-ins. Controller requires instance and JCache manager. Boot 2/3 companion registers once; old direct method still callable. Boot 4 has separate wiring. | No controller with either bean missing. Use discovery, not a lone configuration import. Boot 3 companion requires single-client mode. Meter registration needs a registry; constructing a binder does not. | [conditions][conditions], OptionalCacheMetricsTestSupport, [Maven][isolated], [manual migration][manual] |
+| S11 instances J05 J07 J26 J29 J33 | Managed client/member stops on close and late failed refresh. A replacement context can connect to the still-running member. Direct named creation without maps can reuse a foreign member; never infer ownership from the return value. | The default managed member factory rejects collisions without stopping the existing member. Borrowed instances with destruction disabled remain caller-owned. Choose a unique name or explicitly supply the instance. | [MemberOwnershipTestSupport][ownership], [RuntimeRecoveryCompatibilityTest][consumers] managedMemberRejectsAnExistingOwner |
+| S12 cleanup J20–J22 | Remove owned subscriptions on close or failed refresh; allow replacement on a borrowed client. A failed Hibernate bind can be retried. | Only J20 retries newly thrown removals once after siblings on first destruction; no retry on false. Do not assume meter listeners retry. Persistent failure may leave callbacks. Inspect warnings, keep handlers idempotent and do not stop the shared client. | [failedRefreshAllowsReplacement][cleanup], [RuntimeRecoveryCompatibilityTest][consumers] failedHibernateBindCanBeRetried, [limits](upgrade-guide.md#0450-listener-cleanup) |
+
+Unqualified support fixtures above live in [spring-common][fixtures].
+Run the corresponding Boot 2, 3 and 4 subclasses. For **conditions**
+check Boot{2,3,4}AutoConfigurationConditionTest in each starter.
+Require omittedSettingsKeepClientAndMemberDefaults even if the
+metadata is byte-identical. Verify actual bean counts even if the
+factory descriptor still links. A filtered classloader alone cannot
+substitute for the isolated consumers. See [verification](plan-0.68.0.md#challenge-and-verify).
+
+[fixtures]: ../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test
+[yaml]: ../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/ConfigurationCompatibilityBindingTestSupport.java
+[ownership]: ../toolkit-spring-common/src/testFixtures/java/io/github/javaquasar/hazelcast/toolkit/spring/test/MemberOwnershipTestSupport.java
+[isolated]: ../experiments/maven-consumer/verify.py
+[conditions]: ../toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2AutoConfigurationConditionTest.java
+
 [upgrade]: ../experiments/upgrade/linkage
 [consumers]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer
 [hierarchy]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/CompactHierarchyCompatibilityTest.java
