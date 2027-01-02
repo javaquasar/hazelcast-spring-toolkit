@@ -1,6 +1,6 @@
-# Stage D: proposed 1.x contract review
+# Stage D: 1.x contract review at 0.70.0
 
-**Submit for maintainer review; hold release.** This is the 0.70.0
+**Review accepted; release on hold.** This is the 0.70.0
 development checkpoint, not a freeze, an internal 1.0.0 build or an
 approval to sign. Use the [index](stable-contract.md) for individual
 promises, owners, migration paths and tests. The earlier
@@ -100,9 +100,9 @@ AOT and Native Image [experimental](support-policy.md#experimental-integrations)
 
 ## Evidence for this revision
 
-Use the merged PR for `codex/stage-d-0.70.0` as the receipt: record
-its head, main merge and equal Git tree IDs alongside run URLs and
-attempts. Do not copy previous milestone passes into the decision.
+Use the [0.70.0 receipt](plan-0.70.0.md#merge-and-ci) for the head,
+main merge, tree, run URLs, attempts and manifests. Do not copy these
+results into the 1.0.0 decision.
 The [workflow](../.github/workflows/hazelcast-compatibility.yml) emits
 the following records for the immutable head. Match each manifest
 **within** its lane; never substitute one for the other.
@@ -121,9 +121,8 @@ mean **hold**. The [assessment](../scripts/stage_d_assessment.py) returns
 
 ## Maintainer decisions
 
-- Is the proposed protection boundary acceptable for a future freeze?
-- Are the exclusions, migration costs and remaining Near Cache limits acceptable?
-- Should a separate internal 1.0.0 candidate PR be prepared?
-
-A yes to preparation still requires fresh [candidate checks](plan-0.70.0.md#after-0700-only).
+The maintainer [approved the 1.x boundary](roadmap-to-1.0.md#approved-1x-contract-and-internal-candidate)
+with the documented exclusions, migration costs and Near Cache limitations,
+and requested a separate internal 1.0.0 candidate PR.
+Preparation requires fresh [candidate checks](plan-0.70.0.md#after-0700-only).
 No signing, Stage D closure, publication or removal is authorized here.

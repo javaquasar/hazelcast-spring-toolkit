@@ -33,6 +33,8 @@ in order, without publication. [PR #67](https://github.com/javaquasar/hazelcast-
 merged them together. The [Stage D assessment](stage-d-assessment.md)
 records the CI results and open decisions. [PR #68](plan-0.66.0.md#merge-and-ci)
 completed the first two [completion decisions](#approved-stage-d-completion-path).
+PRs #69 through #72 completed the contract review. The maintainer
+[approved the 1.x boundary and internal candidate](#approved-1x-contract-and-internal-candidate).
 Stage D remains open.
 See the [decision and exit criteria](#approved-stages-to-100) and
 [approval rule](../AGENTS.md#roadmap-approval).
@@ -99,9 +101,8 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.67.0](plan-0.67.0.md) (D, merged) | Know which Java entry points to rely on | Review all ten modules, including unchanged declarations and retained scanners. |
 | [0.68.0](plan-0.68.0.md) (D, merged) | Predict what Spring creates and closes | Tie settings, effective defaults, bean selection and ownership to positive and negative tests. |
 | [0.69.0](plan-0.69.0.md) (D, merged) | Know what operators and data consumers can rely on | Map health, HTTP, meters, cache reads and serialization to tested guarantees and limits. |
-| [0.70.0](plan-0.70.0.md) (D, implemented) | Decide whether to prepare an internal 1.0.0 candidate | Reconcile the proposed contract, migration evidence and unsigned rehearsal. Submit a decision, not a release. |
-| Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
-| 1.0.0 | Stable public contracts | API comparison, consumer matrix and upgrade guide |
+| [0.70.0](plan-0.70.0.md) (D, merged) | Review the 1.x boundary | [Contract approved](#approved-1x-contract-and-internal-candidate); no publication. |
+| [1.0.0](releases/v1.0.0.md) (D, internal candidate) | Qualify the approved contract | Fresh API, consumer, migration and unsigned payload checks. Not a published release. |
 
 Keep each change independently testable. Move changes that alter defaults or require migration
 to a minor release. Use the [multi-agent plan](multi-agent-plan.md) to divide
@@ -1042,6 +1043,34 @@ hints in the modern starter. Keep a JVM fallback. Build and launch a native
 consumer in CI, perform a Compact round trip and receive a listener event.
 Record build cost, startup, unsupported optional integrations and dependency
 limitations. Scope support to the combinations actually exercised.
+
+## Approved 1.x contract and internal candidate
+
+After [PR #72](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/72)
+merged as `9c7831b1e32140e3b77fb94f32f698f9a1ad3831`, the maintainer
+approved the [1.x contract](stable-contract.md), including the exclusions
+and migration costs in the [review](stage-d-contract-review.md), and
+authorized preparation of an internal 1.0.0 candidate. This decision
+supersedes the earlier pending-review status. The protected boundary is
+fixed for candidate review; changes require a new maintainer decision.
+
+Protect only the stated Java operations and retained scanners, Spring
+behavior, HTTP and meter observations. Preserve the documented data
+recipe limits: strict IMap reads require an uncached client. Neither
+reconnect nor TTL promises freshness by a deadline. Internal wiring,
+paired clients and native recipes do not become supported APIs.
+The [support and migration policy](support-policy.md) still applies.
+
+Prepare final coordinates and cumulative notes in a separate PR. Compare
+the 1.0.0-SNAPSHOT policy candidate to 0.70.0-SNAPSHOT without treating
+0.x as stable. Keep the 0.55.0 direct and 0.17.0 historical checks.
+Require a fresh matrix and separate unsigned 1.0.0 rehearsal on the same
+head. After review and merge, verify tree equality and revalidate the
+exact main revision. Do not reuse 0.70.0 results as candidate evidence.
+
+Stage D remains open. This approval does not authorize signing, a tag,
+a release workflow, a GitHub Release or any upload. A signed dry run
+requires explicit approval for the reviewed main SHA.
 
 ## 1.0.0 | Release criteria
 

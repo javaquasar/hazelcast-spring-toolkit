@@ -36,7 +36,7 @@ def review_types(lines, declarations):
             raise ValueError(f"Incomplete Java disposition: {line}")
         key, owner, scope, selectors = columns[:4]
         if (not re.fullmatch(r"J[0-9]+", key) or key in counts or
-                scope not in {"proposed", "retained", "internal", "experimental"}):
+                scope not in {"protected", "retained", "internal", "experimental"}):
             raise ValueError(f"Invalid Java disposition: {key}")
         counts[key] = 0
         for token in selectors.split(", "):

@@ -10,6 +10,10 @@ After [PR #60](plan-0.55.0.md#merge-and-ci), the maintainer accepted
 the [Stage C results](roadmap-to-1.0.md#stage-c-exit-assessment).
 This did not authorize a 1.0 contract freeze or publication.
 
+In Stage D the maintainer separately [approved the 1.x contract](roadmap-to-1.0.md#approved-1x-contract-and-internal-candidate).
+Use the [contract index](stable-contract.md) for its exact scope.
+Candidate preparation does not establish artifact availability.
+
 An application owner needs to know whether a tested dependency combination
 is a supported upgrade target, which behavior can change and how much
 time there is to migrate. The following decisions are independent.

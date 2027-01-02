@@ -101,3 +101,24 @@ different identifier still requires human review of the working migration.
 The changed-module, policy, direct API and final-payload fixtures challenge
 substitution separately. The automatic PR reports must identify the
 actual snapshot and unsigned rehearsal. Do not treat either as 1.0.0.
+
+## Merge and CI
+
+[PR #72](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/72)
+merged as `9c7831b1e32140e3b77fb94f32f698f9a1ad3831`. Its Git tree
+`9738bdc7c0a88345e80c75df03903712a4165817` matched the checked head
+`ef05cd90dd1a3ebe2f0008a1ab6e10cd6525cf09`. Attempt 1 passed
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53338943318)
+and [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53338943253).
+The monitor verified Docker, four tracing reports, 22 JMH smoke cases,
+relay controls, nine expiry replays, both upgrade baselines and rollback.
+
+| Input | Manifest SHA-256 |
+|---|---|
+| 0.70.0-SNAPSHOT | `8b296a87795ac98646cf6e10e3d1a9cd0b1433a8171a2c400a0ca40ce59b1bbd` |
+| Unsigned 0.70.0 | `f707298fdcd34725a5ca38bb51bc91373cb5f5d6af28938f923c6b2e037fa4e6` |
+
+On each Boot line, both no-TTL keys remained stale in all 149 observed
+reads per key. The independent uncached checks passed. This is a bounded
+observation, not a deadline or a result for 1.0.0. See the subsequent
+[maintainer decision](roadmap-to-1.0.md#approved-1x-contract-and-internal-candidate).

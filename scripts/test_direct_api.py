@@ -19,12 +19,12 @@ HEAD = "1" * 40
 class CoverageTests(unittest.TestCase):
     def test_unchanged_types_still_need_exact_dispositions(self):
         declarations = {CORE: {"io.github.javaquasar.hazelcast.toolkit.annotation.HzCompact": []}}
-        row = "| J01 | core | proposed | `annotation.HzCompact` | use | test | keep |"
+        row = "| J01 | core | protected | `annotation.HzCompact` | use | test | keep |"
         self.assertEqual(direct_api.review_types([row], declarations), {"J01": 1})
         for rows in ([], [row, row], [row, row.replace("J01", "J02")],
                      [row.replace("core", "runtime")], [row.replace("core", "")],
                      [row.replace("test", "")], [row.replace("HzCompact", "Unknown")],
-                     [row.replace("proposed", "undecided")]):
+                     [row.replace("protected", "proposed")], [row.replace("protected", "undecided")]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 direct_api.review_types(rows, declarations)
 
@@ -72,7 +72,7 @@ class DirectApiTests(unittest.TestCase):
             self.pins, self.old, self.new, self.stage_digest, consumer, consumer)))
         (self.root / "docs").mkdir()
         (self.root / "docs/stable-contract.md").write_text("\n".join(
-            f"| J{i} | {module.removeprefix('hazelcast-toolkit-')} | proposed | `Api` | use | test | keep |"
+            f"| J{i} | {module.removeprefix('hazelcast-toolkit-')} | protected | `Api` | use | test | keep |"
             for i, module in enumerate(sorted(ARTIFACTS))))
         self.compare = self.enterContext(patch.object(direct_api, "compare", return_value={
             "types": 1, "findings": [], "declarations": {"io.github.javaquasar.hazelcast.toolkit.Api": []},

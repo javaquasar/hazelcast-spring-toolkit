@@ -141,6 +141,9 @@ Micrometer requirements and the Boot 2 logging migration.
 The [combined 0.55.0 release notes](docs/releases/v0.55.0.md) describe
 the candidate upgrade from 0.17.0, including changes to manual diagnostics.
 Check the [release registry](docs/release-registry.md) for verified availability.
+The [approved 1.x contract](docs/stable-contract.md) defines the supported
+operations and exclusions for the [internal 1.0.0 candidate](docs/releases/v1.0.0.md).
+Candidate coordinates are not evidence of publication.
 
 ### Companion Dependencies in Real Consumer Apps
 
@@ -171,9 +174,9 @@ Add these explicitly when your application layout requires them:
   line, normal starter discovery can configure L2 without core, but
   `hazelcast.toolkit.metrics.enabled=true` alone cannot create a binder.
   See the [0.30.0 L2 workaround](docs/upgrade-guide.md#hibernate-l2-without-micrometer).
-- `com.hazelcast:hazelcast-hibernate`
+- `com.hazelcast:hazelcast-hibernate53:2.2.1`
   Needed for native Hibernate L2 modes such as `HAZELCAST_LOCAL` or
-  `HAZELCAST`.
+  `HAZELCAST`. Native Hibernate 7 region factories are not qualified.
 - `com.hazelcast:hazelcast-spring`
   Needed only when `hazelcast.toolkit.spring-cache.mode=native` is used. The
   toolkit starters do not expose it transitively for default `jcache` users.
@@ -601,7 +604,9 @@ hazelcast:
         region-factory: HAZELCAST_LOCAL   # or HAZELCAST for full distributed mode
 ```
 
-Requires `com.hazelcast:hazelcast-hibernate` on the classpath. The toolkit
+The tested bridge is `com.hazelcast:hazelcast-hibernate53:2.2.1`.
+For Hibernate 7 use the [Boot 4 JCache path](docs/compatibility-matrix.md#boot-4-notes);
+native region factories are not certified on that line. The toolkit
 detects whether the live `HazelcastInstance` is a client or member and binds the
 native region factory accordingly.
 
@@ -651,7 +656,7 @@ Use these rules in real applications:
 - If you do not need Hibernate L2, keep `hazelcast.toolkit.hibernate.l2.enabled=false`
 - If you want `JCACHE`, prefer `enabled=true` plus `extended-config=true`
 - If you want to avoid the JCache layer entirely, use `region-factory: HAZELCAST_LOCAL`
-- In tests or multi-context applications, always set a unique `hazelcast.client.instance-name`
+- In tests or multi-context applications, use a unique effective client name per context.
 
 #### Native Hibernate L2 and Hazelcast Management Center Storage View
 
@@ -1229,7 +1234,10 @@ Examples:
 
 ## Known Limitations
 
-- **JVM-scoped instance name uniqueness**: Hazelcast forbids two `HazelcastInstance` clients with the same name within a single JVM. In test suites that start multiple Spring contexts, every `@SpringBootTest` class must configure a unique `hazelcast.client.instance-name`.
+- **JVM-scoped instance name uniqueness**: concurrent clients need distinct
+  effective names. A nonblank `hazelcast.toolkit.client.base-name` wins
+  over `hazelcast.client.instance-name` before sanitization. Use distinct
+  sanitized names, or omit the base name and set unique legacy names.
 
 - **Hibernate 5 composite-key issue**: If you use Hibernate 5 and JPA entities with composite keys, Hazelcast's L2 cache key conversion may fail. See [`docs/hibernate-l2-cachekey-converter-issue.md`](docs/hibernate-l2-cachekey-converter-issue.md) for root cause analysis and workarounds.
 

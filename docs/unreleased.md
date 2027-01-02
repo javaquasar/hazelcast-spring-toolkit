@@ -4,7 +4,14 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.70.0 milestone (in development)
+## 1.0.0 internal candidate (not published)
+
+The [approved contract](stable-contract.md) defines the 1.x boundary.
+See the [cumulative candidate notes](releases/v1.0.0.md) for all changes
+since 0.55.0. The snapshot matrix and unsigned final-coordinate rehearsal
+are separate checks. Neither signs or publishes the candidate.
+
+## 0.70.0 milestone (merged, not published)
 
 - Submit the [integrated contract review](stage-d-contract-review.md)
   with cumulative changes since 0.55.0, migration and rollback checks,
