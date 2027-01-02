@@ -179,12 +179,17 @@ def compile_once(config, work, libraries, env):
     sources = [work / "java", HERE / "common/java", HERE / f"boot{boot}/java"]
     if boot == "3":
         sources.append(HERE / "scanner/java")
-    classes = work / "classes"
+    return compile_jar(config, work, libraries, env, "consumer",
+                       sorted(path for folder in sources for path in folder.rglob("*.java")))
+
+
+def compile_jar(config, work, libraries, env, name, sources):
+    classes = work / (name + "-classes")
     args = ["--release", "17", "-parameters", "-proc:none", "-encoding", "UTF-8", "-d", classes,
             "-cp", os.pathsep.join(map(str, libraries))]
-    args.extend(sorted(path for folder in sources for path in folder.rglob("*.java")))
+    args.extend(sources)
     execute(config["jdk"], "javac", args, work, env).check_returncode()
-    jar = work / "consumer.jar"
+    jar = work / (name + ".jar")
     with ZipFile(jar, "w") as archive:
         for folder in (classes, work / "resources"):
             for path in sorted(folder.rglob("*")):
@@ -294,7 +299,7 @@ def verify_historical(report, boot, spring=None, identity=None, candidate_hashes
     return ids
 
 
-def launch(config, work, env, jar, digest, files, graph, verified, reject="", *, phase=None, nonce=None):
+def runtime_arguments(jar, digest, files, graph):
     if sha(jar) != digest:
         raise ValueError("Changed application bytes")
     args = ["-Dspring.main.banner-mode=off", "-Dlogging.level.root=WARN", "-Dhazelcast.logging.type=none",
@@ -306,6 +311,11 @@ def launch(config, work, env, jar, digest, files, graph, verified, reject="", *,
             raise ValueError(f"Changed runtime file: {name}")
         ordered.append(path)
         args.append(f"-Dorigin.{name.split(':')[1]}={path}")
+    return args, ordered
+
+
+def launch(config, work, env, jar, digest, files, graph, verified, reject="", *, phase=None, nonce=None):
+    args, ordered = runtime_arguments(jar, digest, files, graph)
     if reject == "JCACHE_PROFILE_REQUIRED":
         args.append("-Dupgrade.omitProfile=true")
     if reject == "NATIVE_PROFILE_REQUIRED":
@@ -320,19 +330,24 @@ def launch(config, work, env, jar, digest, files, graph, verified, reject="", *,
     args.extend(["-cp", os.pathsep.join(map(str, ordered)), "upgrade.Launcher",
                  config["boot"], run, result, reject or "normal"])
     execute(config["jdk"], "java", args, work, env).check_returncode()
-    rows = result.read_text(encoding="utf-8").splitlines()
-    actual = dict(row.split("=", 1) for row in rows)
-    if len(actual) != len(rows):
-        raise ValueError("Duplicate probe result")
-    origins = {k: actual.pop(k) for k in list(actual) if k.startswith("origin.")}
-    if not origins_match(origins, verified, config["boot"]):
-        raise ValueError("Wrong runtime origins")
+    actual, origins = read_probe(result, verified, config["boot"])
     if phase:
         if actual.get("run") != run:
             raise ValueError("Stale JVM result")
         return actual, origins
     require_result(actual, run, {"rejected": reject} if reject else EXPECTED[config["boot"]])
     actual.pop("run")
+    return actual, origins
+
+
+def read_probe(result, verified, boot):
+    rows = result.read_text(encoding="utf-8").splitlines()
+    actual = dict(row.split("=", 1) for row in rows)
+    if len(actual) != len(rows):
+        raise ValueError("Duplicate probe result")
+    origins = {k: actual.pop(k) for k in list(actual) if k.startswith("origin.")}
+    if not origins_match(origins, verified, boot):
+        raise ValueError("Wrong runtime origins")
     return actual, origins
 
 

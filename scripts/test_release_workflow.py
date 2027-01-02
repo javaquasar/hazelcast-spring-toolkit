@@ -11,10 +11,40 @@ import unittest
 
 import yaml
 
-from test_tracing_workflows import BASH
+from test_tracing_workflows import BASH, workflow
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_retained_snapshot_evidence_is_required_on_the_exact_attempt(self):
+        config = workflow("hazelcast-compatibility")
+        self.assertIn("docs/plan-0.59.0.md", config[True]["pull_request"]["paths"])
+        upgrade = config["jobs"]["upgrade"]
+        self.assertEqual(upgrade["name"], "Historical upgrade and direct rollback / Boot ${{ matrix.boot }}")
+        self.assertEqual(upgrade["strategy"]["matrix"]["boot"], [2, 3, 4])
+        run, = [step for step in upgrade["steps"] if "checkRetainedRollback" in step.get("run", "")]
+        self.assertLess(run["run"].index("retained/boot$BOOT"), run["run"].index("checkRetainedRollback"))
+        self.assertIn("phase:\"blocked\"", run["run"])
+        self.assertNotIn("if", run)
+        self.assertFalse(run.get("continue-on-error"))
+        suffix = "-${{ github.run_id }}-${{ github.run_attempt }}"
+        name = "retained-boot-${{ matrix.boot }}" + suffix
+        save, = [step for step in upgrade["steps"] if step.get("with", {}).get("name") == name]
+        self.assertTrue(save["uses"].startswith("actions/upload-artifact@"))
+        self.assertEqual(save["if"], "always()")
+        self.assertEqual(save["with"]["path"], "experiments/upgrade/build/retained/boot${{ matrix.boot }}/report.json")
+        self.assertEqual(save["with"]["if-no-files-found"], "error")
+        policy = config["jobs"]["compatibility-policy"]
+        self.assertIn("upgrade", policy["needs"])
+        download, = [step for step in policy["steps"]
+                     if step.get("with", {}).get("pattern") == "retained-boot-*" + suffix]
+        verify, = [step for step in policy["steps"] if "api_policy.py" in step.get("run", "")]
+        self.assertTrue(download["uses"].startswith("actions/download-artifact@"))
+        self.assertEqual(download["with"]["path"], "build/reports")
+        self.assertFalse(download["with"].get("merge-multiple"))
+        self.assertLess(policy["steps"].index(download), policy["steps"].index(verify))
+        for step in (save, download, verify):
+            self.assertFalse(step.get("continue-on-error"))
+
     def test_no_announcement_on_upload(self):
         workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
         release = yaml.safe_load((workflows / "release-central.yml").read_text(encoding="utf-8"))

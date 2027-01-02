@@ -21,6 +21,12 @@ sys.path.insert(0, str(ROOT / "experiments/upgrade"))
 from direct import verify_final
 
 
+UPGRADE_REPORTS = (
+    *(f"upgrade/{lane}boot{boot}/report.json" for lane in ("", "direct/", "retained/") for boot in BOOTS),
+    *(f"upgrade/logging/{mode}/report.json" for mode in ("module", "pom")),
+)
+
+
 def extract(archive, repo, identity):
     # Do not reopen the archive between digest verification and extraction.
     data = archive.read_bytes()
@@ -61,16 +67,24 @@ def example_counts(root, since, reports, identity):
     return counts
 
 
+def upgrade_hashes(directory):
+    directory = directory.resolve()
+    hashes = {}
+    for name in UPGRADE_REPORTS:
+        path = directory / name
+        require(path.is_file() and path.resolve() == path, f"Missing or linked upgrade evidence: {name}")
+        hashes[name] = sha(path)
+    return hashes
+
+
 def evidence_hashes(directory):
     files = {path.relative_to(directory).as_posix(): sha(path)
              for path in directory.rglob("*") if path.is_file() and path != directory / "report.json"}
     required = {"consumer-manifest.json", "api-compatibility/review.json"}
     for folder in ("api-compatibility", "configuration-metadata"):
         required.update(f"{folder}/{name}.json" for name in ("status", "report", "findings"))
-    for boot in BOOTS:
-        required.update((f"example-spring-boot{boot}.json", f"upgrade/boot{boot}/report.json",
-                         f"upgrade/direct/boot{boot}/report.json"))
-    required.update(f"upgrade/logging/{mode}/report.json" for mode in ("module", "pom"))
+    required.update(f"example-spring-boot{boot}.json" for boot in BOOTS)
+    required.update(UPGRADE_REPORTS)
     require(required <= files.keys(), "Missing final evidence")
     return files
 
@@ -80,6 +94,7 @@ def handoff(path, archive, identity, expected_report):
     report = load(path)
     require(identity["inputKind"] == "signed" and identity.items() <= report.items()
             and report["status"] == "complete" and report["historical"] == report["direct"] == len(BOOTS)
+            and type(report.get("retained")) is int and report["retained"] == len(BOOTS)
             and report["logging"] == ["module", "pom"] and report["examples"].keys() == BOOTS.keys()
             and all(type(n) is int and n > 0 for n in report["examples"].values())
             and re.fullmatch("[0-9a-f]{64}", report["manifest"]), "Incomplete or stale signed qualification")
@@ -119,6 +134,8 @@ def failure_details(error, directory, timings):
 
 
 def qualify(directory, archive, identity, work, timings):
+    from retained import verify_final as verify_retained
+
     kind, version = identity["inputKind"], identity["candidate"]
     repo = work / "repo"
     upgrade = work / "upgrade"
@@ -154,7 +171,8 @@ def qualify(directory, archive, identity, work, timings):
     upgrade_args = ["-p", "experiments/upgrade", f"-PtoolkitStagingRepo={repo}", f"-PfinalUpgradeDir={upgrade}",
                     "-PbundleSha256=" + identity["bundleSha256"]]
     try:
-        gradle("upgrades", *upgrade_args, "checkUpgrade", "checkDirectUpgrade", "checkLoggingCompatibility")
+        gradle("upgrades", *upgrade_args, "checkUpgrade", "checkDirectUpgrade", "checkRetainedRollback",
+               "checkLoggingCompatibility")
         gradle("logging-pom", *upgrade_args, "checkLoggingCompatibility", "-PloggingPomOnly=true")
     finally:
         # Never retain inputs.json, Gradle cache paths or temporary JVM arguments.
@@ -162,13 +180,20 @@ def qualify(directory, archive, identity, work, timings):
             target = directory / "upgrade" / path.relative_to(upgrade)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
-    count = verify_final(directory / "upgrade", BOOTS, identity, hashes)
+    # Validate a private copy so a replacement in the evidence directory cannot change what the validators read.
+    snapshot = work / "verified-evidence"
+    shutil.copytree(directory / "upgrade", snapshot / "upgrade", symlinks=True)
+    validated = upgrade_hashes(snapshot)
+    count = verify_final(snapshot / "upgrade", BOOTS, identity, hashes)
+    retained = verify_retained(snapshot / "upgrade", BOOTS, identity, hashes)
     for mode in ("module", "pom"):
-        evidence = load(directory / f"upgrade/logging/{mode}/report.json")
+        evidence = load(snapshot / f"upgrade/logging/{mode}/report.json")
         expected = dict(phase="passed", metadata=mode, revision=identity["candidateRevision"],
                         stage=digest, verificationRun=identity["verificationRun"], candidate=version,
                         inputKind=kind, bundleSha256=identity["bundleSha256"])
         require(expected.items() <= evidence.items(), f"Stale logging check: {mode}")
+    require(upgrade_hashes(snapshot) == validated and upgrade_hashes(directory) == validated,
+            "Upgrade evidence changed during verification")
 
     marker = work / "examples-start"
     marker.touch()
@@ -179,7 +204,9 @@ def qualify(directory, archive, identity, work, timings):
     candidate_inputs(repo, version, ARTIFACTS, digest, kind)
     if kind == "signed":
         require(sha(archive) == identity["bundleSha256"], "Central bundle changed during qualification")
-    return dict(historical=count, direct=count, examples=counts, logging=["module", "pom"], inputs=hashes)
+    require(upgrade_hashes(directory) == validated, "Upgrade evidence changed during qualification")
+    return dict(historical=count, direct=count, retained=retained, examples=counts, logging=["module", "pom"],
+                inputs=hashes), validated
 
 
 def main():
@@ -212,8 +239,10 @@ def main():
     timings = {}
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            result = qualify(directory, archive, identity, Path(tmp), timings)
+            result, validated = qualify(directory, archive, identity, Path(tmp), timings)
         files = evidence_hashes(directory)
+        require(validated.items() <= files.items(), "Upgrade evidence changed before completion")
+        files.update(validated)
     except Exception as error:
         write(path, dict(identity, status="incomplete", failure=failure_details(error, directory, timings),
                          seconds=timings))
@@ -223,7 +252,8 @@ def main():
     if kind == "signed":
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             print("report_sha256=" + sha(path), file=output)
-    print(f"{kind}: {version}, {run}, 3 historical and 3 direct upgrades; example tests: {result['examples']}")
+    print(f"{kind}: {version}, {run}, 3 historical, 3 direct and {result['retained']} retained upgrades; "
+          f"example tests: {result['examples']}")
 
 
 if __name__ == "__main__":

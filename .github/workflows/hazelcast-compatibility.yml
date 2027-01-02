@@ -37,6 +37,7 @@ on:
       - "docs/plan-0.56.0.md"
       - "docs/plan-0.57.0.md"
       - "docs/plan-0.58.0.md"
+      - "docs/plan-0.59.0.md"
       - "docs/release-registry.md"
       - "docs/java-api-compatibility.md"
       - "docs/configuration-compatibility.md"
@@ -232,7 +233,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           chmod +x ./gradlew
-          for folder in "boot$BOOT" "direct/boot$BOOT"; do
+          for folder in "boot$BOOT" "direct/boot$BOOT" "retained/boot$BOOT"; do
             dest="experiments/upgrade/build/$folder"
             mkdir -p "$dest"
             jq -n --arg boot "$BOOT" --arg revision "$EXPECTED_SHA" --arg stage "$DIGEST" \
@@ -240,7 +241,7 @@ jobs:
               '{phase:"blocked", reason:"prerequisites", $boot, $revision, $stage, $candidate, $verificationRun}' \
               > "$dest/report.json"
           done
-          ./gradlew -p experiments/upgrade checkUpgrade checkDirectUpgrade --continue "-Pboot=$BOOT" \
+          ./gradlew -p experiments/upgrade checkUpgrade checkDirectUpgrade checkRetainedRollback --continue "-Pboot=$BOOT" \
             "-PtoolkitStagingRepo=$PWD/build/development-repo" \
             "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
       - name: Check Boot 2 logging and standalone API linkage
@@ -272,6 +273,12 @@ jobs:
         with:
           name: direct-boot-${{ matrix.boot }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: experiments/upgrade/build/direct/boot${{ matrix.boot }}/report.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: retained-boot-${{ matrix.boot }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: experiments/upgrade/build/retained/boot${{ matrix.boot }}/report.json
           if-no-files-found: error
 
   java-api:
@@ -830,6 +837,10 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           pattern: "direct-boot-*-${{ github.run_id }}-${{ github.run_attempt }}"
+          path: build/reports
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: "retained-boot-*-${{ github.run_id }}-${{ github.run_attempt }}"
           path: build/reports
       - uses: actions/download-artifact@v5
         with:

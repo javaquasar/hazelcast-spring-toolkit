@@ -160,6 +160,11 @@ The workflow:
   `-PusePublishedToolkit=true`, `-PtoolkitReleaseVersion=<releaseVersion>`
   and `-PtoolkitStagingRepo=<extracted-directory>`. The toolkit group resolves
   exclusively from this directory so missing artifacts fail the build.
+- for ordinary releases, requires three historical upgrades, three cold
+  rollbacks and three [retained rollbacks](upgrade-guide.md#rollback-with-retained-cache-data)
+  including loss controls on the exact signed payload. Check `retained: 3`
+  and the three retained report hashes before handoff. Snapshot and
+  unsigned rehearsal reports cannot replace signed evidence.
 - for real uploads, requires all public artifact URLs (18 through 0.16.x,
   20 from 0.17.0) to return 404
   before signing and again before upload; skips upload for manual dry runs

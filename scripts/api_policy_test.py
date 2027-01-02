@@ -1,10 +1,11 @@
 """Compatibility policy controls, independent of the historical Java baseline."""
 
+import sys
 import unittest
 from copy import deepcopy
 
-from api_policy import (assess, check_comparisons, check_evidence, check_grid, contract_cases,
-                        fingerprint, observations, review_snapshot)
+from api_policy import (BOOTS, HAZELCAST, assess, check_comparisons, check_consumers, check_evidence,
+                        check_grid, contract_cases, fingerprint, observations, review_snapshot)
 from api_inputs import ROOT, sha, write
 from api_review_gate import load
 from pathlib import Path
@@ -99,10 +100,13 @@ class SnapshotPolicyTest(unittest.TestCase):
         self.version = self.review["candidate"]
 
     def test_inventory_and_review_are_required(self):
-        self.assertEqual(self.version, "0.58.0-SNAPSHOT")
-        self.assertEqual(self.review["baseline"], "0.57.0-SNAPSHOT")
-        with self.assertRaises(ValueError):
-            review_snapshot(dict(self.review, baseline="0.55.0-SNAPSHOT"), self.version, self.inputs)
+        self.assertEqual(self.version, "0.59.0-SNAPSHOT")
+        self.assertEqual(self.review["baseline"], "0.58.0-SNAPSHOT")
+        for baseline in ("0.55.0-SNAPSHOT", "0.57.0-SNAPSHOT"):
+            with self.subTest(baseline=baseline), self.assertRaises(ValueError):
+                review_snapshot(dict(self.review, baseline=baseline), self.version, self.inputs)
+        with self.assertRaisesRegex(ValueError, "stale no-change review"):
+            review_snapshot(self.review, "0.58.0-SNAPSHOT", self.inputs)
         review_snapshot(self.review, self.version, self.inputs)
         for field in ("candidate", "baseline", "decision"):
             with self.subTest(field=field), self.assertRaises(ValueError):
@@ -186,6 +190,64 @@ class SnapshotPolicyTest(unittest.TestCase):
         cells.pop(cell)
         with self.assertRaises(ValueError):
             check_grid(cells, identity)
+
+    def test_consumers_require_retained_reports_on_the_same_attempt_and_inputs(self):
+        with patch.object(sys, "path", [str(ROOT / "experiments/upgrade"), str(ROOT / "experiments/maven-consumer"),
+                                        *sys.path]), TemporaryDirectory() as tmp:
+            from test_direct import DirectReports
+            from test_retained import retained_report
+
+            samples = DirectReports()
+            samples.setUp()
+            identity = dict(samples.identity, candidate=self.version)
+            samples.identity = identity
+            root = Path(tmp)
+            run = identity["verificationRun"]
+
+            def save(name, report):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                write(path, report)
+                return path
+
+            save("api-compatibility/report.json", dict(identity, inputs={
+                name: dict(candidate=dict(hashes=pair)) for name, pair in samples.hashes.items()}))
+            for boot, spring in BOOTS.items():
+                for hz in HAZELCAST:
+                    save(f"boot-{boot}-hazelcast-{hz}-{run}/example-spring-boot{boot}/build/logging/report.json",
+                         dict(boot=boot, hazelcast=hz, phase="passed", version=self.version,
+                              revision=identity["candidateRevision"], stage=identity["manifest"]))
+                save(f"maven-consumers-{run}/boot{boot}.json", dict(profile=f"boot{boot}", phase="complete", run="maven"))
+                save(f"upgrade-boot-{boot}-{run}/report.json", samples.historical(boot))
+                save(f"direct-boot-{boot}-{run}/report.json", samples.report(boot))
+                save(f"retained-boot-{boot}-{run}/report.json", retained_report(boot, spring, identity, samples.hashes))
+
+            with patch("verify.check_reports"):
+                self.assertEqual(check_consumers(root, identity),
+                                 dict(gradle=9, maven=3, upgrade=3, direct=3, retained=3))
+                path = root / f"retained-boot-3-{run}/report.json"
+                valid = load(path)
+                wrong_hashes = deepcopy(samples.hashes)
+                wrong_hashes["hazelcast-toolkit-core"]["jar"] = "f" * 64
+                cases = {
+                    "other attempt": retained_report("3", BOOTS["3"], dict(identity, verificationRun="100-1"),
+                                                     samples.hashes),
+                    "other line": load(root / f"retained-boot-2-{run}/report.json"),
+                    "other bytes": retained_report("3", BOOTS["3"], identity, wrong_hashes),
+                    "no negative control": {key: value for key, value in valid.items() if key != "negative"},
+                    "cold": samples.report("3"),
+                }
+                for label, report in cases.items():
+                    with self.subTest(label=label), self.assertRaisesRegex(ValueError, "retained"):
+                        write(path, report)
+                        check_consumers(root, identity)
+                path.unlink()
+                with self.assertRaisesRegex(ValueError, "retained"):
+                    check_consumers(root, identity)
+                write(path, valid)
+                save(f"retained-boot-3-100-1/report.json", cases["other attempt"])
+                with self.assertRaisesRegex(ValueError, "retained"):
+                    check_consumers(root, identity)
 
 
 if __name__ == "__main__":

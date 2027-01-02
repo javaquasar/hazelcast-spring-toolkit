@@ -47,12 +47,15 @@ def _fixture_files(version, module, signature_checksums):
             f"<groupId>{_GROUP}</groupId><artifactId>{artifact}</artifactId>"
             f"<version>{version}</version></project>"
         ).encode()
+        for ending in (".jar", "-sources.jar", "-javadoc.jar"):
+            files[stem + ending] = _jar()
+        filename = f"{artifact}-{version}.jar"
+        binary = dict(name=filename, url=filename, sha256=hashlib.sha256(files[f"{stem}.jar"]).hexdigest())
         files[f"{stem}.module"] = json.dumps({
             "formatVersion": "1.1",
             "component": {"group": _GROUP, "module": artifact, "version": version},
+            "variants": [dict(name=name, files=[binary]) for name in ("apiElements", "runtimeElements")],
         }).encode()
-        for ending in (".jar", "-sources.jar", "-javadoc.jar"):
-            files[stem + ending] = _jar()
         for ending in (".jar", "-sources.jar", "-javadoc.jar", ".pom", ".module"):
             payload = stem + ending
             signature = payload + ".asc"

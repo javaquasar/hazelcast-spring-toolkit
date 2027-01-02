@@ -343,6 +343,12 @@ in `Hazelcast Compatibility` is separate from project dependency tests.
 The [0.17.0 upgrade rehearsal](upgrade-guide.md) is also separate: it runs
 unchanged consumer binaries against the baseline and a staged candidate.
 
+For Boot 2.7.18, 3.5.7 and 4.0.0 on Java 17, Hazelcast and Hazelcast
+Spring 5.7.0 and JCache 1.1.1, require both [cold rollback](upgrade-guide.md#direct-upgrade-and-cold-rollback)
+and [retained rollback](upgrade-guide.md#rollback-with-retained-cache-data)
+from 0.55.0. The latter uses a dedicated client fixture and one unchanged
+Compact schema. It does not extend the supported member or schema matrix.
+
 For the 5.7 baseline alone, run:
 
 ```bash
