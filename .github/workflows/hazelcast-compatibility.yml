@@ -17,6 +17,7 @@ on:
       - "gradle/**"
       - "scripts/api_*.py"
       - "scripts/*direct_api.py"
+      - "scripts/*stage_d_assessment.py"
       - "scripts/test_catalog_workflow.py"
       - "scripts/junit_contract.py"
       - "scripts/check_operational_tests.py"
@@ -138,6 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -150,6 +152,14 @@ jobs:
           chmod +x ./gradlew
           version=$(sed -n 's/^version=//p' gradle.properties)
           python3 -B scripts/final_payload.py rehearsal "${version%-SNAPSHOT}"
+          python3 -B scripts/stage_d_assessment.py "build/final-payload/$POLICY_RUN" \
+            "$EXPECTED_SHA" "${version%-SNAPSHOT}" "$POLICY_RUN" | tee build/stage-d-assessment.json
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stage-d-assessment-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/stage-d-assessment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:

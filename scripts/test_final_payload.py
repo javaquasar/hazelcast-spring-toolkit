@@ -237,6 +237,12 @@ class FinalPayloadTest(unittest.TestCase):
                                                      for path in (directory / "upgrade").rglob("report.json")})
 
     def test_main_does_not_bind_upgrade_replaced_during_final_evidence_collection(self):
+        self.reject_late_replacement("upgrade/retained/boot3/report.json")
+
+    def test_main_does_not_bind_substituted_direct_api_report(self):
+        self.reject_late_replacement("direct-api/report.json")
+
+    def reject_late_replacement(self, target):
         identity = self.identity
         output = self.root / "github-output"
         env = dict(BUNDLE_SHA256=identity["bundleSha256"], EXPECTED_SHA=identity["candidateRevision"],
@@ -245,12 +251,13 @@ class FinalPayloadTest(unittest.TestCase):
         def finish_qualification(directory, _archive, actual_identity, _work, _timings):
             report = qualification_summary(directory, actual_identity)
             actual_identity["manifest"] = report["manifest"]
-            validated = {name: digest for name, digest in report["evidence"].items() if name.startswith("upgrade/")}
+            validated = {name: digest for name, digest in report["evidence"].items()
+                         if name.startswith(("upgrade/", "direct-api/"))}
             result = {key: report[key] for key in ("historical", "direct", "retained", "logging", "examples", "inputs")}
             return result, validated
 
         def collect(directory):
-            write(directory / "upgrade/retained/boot3/report.json", {"unverified": True})
+            write(directory / target, {"unverified": True})
             return evidence_hashes(directory)
 
         with patch.dict(os.environ, env), patch("sys.argv", ["final_payload.py", "signed", identity["candidate"]]), \

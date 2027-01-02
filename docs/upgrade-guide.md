@@ -1912,4 +1912,4 @@ of unrelated green runs. Match the baseline descriptor and candidate
 module hashes in the direct API comparison. Inspect retained configuration
 failure and recovery, both member boundaries, all Compact phases and the
 per-key reconnect counts (update followed by deletion). A successful
-unsigned rehearsal does not qualify a signed bundle or close Stage D.
+unsigned rehearsal does not qualify a signed bundle or close Stage D. See the [assessment](stage-d-assessment.md).
