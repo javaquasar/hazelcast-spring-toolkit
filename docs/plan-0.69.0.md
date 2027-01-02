@@ -68,3 +68,14 @@ still blocks acceptance. Review the nine snapshot traces and the three
 unsigned rehearsal examples separately; do not aggregate their samples.
 StrictReadFreshnessTest now challenges exact as well as wildcard Near
 Cache rules added by a late customizer to the supposedly uncached reader.
+
+## Merge and CI
+
+[PR #71](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/71)
+merged as `761fc30008bd45e41b3c2b3978305b4f156e71c6` with the same tree as
+`fb5a7cf74436605cde4f9fc5a4838ee6482bddcf`. Attempt 1 passed
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53336804814)
+and [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53336804805).
+The monitor verified both Docker reports, four tracing reports, 22 JMH
+cases, expiry controls and nine replays, policy, direct API review and
+the separate unsigned rehearsal. This is snapshot evidence only.

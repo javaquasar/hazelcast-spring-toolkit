@@ -1,6 +1,6 @@
 # 0.70.0 plan: integrated contract review and candidate readiness
 
-**Stage D, planned.** Requires the reviewed [Java](plan-0.67.0.md),
+**Stage D, implemented.** Requires the reviewed [Java](plan-0.67.0.md),
 [Spring](plan-0.68.0.md) and [operational and data](plan-0.69.0.md)
 sections of one proposed contract. Apply the
 [common checks](roadmap-to-1.0.md#common-checks-for-the-four-plans).
@@ -86,3 +86,18 @@ be prepared? A recommendation or merge answers none of these questions.
 - Contract freeze, Stage D closure and any publication remain separate
   maintainer decisions. No intermediate release, public RC, tag,
   GitHub Release or Central upload is scheduled by this plan.
+
+## Implementation
+
+The [review packet](stage-d-contract-review.md) reconciles J01–J34,
+S01–S12, O01–O05 and D01–D06. The public scanner stays retained;
+experimental J30 is outside the proposed Spring guarantee. J17 cites
+ID resolution rather than claiming HTTP coverage for internal callbacks.
+
+A synthetic history that named the removed symbol as its own successor
+returned eligible-for-review before the fix. Both the notice and the
+available replacement must now be distinct from that symbol. A valid
+different identifier still requires human review of the working migration.
+The changed-module, policy, direct API and final-payload fixtures challenge
+substitution separately. The automatic PR reports must identify the
+actual snapshot and unsigned rehearsal. Do not treat either as 1.0.0.

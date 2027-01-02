@@ -73,7 +73,8 @@ def _release(record, symbol):
     notice = record["notice"]
     if notice is not None:
         _fields(notice, "date", "replacement", "evidence")
-        _text(notice["replacement"])
+        if _text(notice["replacement"]) == symbol:
+            raise ValueError("Notice must identify a distinct replacement")
         _text(notice["evidence"])
         if _date(notice["date"]) > published:
             raise ValueError("Notice is dated after publication")
@@ -83,6 +84,8 @@ def _release(record, symbol):
     if replacement is not None:
         _fields(replacement, "id", "evidence")
         replacement_id = _text(replacement["id"])
+        if replacement_id == symbol:
+            raise ValueError("A symbol cannot replace itself")
         _text(replacement["evidence"])
         if notice is not None and replacement_id != notice["replacement"]:
             raise ValueError("Available replacement differs from the notice")

@@ -58,6 +58,18 @@ class RemovalTest(unittest.TestCase):
         self.check(self.history, expected="eligible-for-review")
         self.check(list(reversed(self.history)), expected="eligible-for-review")
 
+    def test_removed_symbol_cannot_be_its_own_migration_path(self):
+        self.start["notice"]["replacement"] = SYMBOL
+        self.start["replacement"]["id"] = SYMBOL
+        self.minor["replacement"]["id"] = SYMBOL
+        self.check(self.history)
+
+    def test_self_reference_invalidates_otherwise_sufficient_history(self):
+        notice_only = release("1.8.0", "2024-12-01", notice="2024-12-01", replacement=None)
+        notice_only["notice"]["replacement"] = SYMBOL
+        self.check([notice_only, *self.history])
+        self.check([release("1.8.0", "2024-12-01", replacement=SYMBOL), *self.history])
+
     def test_no_clock_from_empty_history_or_deprecation(self):
         self.check([])
         self.check([release("0.9.0", "2025-01-15"), self.minor])
