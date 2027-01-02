@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,6 +118,57 @@ public abstract class MemberOwnershipTestSupport {
         } finally {
             pool.shutdownNow();
             assertThat(pool.awaitTermination(15, SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    protected void failedRefreshClosesOwnedClientBeforeReplacement() {
+        String name = "client-refresh-" + UUID.randomUUID();
+        var config = new Config().setClusterName(name);
+        local(config);
+        var server = Hazelcast.newHazelcastInstance(config);
+        var failed = new AtomicReference<HazelcastInstance>();
+        var replacement = new AtomicReference<HazelcastInstance>();
+        try {
+            int port = server.getCluster().getLocalMember().getAddress().getPort();
+            var client = new ApplicationContextRunner()
+                    .withUserConfiguration(MemberMapBindingTestSupport.Application.class)
+                    .withPropertyValues("hazelcast.toolkit.cluster-name=" + name,
+                            "hazelcast.toolkit.network.seed-members[0]=127.0.0.1:" + port,
+                            "hazelcast.toolkit.client.retry.cluster-connect-timeout-millis=10000",
+                            "management.metrics.use-global-registry=false");
+            client.withBean(FailingClient.class, () -> new FailingClient(failed))
+                    .run(context -> {
+                        assertThat(context.getStartupFailure()).hasMessageContaining("failure after client creation");
+                        assertThat(failed.get()).isNotNull();
+                        assertThat(failed.get().getLifecycleService().isRunning()).isFalse();
+                    });
+            client.run(context -> {
+                assertThat(context).hasNotFailed().hasSingleBean(HazelcastInstance.class);
+                var instance = context.getBean(HazelcastInstance.class);
+                replacement.set(instance);
+                assertThat(instance).isNotSameAs(failed.get());
+                assertThat(instance.getLifecycleService().isRunning()).isTrue();
+                assertThat(instance.getCluster().getMembers()).containsExactly(server.getCluster().getLocalMember());
+            });
+            assertThat(replacement.get().getLifecycleService().isRunning()).isFalse();
+            assertThat(server.getLifecycleService().isRunning()).isTrue();
+        } finally {
+            for (var instance : new HazelcastInstance[]{failed.get(), replacement.get(), server}) {
+                if (instance != null && instance.getLifecycleService().isRunning()) instance.shutdown();
+            }
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    record FailingClient(AtomicReference<HazelcastInstance> client) {
+        @Bean
+        SmartInitializingSingleton failAfterStartup(HazelcastInstance instance) {
+            return () -> {
+                assertThat(instance.getLifecycleService().isRunning()).isTrue();
+                client.set(instance);
+                throw new IllegalStateException("failure after client creation");
+            };
         }
     }
 

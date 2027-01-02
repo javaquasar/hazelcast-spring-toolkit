@@ -16,6 +16,7 @@ import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
+import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -401,6 +402,33 @@ class Boot4AutoConfigurationConditionTest extends ClientMetricsContract {
     }
 
     @Test
+    void healthIndicatorBacksOffForUserBeanWithCanonicalName() {
+        HealthIndicator supplied = proxy(HealthIndicator.class);
+        healthContext
+                .withPropertyValues("hazelcast.toolkit.health.enabled=true")
+                .withBean("hazelcastToolkitHealthIndicator", HealthIndicator.class, () -> supplied)
+                .run(context -> {
+                    assertThat(context).hasNotFailed().doesNotHaveBean(HazelcastToolkitHealthIndicator.class);
+                    assertThat(context.getBean("hazelcastToolkitHealthIndicator")).isSameAs(supplied);
+                });
+    }
+
+    @Test
+    void healthIndicatorCoexistsWithDifferentlyNamedIndicatorOfSameType() {
+        HazelcastToolkitHealthIndicator supplied = new HazelcastToolkitHealthIndicator(proxy(HazelcastInstance.class));
+        healthContext
+                .withPropertyValues("hazelcast.toolkit.health.enabled=true")
+                .withBean("customHazelcastToolkitHealthIndicator", HazelcastToolkitHealthIndicator.class, () -> supplied)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBeansOfType(HazelcastToolkitHealthIndicator.class))
+                            .containsOnlyKeys("hazelcastToolkitHealthIndicator", "customHazelcastToolkitHealthIndicator");
+                    assertThat(context.getBean("customHazelcastToolkitHealthIndicator")).isSameAs(supplied);
+                    assertThat(context.getBean("hazelcastToolkitHealthIndicator")).isNotSameAs(supplied);
+                });
+    }
+
+    @Test
     void userDefinedBeansTakePrecedence() {
         HibernatePropertiesCustomizer customizer = properties -> properties.put("application.l2", true);
         toolkitContext
@@ -411,21 +439,17 @@ class Boot4AutoConfigurationConditionTest extends ClientMetricsContract {
                 .withPropertyValues(
                         "hazelcast.toolkit.metrics.enabled=true",
                         "hazelcast.toolkit.hibernate.l2.enabled=true",
-                        "hazelcast.toolkit.health.enabled=true",
                         "hazelcast.toolkit.metrics.diagnostic-endpoint.enabled=true",
                         "hazelcast.toolkit.actuator.near-cache-check.enabled=true"
                 )
                 .run(context -> {
                     assertThat(context).hasSingleBean(HazelcastNearCacheEndpoint.class);
-                    assertThat(context).hasSingleBean(HazelcastToolkitHealthIndicator.class);
                     assertThat(context).hasSingleBean(HazelcastNearCacheMetricsBinder.class);
                     assertThat(context).hasSingleBean(HibernateL2MetricsBinder.class);
                     assertThat(context).hasSingleBean(HzToolkitMetricsController.class);
 
                     assertThat(context.getBean(HazelcastNearCacheEndpoint.class))
                             .isSameAs(context.getBean("customHazelcastNearCacheEndpoint"));
-                    assertThat(context.getBean(HazelcastToolkitHealthIndicator.class))
-                            .isSameAs(context.getBean("customHazelcastToolkitHealthIndicator"));
                     assertThat(context.getBean(HazelcastNearCacheMetricsBinder.class))
                             .isSameAs(context.getBean("customHazelcastNearCacheMetricsBinder"));
                     assertThat(context.getBean(HibernateL2MetricsBinder.class))
@@ -501,11 +525,6 @@ class Boot4AutoConfigurationConditionTest extends ClientMetricsContract {
                 CacheManager cacheManager,
                 HazelcastInstance hazelcastInstance) {
             return new HzToolkitMetricsController(cacheManager, hazelcastInstance);
-        }
-
-        @Bean
-        HazelcastToolkitHealthIndicator customHazelcastToolkitHealthIndicator(HazelcastInstance hazelcastInstance) {
-            return new HazelcastToolkitHealthIndicator(hazelcastInstance);
         }
     }
 

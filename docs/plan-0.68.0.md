@@ -1,6 +1,6 @@
 # 0.68.0 plan: configuration and Spring lifecycle
 
-**Stage D, planned.** Requires the reviewed [Java inventory](plan-0.67.0.md)
+**Stage D, implemented.** Requires the reviewed [Java inventory](plan-0.67.0.md)
 and [common checks](roadmap-to-1.0.md#common-checks-for-the-four-plans).
 Extend the same proposed index; do not make a second list of settings.
 
@@ -61,3 +61,16 @@ non-applicability explicitly. Stop on undocumented precedence, double
 registration, resource leaks, unexpected classpath requirements or
 unowned behavior. Pass effective activation conditions to
 [0.69.0](plan-0.69.0.md); do not change starter defaults.
+
+## Implementation
+
+[S01 through S12](stable-contract.md#spring-activation-and-ownership) connect
+the reviewed key groups to Java owners and executable evidence. A changed
+omitted default is checked in binding and packaged tests, independently
+of metadata. Boot 2 and 3 now check diagnostic absence with only a manager,
+as Boot 4 already did. All lines activate the actual health configuration
+and check identity and counts for both name cases. The new shared
+failedRefreshClosesOwnedClientBeforeReplacement test fails after a live
+client has been created, checks shutdown before replacement, then observes
+a distinct client on the same isolated member and verifies normal close.
+Use the PR's metadata and consumer reports for the exact staged candidate.

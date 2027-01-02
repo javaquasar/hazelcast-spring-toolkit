@@ -4,7 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.67.0 milestone (in development)
+## 0.68.0 milestone (in development)
+
+- Extend the [proposed contract](stable-contract.md#spring-activation-and-ownership)
+  with effective defaults, optional classpaths, activation and shutdown.
+- Test name-based health backoff and coexistence on Boot 2, 3 and 4,
+  missing-instance diagnostics and managed client replacement after late
+  startup failure. No starter default or lifecycle change.
+
+## 0.67.0 milestone (merged, not published)
 
 [Review the proposed Java contract](stable-contract.md#java-inventory)
 for all ten modules. The direct comparison now retains JVM descriptors

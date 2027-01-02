@@ -96,8 +96,8 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.64.0](upgrade-guide.md#application-migration-drill) (D, merged) | Rehearse an application migration end to end | Verified configuration rejection, shutdown and restoration on all three starter lines. |
 | [0.65.0](stage-d-assessment.md) (D, merged) | Decide whether to proceed toward 1.0 | Reconciled the unsigned rehearsal and PR evidence. Signed qualification and maintainer decisions remain open. |
 | [0.66.0](plan-0.66.0.md#merge-and-ci) (D, merged) | Know when local expiry evidence is trustworthy | Verified reader continuity independently of TCP opening counts and documented when to bypass Near Cache. |
-| [0.67.0](plan-0.67.0.md) (D, implemented) | Know which Java entry points to rely on | Review all ten modules, including unchanged declarations and retained scanners. |
-| [0.68.0](plan-0.68.0.md) (D, planned) | Predict what Spring creates and closes | Tie settings, effective defaults, bean selection and ownership to positive and negative tests. |
+| [0.67.0](plan-0.67.0.md) (D, merged) | Know which Java entry points to rely on | Review all ten modules, including unchanged declarations and retained scanners. |
+| [0.68.0](plan-0.68.0.md) (D, implemented) | Predict what Spring creates and closes | Tie settings, effective defaults, bean selection and ownership to positive and negative tests. |
 | [0.69.0](plan-0.69.0.md) (D, planned) | Know what operators and data consumers can rely on | Map health, HTTP, meters, cache reads and serialization to tested guarantees and limits. |
 | [0.70.0](plan-0.70.0.md) (D, planned) | Decide whether to prepare an internal 1.0.0 candidate | Reconcile the proposed contract, migration evidence and unsigned rehearsal. Submit a decision, not a release. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
