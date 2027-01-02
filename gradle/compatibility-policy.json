@@ -1,6 +1,6 @@
 {
-  "baseline": "0.62.0-SNAPSHOT",
-  "candidate": "0.63.0-SNAPSHOT",
+  "baseline": "0.63.0-SNAPSHOT",
+  "candidate": "0.64.0-SNAPSHOT",
   "decision": "no-protected-change",
   "inventories": {
     "observations": "50f87259ab377c653d227a77bc4a058f89edeb27534642a6c5b6084ceef1156d",

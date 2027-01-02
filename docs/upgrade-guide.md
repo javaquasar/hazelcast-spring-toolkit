@@ -13,7 +13,7 @@ From a disposable checkout, with Bash, Python 3.11 or newer and Java 17:
 
 ```bash
 set -euo pipefail
-export VERSION=0.59.0-SNAPSHOT
+export VERSION=$(sed -n 's/^version=//p' gradle.properties)
 export EXPECTED_SHA=$(git rev-parse HEAD)
 export POLICY_RUN="local-$(date -u +%Y%m%d%H%M%S)"
 ./gradlew clean stageCompatibility "-PreleaseVersion=$VERSION"
@@ -1877,3 +1877,30 @@ three consecutive matching pairs. NOT_CONVERGED is a valid observation,
 not proof of safety. One local 5.7.0 run observed 135 stale reads per key
 and no unavailable reads in the 15-second window. Keep strict reads
 uncached even after a successful reconnect. No defaults changed.
+
+## Application migration drill
+
+Run the [direct and retained checks](#direct-upgrade-and-cold-rollback)
+and the three rebuilt examples via the unsigned final-payload rehearsal
+on one revision and manifest. Review each Boot line separately. Keep
+Java 17, the Boot version, cluster and serializers fixed for this move.
+
+1. Save the original binary, dependency graph, configuration and a recovery
+   source. Stop on any unreviewed API or configuration difference. A
+   toolkit-only switch from 0.55.0 needs no new setting in these fixtures.
+2. Run the unchanged client on the new graph. Check the bound client
+   address, instance mode, JCache ownership, Spring delegation and read
+   back the Compact update. Close the context before changing settings.
+3. In the disposable fixture only, retry the same candidate with
+   `hazelcast.toolkit.spring-cache.mode=invalid-migration-mode`. Require
+   a binding failure on that exact property, no remaining client or
+   member in the application JVM and no mutation of the remote cache.
+   Look for `failedMigration: invalid-cache-mode:rejected:closed` in
+   the positive sequence's candidate result. A generic crash is a failure.
+4. Restore the original graph and valid configuration in a fresh JVM.
+   Check the updated record and untouched control through both cache APIs
+   on the same member. Do not repair state by refilling it.
+5. Check the separately rebuilt Boot 2, 3 and 4 examples, their dependency
+   origins and lifecycle reports before returning traffic. A starter
+   major change, custom serializer conversion or server replacement is a
+   separate application migration, not covered by this rollback.

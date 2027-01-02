@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.64.0 milestone (in development)
+
+Inject an invalid cache mode during the retained application migration.
+Require exact Spring binding rejection and cleanup before restoring the
+0.55.0 client. Verify unchanged clients and rebuilt examples separately.
+
 ## 0.63.0 milestone (in development)
 
 Verify reconnect observations against a separate uncached reader and

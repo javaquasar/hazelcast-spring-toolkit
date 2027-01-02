@@ -66,6 +66,8 @@ def validate_client(result, boot, phase, sequence, stamp, ready, negative, expec
                   provider=PROVIDER, mode="client", springMode="jcache", jcacheOwner="client",
                   cacheSharing="raw-spring", shutdown="verified", result="missing-B" if missing else "ok",
                   ops=",".join(name for name, _ in ops))
+    if phase == "candidate" and not negative:
+        fields["failedMigration"] = "invalid-cache-mode:rejected:closed"
     for index, (name, kind) in enumerate(ops, 1):
         field = f"op.{index}"
         fields[field] = expected[kind] if kind else "absent"

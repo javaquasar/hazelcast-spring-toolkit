@@ -58,6 +58,8 @@ def retained_report(boot, spring, identity, hashes):
                           jcacheOwner="client", cacheSharing="raw-spring", shutdown="verified",
                           result="missing-B" if lost else "ok", ops=",".join(name for name, kind in ops))
             result["pid"] = str(11 + i)
+            if phase == "candidate" and not negative:
+                result["failedMigration"] = "invalid-cache-mode:rejected:closed"
             for n, (op, kind) in enumerate(ops, 1):
                 result[f"op.{n}"] = digests[kind] if kind else "absent"
                 result[f"op.{n}.reads"] = "1" if kind and ".get:" in op else "0"
@@ -90,6 +92,7 @@ class RetainedReports(unittest.TestCase):
         retained.validate(report, *args, s.pins, s.hashes)
         a, b, c = report["launches"]
         for path, value in [
+                (("launches", 1, "result", "failedMigration"), "accepted"),
                 (("checkpoints", 2, "member"), str(uuid.uuid4())),
                 (("checkpoints", 3, "puts"), "4"), (("elapsedMs",), 0),
                 (("negative", "failure"), {"error": "TimeoutExpired"}), (("negative", "phase"), "failed"),
