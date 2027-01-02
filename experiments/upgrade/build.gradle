@@ -292,4 +292,25 @@ bootVersions.each { line, bootVersion ->
     }
     registerLane('direct', directGate, directControls)
     registerLane('retained', retainedGate, retainedControls)
+    if (line == '3') {
+        tasks.register('checkCompactEvolution', Exec) {
+            def folder = layout.buildDirectory.dir('evolution').get().asFile
+            def runId = UUID.randomUUID().toString().replace('-', '')
+            doFirst {
+                folder.mkdirs()
+                def config = inputsFor(directFiles) + [boot: line, spring: bootVersion, run: runId,
+                    baseline: inventory(old), candidate: inventory(candidate)]
+                def input = new File(folder, 'inputs.json')
+                input.setText(JsonOutput.toJson(config), 'UTF-8')
+                commandLine python, '-B', 'evolution.py', input.absolutePath
+            }
+            doLast {
+                def result = new JsonSlurper().parse(new File(folder, 'report.json'))
+                if (result.run != runId || result.phase != 'passed' || result.stage != expected ||
+                        result.candidate != snapshot || !result.stopped) {
+                    throw new GradleException('Missing or stale schema evolution result')
+                }
+            }
+        }
+    }
 }

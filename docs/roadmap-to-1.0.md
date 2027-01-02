@@ -86,7 +86,7 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.58.0](plan-0.58.0.md) (D, merged) | Trust the announced version and resolve it from Central | Added reviewed main checks and a finalizer requiring matching public artifacts and passing consumers before announcement. |
 | [0.59.0](plan-0.59.0.md) (D, merged) | Know whether the previous client can read data left by its replacement | Keep one member alive per Boot line. Check both directions through Compact, JCache and Spring Cache without refill. Preserve cold rollback. |
 | [0.60.0](java-api-compatibility.md#direct-published-comparison) (D, local) | Identify API changes since published 0.55.0 | Compared ten modules and 102 types: no API differences. Retained the independent historical gate. |
-| 0.61.0 (D, approved) | Read data across Compact schema changes | Verify old and new readers, rollback and an incompatible control. |
+| [0.61.0](upgrade-guide.md#compact-evolution) (D, local) | Read data across Compact schema changes | Verify old and new readers, rollback and an incompatible control. |
 | 0.62.0 (D, approved) | Know the limits of mixed-version cluster upgrades | Distinguish member upgrades from client compatibility and test the supported transition boundary. |
 | 0.63.0 (D, approved) | Recover predictably after Near Cache reconnect | Observe update and delete independently against an uncached control. |
 | 0.64.0 (D, approved) | Rehearse an application migration end to end | Exercise supported starter lines, application configuration, data, failure and restoration. |

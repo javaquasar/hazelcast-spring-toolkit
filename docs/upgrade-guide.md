@@ -1829,3 +1829,21 @@ client only when the same map also needs a cached path. Keep the
 uncached path on failure and during rollback. Do not clear the shared
 map to refresh one client. For tolerant reads, measure refill load and
 latency before choosing a positive local TTL. See the [decision table](../example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route).
+
+## Compact evolution
+
+Run `checkCompactEvolution -Pboot=3` in the upgrade experiment with the
+same verified repository and digest as the direct upgrade. The client
+fixture is compiled once against 0.55.0. Six JVMs use one type name and
+one model-free Hazelcast 5.7.0 member. The member inspects GenericRecord
+fields and write counts after each phase. See `build/evolution/report.json`
+under the experiment.
+
+For an additive field, deploy tolerant readers first. The new reader
+uses "legacy" only when label is absent. An old reader sees the updated
+revision without erasing label, but an old writer replacing the value
+loses label. Stop such writes or preserve the unknown data separately
+before rollback. A STRING revision must fail in the INT32 reader: use a
+new field or type and migrate the data before switching readers. This
+is a serializer example, not automatic unknown-field preservation or a
+server upgrade.

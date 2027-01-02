@@ -180,11 +180,11 @@ def verify_member(checkpoints, expected, negative):
 
 
 @contextmanager
-def member(config, env, work, libraries, case, stamp):
+def member(config, env, work, libraries, case, stamp, *, main="upgrade.RetainedMember"):
     binary = Path(config["jdk"]) / "bin" / ("java.exe" if os.name == "nt" else "java")
     sequence = case["run"]
     args = [binary, "-Dhazelcast.logging.type=none", "-cp", os.pathsep.join(map(str, libraries)),
-            "upgrade.RetainedMember", "retained-" + sequence, sequence, stamp]
+            main, "retained-" + sequence, sequence, stamp]
     messages = queue.Queue()
     with subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8", errors="replace") as process:

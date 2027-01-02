@@ -4,6 +4,12 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.61.0 milestone (in development)
+
+Exercise Compact schema evolution, read-only rollback, replacement by an
+old writer and incompatible field rejection on a live member. No changes
+to application serializers or defaults.
+
 ## 0.60.0 milestone (in development)
 
 Compare all ten public Java APIs with published 0.55.0 in addition to
