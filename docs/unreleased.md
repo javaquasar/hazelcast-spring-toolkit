@@ -4,7 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.68.0 milestone (in development)
+## 0.69.0 milestone (in development)
+
+- Document the [operator and data contract](stable-contract.md#operator-and-data-behavior)
+  for HTTP probes, raw meter identities, tenant reads, independent
+  reconnect, local expiry, Compact changes and rollback.
+- Keep cached observations separate from strict reads. No new freshness,
+  persistence, monitoring or server-upgrade guarantee.
+
+## 0.68.0 milestone (merged, not published)
 
 - Extend the [proposed contract](stable-contract.md#spring-activation-and-ownership)
   with effective defaults, optional classpaths, activation and shutdown.
