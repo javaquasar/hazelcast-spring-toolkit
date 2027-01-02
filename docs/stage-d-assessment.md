@@ -1,5 +1,8 @@
 # Stage D assessment: 0.65.0 development candidate
 
+For the later decision see the [0.70.0 contract review](stage-d-contract-review.md).
+The observations below remain specific to 0.65.0.
+
 **Recommendation after PR #67: proceed to candidate preparation, keep
 Stage D open.** The ten development milestones from 0.56.0 through
 0.65.0 are merged. The supported JVM matrix, unchanged clients and

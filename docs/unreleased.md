@@ -4,7 +4,15 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.69.0 milestone (in development)
+## 0.70.0 milestone (in development)
+
+- Submit the [integrated contract review](stage-d-contract-review.md)
+  with cumulative changes since 0.55.0, migration and rollback checks,
+  exceptions and open decisions. Stage D remains open.
+- Reject evidence that names a removed API as its own replacement.
+  No API removal, freeze, signature or publication.
+
+## 0.69.0 milestone (merged, not published)
 
 - Document the [operator and data contract](stable-contract.md#operator-and-data-behavior)
   for HTTP probes, raw meter identities, tenant reads, independent
