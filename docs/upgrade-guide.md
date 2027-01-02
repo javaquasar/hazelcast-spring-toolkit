@@ -1875,8 +1875,31 @@ checks the acknowledged state. For each key, fresh, stale and unavailable
 counts must exactly partition post-reconnect samples. CONVERGED requires
 three consecutive matching pairs. NOT_CONVERGED is a valid observation,
 not proof of safety. One local 5.7.0 run observed 135 stale reads per key
-and no unavailable reads in the 15-second window. Keep strict reads
-uncached even after a successful reconnect. No defaults changed.
+and no unavailable reads in the 15-second window. Without local TTL,
+stale hits and spontaneous convergence are observations, not required
+outcomes. No defaults changed.
+
+Invalidation can be missed during disconnection even when enabled.
+Keep strict IMap reads on the uncached client from the first request,
+including after reconnect and during rollback. Verify the actual reader
+has no matching exact or wildcard Near Cache rule after late customizers.
+Never fall back to cached results or report unavailability as absence.
+Do not use readiness or reconnect as a freshness signal. For tolerant
+IMap reads, keep invalidation enabled and evaluate a positive local TTL
+against refill cost. Age starts at local insertion; neither TTL nor
+max idle gives a freshness deadline from a write or reconnect, and max
+idle alone cannot bound a hot key. These checks do not qualify JCache
+or imply automatic clearing or failover.
+
+Keep the reconnect observation separate from the
+[connected expiry controls](../example-spring-boot3/samples/cache-catalog/README.md#check-the-expiry-evidence).
+A second accepted TCP connection is not a disconnect verdict: the count
+does not identify the original connection or say whether it survived.
+To credit expiry on a continuously connected reader, require the
+original relay pair through the final direct reads and corroborating
+reader and writer lifecycle history. A lost or ambiguous original pair
+blocks attribution even if subsequent reads match and the UUIDs are
+unchanged.
 
 ## Application migration drill
 

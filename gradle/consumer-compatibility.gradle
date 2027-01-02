@@ -284,6 +284,15 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     def xml = new XmlSlurper().parse(report)
                     if (xml.@name.text() == consumerPackage + 'ReadFreshnessCompatibilityTest') {
                         verifyFreshness(xml.'system-out'.text().readLines(), invocation, manifestDigest, expected)
+                        def trace = providers.exec {
+                            commandLine python, '-B', rootProject.file('scripts/check_expiry_trace.py'),
+                                    report.absolutePath, invocation
+                            ignoreExitValue = true
+                        }
+                        if (trace.result.get().exitValue != 0) {
+                            throw new GradleException(trace.standardError.asText.get())
+                        }
+                        logger.lifecycle(trace.standardOutput.asText.get().trim())
                     }
                     if (xml.@name.text() == consumerPackage + 'PredictableCacheReadsCompatibilityTest') {
                         def records = xml.'system-out'.text().readLines().findAll { it.startsWith('CACHE_OBSERVATION=') }

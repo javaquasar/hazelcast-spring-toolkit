@@ -124,9 +124,22 @@ The [0.50 freshness checks](plan-0.50.0.md#verification-and-handoff)
 add two staged cases per JVM cell. One exercises a third, uncached
 client including an independent disconnect. The other compares
 connected invalidation, hot-key expiry and two matched outage pairs.
-An inconclusive TTL attribution fails qualification. Stale hits without
-TTL are observations, not required outcomes. The long reconciliation
-experiment runs separately on the Boot 3 sample, not in this matrix.
+An inconclusive TTL attribution fails qualification. Without local TTL,
+neither stale hits nor spontaneous convergence is required.
+The long reconciliation experiment runs separately on the Boot 3 sample,
+not in this matrix.
+
+For 0.66.0 qualification, require ordered, case-scoped evidence in the
+packaged freshness checks, not just a successful task or final verdict.
+In both connected cases the original reader relay pair must survive from
+warm-up through the final direct reads, with consistent reader and writer
+lifecycle histories. A second TCP opening alone does not prove a
+disconnect; unchanged counts or UUIDs alone do not prove continuity.
+Missing or ambiguous evidence, replacement or a disconnect fails the
+connected case even if reads later agree. See the
+[expiry evidence guide](../example-spring-boot3/samples/cache-catalog/README.md#check-the-expiry-evidence).
+These are qualification criteria, not new matrix results or a guarantee
+that enabled invalidation catches changes during disconnection.
 
 The [0.48 recovery checks](plan-0.48.0.md#packaged-acceptance) cover
 named member collisions, late monitoring through a disconnect and

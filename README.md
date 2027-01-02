@@ -963,10 +963,22 @@ supported by this probe.
 
 For a runnable Java 17 example, see the [tenant catalog and reader outage](example-spring-boot3/samples/cache-catalog/README.md).
 It exercises native Spring Cache and JCache separately from bounded
-IMap reads. A reconnected reader can still serve an old or deleted
-value. Choose a client without Near Cache for reads that cannot accept
-that risk, and handle unavailability explicitly. The [freshness comparison](example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route)
-shows how to test the uncached route and when local expiry can help.
+IMap reads. Even with invalidation enabled, a disconnected client can
+miss an invalidation and serve an old or deleted value after reconnect.
+Neither reconnect nor readiness is a freshness signal.
+
+For IMap reads that cannot tolerate a missed update or deletion, use an
+uncached client from the first request, including during rollback. Check
+the effective client configuration after late customizers: neither an
+exact rule nor a wildcard may select the map. Surface unavailability
+without treating it as absence or falling back to cached data.
+
+For IMap reads that tolerate stale results, leave invalidation enabled
+and evaluate a positive local TTL against refill load and latency. TTL
+measures age since local insertion, not time since a remote write or
+reconnect. Max idle alone cannot expire a continuously accessed key.
+See the [freshness comparison](example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route)
+for the trade-offs and limits of the test evidence.
 
 The 0.14.0 milestone introduced opt-in local caching for toolkit-managed
 Hazelcast clients. For example, cache `users` and maps starting with
@@ -1004,7 +1016,7 @@ modify a rule or replace it by adding a configuration with the same name.
 |---|---|---|
 | `time-to-live-seconds` | `0` | Lifetime since insertion. Zero disables TTL. |
 | `max-idle-seconds` | `0` | Time since last access. Zero disables idle expiration. |
-| `invalidate-on-change` | `true` | Remote writes invalidate cached entries asynchronously. When false, stale values can persist until expiry or eviction. |
+| `invalidate-on-change` | `true` | Enables asynchronous invalidation on remote changes. Invalidations can be missed during disconnection even when enabled. |
 | `eviction.size` | `10000` | Positive entry count per client and map. |
 | `eviction.policy` | `LRU` | `LRU`, `LFU`, `RANDOM` or `NONE` (no eviction). |
 

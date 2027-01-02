@@ -74,7 +74,8 @@ Read `B3_NEAR_CACHE` lines grouped by run ID. `offline` samples are
 separate from `first` and `poll` after the connection event. Nanosecond
 offsets use a monotonic clock relative to each acknowledgement and
 reconnect. `n/a` is not zero. A local hit can return stale data even
-after reconnect. No entry is cleared manually and no TTL is imposed.
+after reconnect: invalidation can be missed during disconnection even
+when enabled. No entry is cleared manually and no TTL is imposed.
 
 | Result | Interpretation |
 |---|---|
@@ -97,8 +98,8 @@ tenant, a single live member, acknowledged writes and no competing writes.
 
 | Requirement | Route | Cost and failure policy |
 |---|---|---|
-| An old title or a deleted book is unacceptable | Use the uncached client from the first request. No exact or wildcard Near Cache rule may select `book-titles`. | Budget a remote read every time. Surface `Offline`, `Busy` or `Expired`; never treat them as absence or retry on the cached client. |
-| Old results are acceptable while local entries age | Keep invalidation on and use a positive [local TTL](../../../README.md#declarative-client-near-cache). | Expect more refills, including bursts. Measure remote load and tail latency. Max idle alone does not age out hot reads. |
+| An old title or a deleted book is unacceptable | Use the uncached client from the first request, including during rollback. Check that neither an exact nor a wildcard Near Cache rule selects `book-titles` after all client customizers run. | Budget a remote read every time. Surface `Offline`, `Busy` or `Expired`; never treat them as absence or retry on the cached client. |
+| Old results are acceptable while local entries age | Keep invalidation on and evaluate a positive [local TTL](../../../README.md#declarative-client-near-cache). It starts at local insertion, not at a write or reconnect. | Expect more refills, including bursts. Measure remote load and tail latency. Max idle alone does not age out hot reads. |
 | Both policies on the same map | Wire distinct clients explicitly and keep their ownership separate. | Extra connections and lifecycle work. The sample does not enable automatic routing or starter-managed multi-client support. |
 
 [StrictReadScenario](java/sample/outage/StrictReadScenario.java) checks
@@ -110,6 +111,8 @@ give `Offline` despite a warm alternative. Recovery reads a new sentinel
 on the original proxy. Neither a readiness signal nor one fresh key
 authorizes switching back.
 
+### Check the expiry evidence
+
 [LocalExpiryScenario](java/sample/outage/LocalExpiryScenario.java)
 uses the toolkit client factory with a per-map rule. It first checks
 connected invalidation and a hot key with no writes. It then
@@ -118,18 +121,33 @@ repeats the outage pair on fresh fixtures with local TTL off and on
 eviction pressure, batching and periodic reconciliation are off. Group
 `EXPIRY_SAMPLE` by case and run. Times are monotonic within a fixture.
 Compare fill, write acknowledgements, disconnect, reconnect and the first
-refetch of each key. The seven-second observation continues after three
-matches. Do not count offline reads as misses after reconnect.
+refetch of each key. Do not end the seven-second observation early after
+three matches or count offline reads as misses after reconnect.
+Without local TTL, neither stale hits nor spontaneous convergence is
+required. The separate 15-second reconnect observation is not the
+seven-second expiry window.
 
-The TTL starts at **local insertion**, not at acknowledgement or
-reconnect. The original copies must still hit on the first read.
-An expiration counter alone is insufficient: each key must refetch
-the expected value, with no competing eviction or unexplained
-invalidation. Both background and on-read heap expiry count an
-invalidation request on the tested versions. On-read expiry can
-refetch without incrementing misses. An early refresh,
-missing attribution or subsequent divergence blocks the TTL claim.
-Do not turn this workload's timing into an application deadline.
+In the TTL cases the original copies must still hit on the first read.
+An expiration counter alone is insufficient: each key must refetch the
+expected result, including absence for the deleted key, with no competing
+eviction or unexplained invalidation. Both background and on-read heap
+expiry count an invalidation request on the tested versions. On-read
+expiry can refetch without incrementing misses. An early refresh, missing
+attribution or subsequent divergence blocks the TTL claim. Do not turn
+this workload's timing into an application deadline.
+
+For both connected cases, check the ordered relay and lifecycle evidence
+from warm-up through the final direct reads. A second TCP opening only
+shows that another connection was accepted. It does not show that the
+original reader connection closed or was replaced. The original relay
+pair must remain active throughout, with any extra pair accounted for
+and no conflicting reader or writer lifecycle events. Unchanged active
+counts or UUIDs alone do not prove continuity. If the original pair is
+lost, replaced or cannot be identified, or the evidence cannot establish
+an end checkpoint before intentional shutdown, the connected case does
+not pass. In the outage cases, look for closure of the original pair,
+rejected retries and an offline cold read while blocked, then a different
+pair on recovery. That recovery does not count as continuous connection.
 
 ## Investigate reconciliation separately
 
