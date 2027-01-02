@@ -4,6 +4,11 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.63.0 milestone (in development)
+
+Verify reconnect observations against a separate uncached reader and
+check fresh, stale and unavailable counts independently for each key.
+
 ## 0.62.0 milestone (in development)
 
 Verify rejection of adjacent mixed-minor Community members and successful

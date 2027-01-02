@@ -33,8 +33,10 @@ class PredictableCacheReadsCompatibilityTest {
     void nearCacheReaderReconnect() throws Exception {
         var result = NearCacheScenario.run();
         System.out.printf("CACHE_OBSERVATION=%s isolated=true direct=verified status=%s samples=%d "
-                        + "staleUpdate=%d staleDelete=%d unavailableUpdate=%d unavailableDelete=%d%n",
+                        + "staleUpdate=%d staleDelete=%d unavailableUpdate=%d unavailableDelete=%d "
+                        + "freshUpdate=%d freshDelete=%d independent=true%n",
                 System.getProperty("predictable.reads.run"), result.status(), result.samples(),
-                result.staleUpdate(), result.staleDelete(), result.unavailableUpdate(), result.unavailableDelete());
+                result.staleUpdate(), result.staleDelete(), result.unavailableUpdate(), result.unavailableDelete(),
+                result.freshUpdate(), result.freshDelete());
     }
 }

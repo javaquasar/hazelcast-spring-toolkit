@@ -290,11 +290,14 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         if (records.size() != 1 || !records[0].startsWith(prefix)) {
                             throw new GradleException("Missing or stale Near Cache observation: $report")
                         }
-                        def result = records[0].substring(prefix.length()) =~ /^(CONVERGED|NOT_CONVERGED) samples=([1-9][0-9]*) staleUpdate=([0-9]+) staleDelete=([0-9]+) unavailableUpdate=([0-9]+) unavailableDelete=([0-9]+)$/
+                        def result = records[0].substring(prefix.length()) =~ /^(CONVERGED|NOT_CONVERGED) samples=([1-9][0-9]*) staleUpdate=([0-9]+) staleDelete=([0-9]+) unavailableUpdate=([0-9]+) unavailableDelete=([0-9]+) freshUpdate=([0-9]+) freshDelete=([0-9]+) independent=true$/
                         if (!result.matches()) throw new GradleException("Incomplete Near Cache observation: $report")
                         def samples = result.group(2).toLong()
                         def good = result.group(1) == 'CONVERGED' ? 3 : 0
-                        if ((3..4).any { result.group(it).toLong() + result.group(it + 2).toLong() + good > samples }) {
+                        if ((3..4).any {
+                            def fresh = result.group(it + 4).toLong()
+                            fresh < good || result.group(it).toLong() + result.group(it + 2).toLong() + fresh != samples
+                        }) {
                             throw new GradleException("Invalid Near Cache observation counts: $report")
                         }
                         logger.lifecycle(records[0])

@@ -1865,3 +1865,15 @@ mismatch. The original seed must retain its UUID, port and data. A peer
 of the original version must then join, read the sentinel, write its UUID
 and leave. Inspect `build/members/report.json`. This is not a test of
 Enterprise, persistence, mixed patches, or uninterrupted failover.
+
+## Independent reconnect control
+
+The [catalog outage scenario](../example-spring-boot3/samples/cache-catalog/README.md)
+uses three distinct clients. Only the cached reader is isolated. The
+writer changes one tenant's keys while an independent uncached reader
+checks the acknowledged state. For each key, fresh, stale and unavailable
+counts must exactly partition post-reconnect samples. CONVERGED requires
+three consecutive matching pairs. NOT_CONVERGED is a valid observation,
+not proof of safety. One local 5.7.0 run observed 135 stale reads per key
+and no unavailable reads in the 15-second window. Keep strict reads
+uncached even after a successful reconnect. No defaults changed.

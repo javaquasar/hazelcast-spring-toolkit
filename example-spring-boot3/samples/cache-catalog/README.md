@@ -62,12 +62,12 @@ Neither changes the Spring cache adapters above.
    After reconnect the original client reads `Recovered`. Interrupts
    and unrelated errors propagate.
 2. [Near Cache](java/sample/outage/NearCacheScenario.java) uses one
-   continuously running member and two clients on the **same** IMap
+   continuously running member and three clients on the **same** IMap
    `book-titles`. A test-only [relay](java/sample/outage/LoopbackRelay.java)
-   disconnects only the cached reader. The direct client changes one
+   disconnects only the cached reader. The writer changes one
    title and deletes another. A cold read must fail offline, new relay
    connections must be rejected while blocked, and reconnect must use
-   a new relay connection. The direct route checks both mutations and
+   a new relay connection. A separate uncached client checks both mutations and
    the untouched tenant before, during and after recovery.
 
 Read `B3_NEAR_CACHE` lines grouped by run ID. `offline` samples are

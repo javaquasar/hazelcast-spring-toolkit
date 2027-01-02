@@ -88,7 +88,7 @@ See the [decision and exit criteria](#approved-stages-to-100) and
 | [0.60.0](java-api-compatibility.md#direct-published-comparison) (D, local) | Identify API changes since published 0.55.0 | Compared ten modules and 102 types: no API differences. Retained the independent historical gate. |
 | [0.61.0](upgrade-guide.md#compact-evolution) (D, local) | Read data across Compact schema changes | Verify old and new readers, rollback and an incompatible control. |
 | [0.62.0](upgrade-guide.md#member-upgrade-boundary) (D, local) | Know the limits of mixed-version cluster upgrades | Distinguish member upgrades from client compatibility and test the supported transition boundary. |
-| 0.63.0 (D, approved) | Recover predictably after Near Cache reconnect | Observe update and delete independently against an uncached control. |
+| [0.63.0](upgrade-guide.md#independent-reconnect-control) (D, local) | Recover predictably after Near Cache reconnect | Observe update and delete independently against an uncached control. |
 | 0.64.0 (D, approved) | Rehearse an application migration end to end | Exercise supported starter lines, application configuration, data, failure and restoration. |
 | 0.65.0 (D, approved) | Decide whether to proceed toward 1.0 | Reconcile cumulative changes, evidence, limitations and remaining blockers. |
 | Before 1.0 | Decide which contracts to freeze after the accepted Stage C review | Reproducible evidence for each supported target and explicit experimental exclusions |
