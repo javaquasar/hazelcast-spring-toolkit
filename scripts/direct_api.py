@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -21,6 +22,34 @@ RUNTIME = "hazelcast-toolkit-runtime"
 
 def load(contents):
     return json.loads(contents, object_pairs_hook=distinct)
+
+
+def review_types(lines, declarations):
+    """Reconcile the Java table, including types absent from both change reports."""
+    remaining = {(module, name) for module, types in declarations.items() for name in types}
+    counts = {}
+    for line in lines:
+        if not line.startswith("| J"):
+            continue
+        columns = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(columns) != 7 or not all(columns):
+            raise ValueError(f"Incomplete Java disposition: {line}")
+        key, owner, scope, selectors = columns[:4]
+        if (not re.fullmatch(r"J[0-9]+", key) or key in counts or
+                scope not in {"proposed", "retained", "internal", "experimental"}):
+            raise ValueError(f"Invalid Java disposition: {key}")
+        counts[key] = 0
+        for token in selectors.split(", "):
+            if not re.fullmatch(r"`[\w.$]+`", token):
+                raise ValueError(f"Invalid type in {key}: {token}")
+            pair = ("hazelcast-toolkit-" + owner, "io.github.javaquasar.hazelcast.toolkit." + token[1:-1])
+            if pair not in remaining:
+                raise ValueError(f"Duplicate or unknown declaration in {key}: {pair}")
+            remaining.remove(pair)
+            counts[key] += 1
+    if remaining:
+        raise ValueError(f"Missing Java dispositions: {sorted(remaining)}")
+    return counts
 
 
 def verify_classpaths(modules, lock):
@@ -86,7 +115,7 @@ def compare_inputs(config, repo, jdk, tool, evidence):
             inputs[lane] = dict(details, gav=f"{GROUP}:{name}:{version}", externalHashes=hashes,
                                 hashes={ext: sha(path) for ext, path in pairs[name].items()})
 
-        result = compare(jdk, tool, old[name]["jar"], new[name]["jar"], *paths)
+        result = compare(jdk, tool, old[name]["jar"], new[name]["jar"], *paths, include_names=True)
         count = len(result["findings"])
         evidence["modules"][name] = dict(result, findingCount=count)
         evidence["findingCount"] += count
@@ -94,6 +123,11 @@ def compare_inputs(config, repo, jdk, tool, evidence):
     if evidence["findingCount"]:
         affected = ", ".join(name for name, result in evidence["modules"].items() if result["findingCount"])
         raise ValueError(f"{evidence['findingCount']} unreviewed API finding(s): {affected}")
+
+    index = ROOT / "docs/stable-contract.md"
+    evidence["dispositions"] = review_types(index.read_text(encoding="utf-8").splitlines(), {
+        module: result["declarations"] for module, result in evidence["modules"].items()
+    })
 
 
 def main(argv=None):

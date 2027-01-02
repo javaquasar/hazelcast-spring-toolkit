@@ -312,7 +312,7 @@ def _finding(owner, node, overloads, seen, *, member_changes=False):
 
 
 def normalize(xml: Path, *, candidate: Path | None = None, classpath: list[Path] | None = None,
-              jdk: Path | None = None) -> dict:
+              jdk: Path | None = None, include_names: bool = False) -> dict:
     """Return stable findings, preserving japicmp's binary and source verdicts."""
     try:
         root = ET.parse(xml).getroot()
@@ -341,6 +341,7 @@ def normalize(xml: Path, *, candidate: Path | None = None, classpath: list[Path]
         raise ValueError("Candidate and JDK are required for classpath inspection")
     overloads = _overloads(classes, candidate, classpath or [], jdk)
     findings = []
+    members = {}
     for name, cls in classes.items():
         start = len(findings)
         seen = set()
@@ -350,7 +351,13 @@ def normalize(xml: Path, *, candidate: Path | None = None, classpath: list[Path]
                 if finding is not None:
                     findings.append(finding)
         finding = _finding(name, cls, overloads, seen, member_changes=len(findings) > start)
+        if include_names and _modifiers(cls, "newValue") & _VISIBLE:
+            members[name] = sorted(symbol.split("#", 1)[1] + ":" + descriptor
+                                   for side, symbol, descriptor in seen if side == "new" and "#" in symbol)
         if finding is not None:
             findings.append(finding)
     findings.sort(key=lambda f: (f["symbol"], f["descriptor"], f["category"], f["status"]))
-    return {"types": len(classes), "findings": findings}
+    result = {"types": len(classes), "findings": findings}
+    if include_names:
+        result["declarations"] = members
+    return result
