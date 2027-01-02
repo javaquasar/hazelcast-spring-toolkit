@@ -4,6 +4,11 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
+## 0.62.0 milestone (in development)
+
+Verify rejection of adjacent mixed-minor Community members and successful
+same-version recovery with data retained. No change to server support.
+
 ## 0.61.0 milestone (in development)
 
 Exercise Compact schema evolution, read-only rollback, replacement by an

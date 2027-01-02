@@ -242,7 +242,7 @@ jobs:
               > "$dest/report.json"
           done
           extra=()
-          if [[ "$BOOT" == 3 ]]; then extra+=(checkCompactEvolution); fi
+          if [[ "$BOOT" == 3 ]]; then extra+=(checkCompactEvolution checkMemberBoundary); fi
           ./gradlew -p experiments/upgrade checkUpgrade checkDirectUpgrade checkRetainedRollback "${extra[@]}" --continue "-Pboot=$BOOT" \
             "-PtoolkitStagingRepo=$PWD/build/development-repo" \
             "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
@@ -251,6 +251,12 @@ jobs:
         with:
           name: compact-evolution-${{ github.run_id }}-${{ github.run_attempt }}
           path: experiments/upgrade/build/evolution/report.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.boot == 3
+        with:
+          name: member-boundary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: experiments/upgrade/build/members/report.json
           if-no-files-found: error
       - name: Check Boot 2 logging and standalone API linkage
         if: matrix.boot == 2

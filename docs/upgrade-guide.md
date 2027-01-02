@@ -1847,3 +1847,21 @@ before rollback. A STRING revision must fail in the INT32 reader: use a
 new field or type and migrate the data before switching readers. This
 is a serializer example, not automatic unknown-field preservation or a
 server upgrade.
+
+## Member upgrade boundary
+
+Do not use the client matrix as permission to mix server minors.
+[Hazelcast rolling upgrades](https://docs.hazelcast.com/hazelcast/5.7/maintain-cluster/rolling-upgrades)
+require Enterprise for the minor transitions tested here. Keep the
+cluster homogeneous while upgrading the application. For Community,
+plan a separate replacement cluster and a verified data migration or
+a maintenance window with a tested restore. Do not stop the only
+in-memory copy of production data.
+
+Run `checkMemberBoundary -Pboot=3` alongside the direct experiment.
+Separate Java 17 processes exercise 5.5.0 -> 5.6.0 and 5.6.0 -> 5.7.0.
+Only explicit edition/version rejection counts, not a timeout or joiner
+mismatch. The original seed must retain its UUID, port and data. A peer
+of the original version must then join, read the sentinel, write its UUID
+and leave. Inspect `build/members/report.json`. This is not a test of
+Enterprise, persistence, mixed patches, or uninterrupted failover.

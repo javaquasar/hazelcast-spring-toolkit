@@ -293,6 +293,19 @@ bootVersions.each { line, bootVersion ->
     registerLane('direct', directGate, directControls)
     registerLane('retained', retainedGate, retainedControls)
     if (line == '3') {
+        tasks.register('checkMemberBoundary', Exec) {
+            def folder = layout.buildDirectory.dir('members').get().asFile
+            doFirst {
+                folder.mkdirs()
+                def jars = ['5.5.0', '5.6.0', '5.7.0'].collect { version ->
+                    configurations.detachedConfiguration(
+                        dependencies.create("com.hazelcast:hazelcast:$version@jar")).singleFile
+                }
+                commandLine python, '-B', 'members/probe.py', folder, jdk.get().metadata.installationPath.asFile, *jars
+            }
+        }
+    }
+    if (line == '3') {
         tasks.register('checkCompactEvolution', Exec) {
             def folder = layout.buildDirectory.dir('evolution').get().asFile
             def runId = UUID.randomUUID().toString().replace('-', '')
