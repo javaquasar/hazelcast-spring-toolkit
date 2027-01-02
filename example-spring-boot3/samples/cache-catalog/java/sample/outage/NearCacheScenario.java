@@ -43,7 +43,10 @@ public final class NearCacheScenario {
     public enum Status { CONVERGED, NOT_CONVERGED }
 
     public record Observation(Status status, int samples, int staleUpdate, int staleDelete,
-                              int unavailableUpdate, int unavailableDelete) {}
+                              int unavailableUpdate, int unavailableDelete) {
+        public int freshUpdate() { return samples - staleUpdate - unavailableUpdate; }
+        public int freshDelete() { return samples - staleDelete - unavailableDelete; }
+    }
 
     public static Observation run() throws Exception {
         return run(null);
@@ -114,7 +117,19 @@ public final class NearCacheScenario {
                             + " client=" + HazelcastClient.class.getPackage().getImplementationVersion()
                             + " java=" + Runtime.version() + " memberId=" + local.getUuid()
                             + " direct=" + local.getAddress() + " relay=" + relay.address());
-                    return observe(member, local.getUuid(), writer, direct, reader, readerConfig, relay, log);
+                    var strictConfig = clientConfig(clusterName, "uncached");
+                    strictConfig.getNetworkConfig().addAddress("127.0.0.1:" + port);
+                    var strict = HazelcastClient.newHazelcastClient(strictConfig);
+                    try {
+                        assertThat(strict.getLocalEndpoint().getUuid()).isNotIn(writer.getLocalEndpoint().getUuid(),
+                                reader.getLocalEndpoint().getUuid());
+                        assertThat(strictConfig.getNearCacheConfigMap()).isEmpty();
+                        IMap<String, String> control = strict.getMap(MAP);
+                        assertThat(control.getLocalMapStats().getNearCacheStats()).isNull();
+                        return observe(member, local.getUuid(), writer, control, reader, readerConfig, relay, log);
+                    } finally {
+                        strict.shutdown();
+                    }
                 } finally {
                     reader.shutdown();
                 }
@@ -170,11 +185,12 @@ public final class NearCacheScenario {
             requireContinuity(member, memberId, writer, writerEvents);
             readerEvents.requireQuiet();
 
-            String updated = direct.put(UPDATE, AFTER_UPDATE);
+            IMap<String, String> mutations = writer.getMap(MAP);
+            String updated = mutations.put(UPDATE, AFTER_UPDATE);
             log.updateAck = System.nanoTime();
             log.record("update acknowledged previous=" + updated);
             assertThat(updated).isEqualTo(BEFORE_UPDATE);
-            String removed = direct.remove(DELETE);
+            String removed = mutations.remove(DELETE);
             log.deleteAck = System.nanoTime();
             log.record("delete acknowledged previous=" + removed);
             assertThat(removed).isEqualTo(BEFORE_DELETE);

@@ -241,6 +241,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                     break
             }
             def counts = [:].withDefault { 0 }
+            def reconnect = null
             def mapCases = []
             def topicCases = []
             def budgetCases = []
@@ -290,13 +291,20 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
                         if (records.size() != 1 || !records[0].startsWith(prefix)) {
                             throw new GradleException("Missing or stale Near Cache observation: $report")
                         }
-                        def result = records[0].substring(prefix.length()) =~ /^(CONVERGED|NOT_CONVERGED) samples=([1-9][0-9]*) staleUpdate=([0-9]+) staleDelete=([0-9]+) unavailableUpdate=([0-9]+) unavailableDelete=([0-9]+)$/
+                        def result = records[0].substring(prefix.length()) =~ /^(CONVERGED|NOT_CONVERGED) samples=([1-9][0-9]*) staleUpdate=([0-9]+) staleDelete=([0-9]+) unavailableUpdate=([0-9]+) unavailableDelete=([0-9]+) freshUpdate=([0-9]+) freshDelete=([0-9]+) independent=true$/
                         if (!result.matches()) throw new GradleException("Incomplete Near Cache observation: $report")
                         def samples = result.group(2).toLong()
                         def good = result.group(1) == 'CONVERGED' ? 3 : 0
-                        if ((3..4).any { result.group(it).toLong() + result.group(it + 2).toLong() + good > samples }) {
+                        if ((3..4).any {
+                            def fresh = result.group(it + 4).toLong()
+                            fresh < good || result.group(it).toLong() + result.group(it + 2).toLong() + fresh != samples
+                        }) {
                             throw new GradleException("Invalid Near Cache observation counts: $report")
                         }
+                        reconnect = [status: result.group(1), samples: samples,
+                                     stale: [result.group(3).toLong(), result.group(4).toLong()],
+                                     unavailable: [result.group(5).toLong(), result.group(6).toLong()],
+                                     fresh: [result.group(7).toLong(), result.group(8).toLong()]]
                         logger.lifecycle(records[0])
                     }
                     if (suite.name == 'minimalTest' && xml.@name.text() == 'firststart.MinimalConsumerTest'
@@ -381,7 +389,7 @@ configure(subprojects.findAll { it.name.startsWith('example-spring-boot') }) { e
             if (providers.gradleProperty('finalExampleDir').isPresent()) {
                 def evidence = new File(providers.gradleProperty('finalExampleDir').get(), example.name + '.json')
                 evidence.parentFile.mkdirs()
-                evidence.setText(JsonOutput.toJson([counts: counts, manifest: manifestDigest, version: snapshot,
+                evidence.setText(JsonOutput.toJson([counts: counts, reconnect: reconnect, manifest: manifestDigest, version: snapshot,
                         run: invocation, verificationRun: System.getenv('POLICY_RUN'), boot: example.name[-1]]), 'UTF-8')
             }
             logger.lifecycle("{} / Hazelcast {}: {} passed, no skips", example.name, expected, counts.values().sum())

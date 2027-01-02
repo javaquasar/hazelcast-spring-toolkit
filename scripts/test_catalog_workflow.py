@@ -13,8 +13,17 @@ class CatalogWorkflow(unittest.TestCase):
         cls.build = cls.workflow["jobs"]["catalog-native"]
         cls.compare = cls.workflow["jobs"]["catalog-compare"]
 
+    def test_assessment_uses_same_attempt_and_full_history(self):
+        steps = self.workflow["jobs"]["final-rehearsal"]["steps"]
+        self.assertEqual(steps[0]["with"]["fetch-depth"], 0)
+        invocation, = [s for s in steps if "stage_d_assessment.py" in s.get("run", "")]
+        self.assertEqual(invocation["shell"], "bash")
+        self.assertIn('"$EXPECTED_SHA" "${version%-SNAPSHOT}" "$POLICY_RUN"', invocation["run"])
+        self.assertIn("scripts/*stage_d_assessment.py", self.workflow[True]["pull_request"]["paths"])
+
     def test_isolated_slots_on_staged_head(self):
         filters = self.workflow[True]["pull_request"]["paths"]
+        self.assertIn("scripts/*direct_api.py", filters)
         for directory in ("boot4-aot", "boot4-native-client", "boot4-native-support"):
             self.assertIn(f"experiments/{directory}/**", filters)
         self.assertEqual(self.build["needs"], "stage")

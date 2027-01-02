@@ -16,6 +16,9 @@ on:
       - "build.gradle"
       - "gradle/**"
       - "scripts/api_*.py"
+      - "scripts/*direct_api.py"
+      - "scripts/*stage_d_assessment.py"
+      - "scripts/test_catalog_workflow.py"
       - "scripts/junit_contract.py"
       - "scripts/check_operational_tests.py"
       - "scripts/test_operational_checks.py"
@@ -136,6 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -148,6 +152,14 @@ jobs:
           chmod +x ./gradlew
           version=$(sed -n 's/^version=//p' gradle.properties)
           python3 -B scripts/final_payload.py rehearsal "${version%-SNAPSHOT}"
+          python3 -B scripts/stage_d_assessment.py "build/final-payload/$POLICY_RUN" \
+            "$EXPECTED_SHA" "${version%-SNAPSHOT}" "$POLICY_RUN" | tee build/stage-d-assessment.json
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stage-d-assessment-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/stage-d-assessment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -241,9 +253,23 @@ jobs:
               '{phase:"blocked", reason:"prerequisites", $boot, $revision, $stage, $candidate, $verificationRun}' \
               > "$dest/report.json"
           done
-          ./gradlew -p experiments/upgrade checkUpgrade checkDirectUpgrade checkRetainedRollback --continue "-Pboot=$BOOT" \
+          extra=()
+          if [[ "$BOOT" == 3 ]]; then extra+=(checkCompactEvolution checkMemberBoundary); fi
+          ./gradlew -p experiments/upgrade checkUpgrade checkDirectUpgrade checkRetainedRollback "${extra[@]}" --continue "-Pboot=$BOOT" \
             "-PtoolkitStagingRepo=$PWD/build/development-repo" \
             "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.boot == 3
+        with:
+          name: compact-evolution-${{ github.run_id }}-${{ github.run_attempt }}
+          path: experiments/upgrade/build/evolution/report.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.boot == 3
+        with:
+          name: member-boundary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: experiments/upgrade/build/members/report.json
+          if-no-files-found: error
       - name: Check Boot 2 logging and standalone API linkage
         if: matrix.boot == 2
         env:
@@ -309,7 +335,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "$DIGEST  build/consumer-manifest.json" | sha256sum --check
           chmod +x ./gradlew
-          ./gradlew apiCompatibilityFixtures apiCompatibilityReport "-PreleaseVersion=$VERSION" "-PexpectedManifestDigest=$DIGEST"
+          ./gradlew apiCompatibilityFixtures apiCompatibilityReport directApiReview "-PreleaseVersion=$VERSION" "-PexpectedManifestDigest=$DIGEST"
           reports=build/reports/api-compatibility
           mkdir "$reports/first"
           cp "$reports"/{status.json,findings.json,report.json,summary.md} "$reports/first/"
@@ -323,6 +349,12 @@ jobs:
         with:
           name: java-api-compatibility
           path: build/reports/api-compatibility/
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: direct-api-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/reports/direct-api/report.json
+          if-no-files-found: error
 
   configuration-metadata:
     needs: stage

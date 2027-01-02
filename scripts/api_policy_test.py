@@ -100,13 +100,13 @@ class SnapshotPolicyTest(unittest.TestCase):
         self.version = self.review["candidate"]
 
     def test_inventory_and_review_are_required(self):
-        self.assertEqual(self.version, "0.59.0-SNAPSHOT")
-        self.assertEqual(self.review["baseline"], "0.58.0-SNAPSHOT")
+        self.assertEqual(self.version, "0.65.0-SNAPSHOT")
+        self.assertEqual(self.review["baseline"], "0.64.0-SNAPSHOT")
         for baseline in ("0.55.0-SNAPSHOT", "0.57.0-SNAPSHOT"):
             with self.subTest(baseline=baseline), self.assertRaises(ValueError):
                 review_snapshot(dict(self.review, baseline=baseline), self.version, self.inputs)
         with self.assertRaisesRegex(ValueError, "stale no-change review"):
-            review_snapshot(self.review, "0.58.0-SNAPSHOT", self.inputs)
+            review_snapshot(self.review, "0.64.0-SNAPSHOT", self.inputs)
         review_snapshot(self.review, self.version, self.inputs)
         for field in ("candidate", "baseline", "decision"):
             with self.subTest(field=field), self.assertRaises(ValueError):

@@ -13,7 +13,7 @@ From a disposable checkout, with Bash, Python 3.11 or newer and Java 17:
 
 ```bash
 set -euo pipefail
-export VERSION=0.59.0-SNAPSHOT
+export VERSION=$(sed -n 's/^version=//p' gradle.properties)
 export EXPECTED_SHA=$(git rev-parse HEAD)
 export POLICY_RUN="local-$(date -u +%Y%m%d%H%M%S)"
 ./gradlew clean stageCompatibility "-PreleaseVersion=$VERSION"
@@ -1829,3 +1829,87 @@ client only when the same map also needs a cached path. Keep the
 uncached path on failure and during rollback. Do not clear the shared
 map to refresh one client. For tolerant reads, measure refill load and
 latency before choosing a positive local TTL. See the [decision table](../example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route).
+
+## Compact evolution
+
+Run `checkCompactEvolution -Pboot=3` in the upgrade experiment with the
+same verified repository and digest as the direct upgrade. The client
+fixture is compiled once against 0.55.0. Six JVMs use one type name and
+one model-free Hazelcast 5.7.0 member. The member inspects GenericRecord
+fields and write counts after each phase. See `build/evolution/report.json`
+under the experiment.
+
+For an additive field, deploy tolerant readers first. The new reader
+uses "legacy" only when label is absent. An old reader sees the updated
+revision without erasing label, but an old writer replacing the value
+loses label. Stop such writes or preserve the unknown data separately
+before rollback. A STRING revision must fail in the INT32 reader: use a
+new field or type and migrate the data before switching readers. This
+is a serializer example, not automatic unknown-field preservation or a
+server upgrade.
+
+## Member upgrade boundary
+
+Do not use the client matrix as permission to mix server minors.
+[Hazelcast rolling upgrades](https://docs.hazelcast.com/hazelcast/5.7/maintain-cluster/rolling-upgrades)
+require Enterprise for the minor transitions tested here. Keep the
+cluster homogeneous while upgrading the application. For Community,
+plan a separate replacement cluster and a verified data migration or
+a maintenance window with a tested restore. Do not stop the only
+in-memory copy of production data.
+
+Run `checkMemberBoundary -Pboot=3` alongside the direct experiment.
+Separate Java 17 processes exercise 5.5.0 -> 5.6.0 and 5.6.0 -> 5.7.0.
+Only explicit edition/version rejection counts, not a timeout or joiner
+mismatch. The original seed must retain its UUID, port and data. A peer
+of the original version must then join, read the sentinel, write its UUID
+and leave. Inspect `build/members/report.json`. This is not a test of
+Enterprise, persistence, mixed patches, or uninterrupted failover.
+
+## Independent reconnect control
+
+The [catalog outage scenario](../example-spring-boot3/samples/cache-catalog/README.md)
+uses three distinct clients. Only the cached reader is isolated. The
+writer changes one tenant's keys while an independent uncached reader
+checks the acknowledged state. For each key, fresh, stale and unavailable
+counts must exactly partition post-reconnect samples. CONVERGED requires
+three consecutive matching pairs. NOT_CONVERGED is a valid observation,
+not proof of safety. One local 5.7.0 run observed 135 stale reads per key
+and no unavailable reads in the 15-second window. Keep strict reads
+uncached even after a successful reconnect. No defaults changed.
+
+## Application migration drill
+
+Run the [direct and retained checks](#direct-upgrade-and-cold-rollback)
+and the three rebuilt examples via the unsigned final-payload rehearsal
+on one revision and manifest. Review each Boot line separately. Keep
+Java 17, the Boot version, cluster and serializers fixed for this move.
+
+1. Save the original binary, dependency graph, configuration and a recovery
+   source. Stop on any unreviewed API or configuration difference. A
+   toolkit-only switch from 0.55.0 needs no new setting in these fixtures.
+2. Run the unchanged client on the new graph. Check the bound client
+   address, instance mode, JCache ownership, Spring delegation and read
+   back the Compact update. Close the context before changing settings.
+3. In the disposable fixture only, retry the same candidate with
+   `hazelcast.toolkit.spring-cache.mode=invalid-migration-mode`. Require
+   a binding failure on that exact property, no remaining client or
+   member in the application JVM and no mutation of the remote cache.
+   Look for `failedMigration: invalid-cache-mode:rejected:closed` in
+   the positive sequence's candidate result. A generic crash is a failure.
+4. Restore the original graph and valid configuration in a fresh JVM.
+   Check the updated record and untouched control through both cache APIs
+   on the same member. Do not repair state by refilling it.
+5. Check the separately rebuilt Boot 2, 3 and 4 examples, their dependency
+   origins and lifecycle reports before returning traffic. A starter
+   major change, custom serializer conversion or server replacement is a
+   separate application migration, not covered by this rollback.
+
+## Stage D assessment
+
+Use the final-payload rehearsal to review one candidate, not a collection
+of unrelated green runs. Match the baseline descriptor and candidate
+module hashes in the direct API comparison. Inspect retained configuration
+failure and recovery, both member boundaries, all Compact phases and the
+per-key reconnect counts (update followed by deletion). A successful
+unsigned rehearsal does not qualify a signed bundle or close Stage D. See the [assessment](stage-d-assessment.md).

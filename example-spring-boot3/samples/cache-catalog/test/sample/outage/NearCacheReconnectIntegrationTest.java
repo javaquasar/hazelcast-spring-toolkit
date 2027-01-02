@@ -14,6 +14,22 @@ class NearCacheReconnectIntegrationTest {
     }
 
     @Test
+    void updateAndDeleteRecoverIndependently() {
+        var log = new NearCacheScenario.Observations();
+        var fresh = new NearCacheScenario.Probe("revised title", false, 1);
+        var stale = new NearCacheScenario.Probe("removed title", false, 2);
+        var unavailable = new NearCacheScenario.Probe(null, true, 3);
+        log.count("first", fresh, stale, true, false);
+        log.count("poll", fresh, unavailable, true, false);
+        var result = log.result(0);
+        assertEquals(2, result.freshUpdate());
+        assertEquals(0, result.freshDelete());
+        assertEquals(1, result.staleDelete());
+        assertEquals(1, result.unavailableDelete());
+        assertEquals(NearCacheScenario.Status.NOT_CONVERGED, result.status());
+    }
+
+    @Test
     void strictRouteCannotReturnStaleOrCrossTenantData() {
         assertThrows(AssertionError.class, () -> NearCacheScenario.requireDirectValues("old", null, "other tenant title"));
         assertThrows(AssertionError.class, () -> NearCacheScenario.requireDirectValues("revised title", "old", "other tenant title"));

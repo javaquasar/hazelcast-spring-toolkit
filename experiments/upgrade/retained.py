@@ -66,6 +66,8 @@ def validate_client(result, boot, phase, sequence, stamp, ready, negative, expec
                   provider=PROVIDER, mode="client", springMode="jcache", jcacheOwner="client",
                   cacheSharing="raw-spring", shutdown="verified", result="missing-B" if missing else "ok",
                   ops=",".join(name for name, _ in ops))
+    if phase == "candidate" and not negative:
+        fields["failedMigration"] = "invalid-cache-mode:rejected:closed"
     for index, (name, kind) in enumerate(ops, 1):
         field = f"op.{index}"
         fields[field] = expected[kind] if kind else "absent"
@@ -180,11 +182,11 @@ def verify_member(checkpoints, expected, negative):
 
 
 @contextmanager
-def member(config, env, work, libraries, case, stamp):
+def member(config, env, work, libraries, case, stamp, *, main="upgrade.RetainedMember"):
     binary = Path(config["jdk"]) / "bin" / ("java.exe" if os.name == "nt" else "java")
     sequence = case["run"]
     args = [binary, "-Dhazelcast.logging.type=none", "-cp", os.pathsep.join(map(str, libraries)),
-            "upgrade.RetainedMember", "retained-" + sequence, sequence, stamp]
+            main, "retained-" + sequence, sequence, stamp]
     messages = queue.Queue()
     with subprocess.Popen(args, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8", errors="replace") as process:

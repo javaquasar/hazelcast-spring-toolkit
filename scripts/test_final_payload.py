@@ -16,7 +16,7 @@ from test_central_bundle import fixture_files
 
 
 def qualification_summary(directory, identity):
-    files = ["consumer-manifest.json", "api-compatibility/review.json"]
+    files = ["consumer-manifest.json", "api-compatibility/review.json", "direct-api/report.json"]
     for folder in ("api-compatibility", "configuration-metadata"):
         files.extend(f"{folder}/{name}.json" for name in ("status", "report", "findings"))
     for boot in BOOTS:
@@ -57,6 +57,34 @@ class FinalPayloadTest(unittest.TestCase):
             self.assertIn("retained findings", result["reason"])
             write(self.root / folder / "review.json", {"status": "complete"})
 
+    def test_direct_report_is_bound_to_attempt_and_both_payloads(self):
+        from final_payload import direct_comparison, ROOT
+        from direct_inputs import descriptor, descriptor_digest
+
+        pins = descriptor()
+        identity = dict(self.identity, manifest="b" * 64)
+        hashes = {k: {"jar": "c" * 64} for k in ARTIFACTS}
+        name = "direct-api/report.json"
+        path = self.root / name
+        path.parent.mkdir()
+        report = dict(identity, run="same", schema=1, status="complete", findingCount=0,
+                      previous=pins["version"], revision=pins["revision"], descriptor=descriptor_digest(),
+                      classpathLock=sha(ROOT / "gradle/direct-api-classpaths.json"),
+                      modules={k: dict(findings=[], findingCount=0, types=1) for k in ARTIFACTS},
+                      inputs={k: dict(previous=dict(hashes=v), candidate=dict(hashes=hashes[k]))
+                              for k, v in pins["artifacts"].items()})
+        write(path, report)
+        verified = direct_comparison(self.root, identity, hashes, "same")
+        for change in ({"run": "other"}, {"candidateRevision": "other"}, {"manifest": "other"},
+                       {"modules": {}}, {"inputKind": "rehearsal"}, {"findingCount": 1}, {"status": "incomplete"}):
+            write(path, dict(report, **change))
+            self.assertNotEqual(verified[name], sha(path))
+            with self.assertRaises(ValueError):
+                direct_comparison(self.root, identity, hashes, "same")
+        write(path, report)
+        with self.assertRaises(ValueError):
+            direct_comparison(self.root, identity, dict.fromkeys(ARTIFACTS, {}), "same")
+
     def test_extract_only_verified_bytes_into_new_directory(self):
         repo = self.root / "repo"
         with self.assertRaises(ValueError):
@@ -89,6 +117,7 @@ class FinalPayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "summary"):
             handoff(path, self.archive, self.identity, "0" * 64)
         for name in ("consumer-manifest.json", "upgrade/direct/boot3/report.json", "api-compatibility/review.json",
+                     "direct-api/report.json",
                      *(f"upgrade/retained/boot{boot}/report.json" for boot in "234")):
             target = evidence / name
             write(target, {"changed": True})
@@ -136,6 +165,8 @@ class FinalPayloadTest(unittest.TestCase):
                     write(path, report)
 
                 def gradle(cmd, **_):
+                    if "apiCompatibilityReview" in cmd:
+                        self.assertIn("directApiReview", cmd)
                     if "stageFinalRehearsal" in cmd:
                         for name, data in files.items():
                             if name.endswith((".jar", ".pom", ".module")):
@@ -143,6 +174,8 @@ class FinalPayloadTest(unittest.TestCase):
                                 path.parent.mkdir(parents=True, exist_ok=True)
                                 path.write_bytes(data)
                     if "checkUpgrade" in cmd:
+                        self.assertIn("checkCompactEvolution", cmd)
+                        self.assertIn("checkMemberBoundary", cmd)
                         self.assertIn("checkDirectUpgrade", cmd)
                         self.assertIn("checkRetainedRollback", cmd)
                         for boot, spring in BOOTS.items():
@@ -183,7 +216,7 @@ class FinalPayloadTest(unittest.TestCase):
                     return count
 
                 counts = dict.fromkeys(BOOTS, 1)
-                with patch("final_payload.subprocess.run", side_effect=gradle), patch("final_payload.comparisons"), \
+                with patch("final_payload.subprocess.run", side_effect=gradle), patch("final_payload.comparisons", return_value={}), \
                         patch("retained.verify_final", side_effect=verify), \
                         patch("final_payload.example_counts", return_value=counts) as examples:
                     args = directory, self.archive, identity, work, {}
@@ -204,6 +237,12 @@ class FinalPayloadTest(unittest.TestCase):
                                                      for path in (directory / "upgrade").rglob("report.json")})
 
     def test_main_does_not_bind_upgrade_replaced_during_final_evidence_collection(self):
+        self.reject_late_replacement("upgrade/retained/boot3/report.json")
+
+    def test_main_does_not_bind_substituted_direct_api_report(self):
+        self.reject_late_replacement("direct-api/report.json")
+
+    def reject_late_replacement(self, target):
         identity = self.identity
         output = self.root / "github-output"
         env = dict(BUNDLE_SHA256=identity["bundleSha256"], EXPECTED_SHA=identity["candidateRevision"],
@@ -212,12 +251,13 @@ class FinalPayloadTest(unittest.TestCase):
         def finish_qualification(directory, _archive, actual_identity, _work, _timings):
             report = qualification_summary(directory, actual_identity)
             actual_identity["manifest"] = report["manifest"]
-            validated = {name: digest for name, digest in report["evidence"].items() if name.startswith("upgrade/")}
+            validated = {name: digest for name, digest in report["evidence"].items()
+                         if name.startswith(("upgrade/", "direct-api/"))}
             result = {key: report[key] for key in ("historical", "direct", "retained", "logging", "examples", "inputs")}
             return result, validated
 
         def collect(directory):
-            write(directory / "upgrade/retained/boot3/report.json", {"unverified": True})
+            write(directory / target, {"unverified": True})
             return evidence_hashes(directory)
 
         with patch.dict(os.environ, env), patch("sys.argv", ["final_payload.py", "signed", identity["candidate"]]), \

@@ -12,6 +12,7 @@ import com.hazelcast.core.HazelcastInstance;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.HazelcastClientConfigCustomizer;
 import io.github.javaquasar.hazelcast.toolkit.hazelcast.config.HzToolkitProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.cache.jcache.JCacheCacheManager;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -80,16 +81,7 @@ public final class RetainedClient {
         Cache<Object, Object> raw;
         UUID clientId;
         try (var context = new AnnotationConfigApplicationContext()) {
-            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("retained", Map.of(
-                    "hazelcast.toolkit.instance.mode", "client",
-                    "hazelcast.toolkit.spring-cache.mode", "jcache",
-                    "hazelcast.toolkit.compact.base-package", "upgrade.model",
-                    "hazelcast.client.cluster-name", cluster,
-                    "hazelcast.client.network.cluster-members[0]", address,
-                    "hazelcast.client.network.smart-routing", "false")));
-            String starter = "io.github.javaquasar.hazelcast.toolkit.springboot" + boot + ".config.";
-            context.register(Fixture.class, Class.forName(starter + "HazelcastToolkitAutoConfiguration"),
-                    Class.forName(starter + "HazelcastJCacheAutoConfiguration"));
+            configure(context, boot, cluster, address, "jcache");
             context.refresh();
 
             var settings = context.getBean(HzToolkitProperties.class);
@@ -157,6 +149,10 @@ public final class RetainedClient {
         check(manager.isClosed() && raw.isClosed() && !client.getLifecycleService().isRunning()
                         && HazelcastClient.getAllHazelcastClients().isEmpty(), "Client or cache manager leaked");
 
+        if (candidate && !control) {
+            rejectInvalidMigration(boot, cluster, address);
+            evidence.put("failedMigration", "invalid-cache-mode:rejected:closed");
+        }
         evidence.put("boot", boot);
         evidence.put("run", run);
         evidence.put("phase", phase);
@@ -185,6 +181,42 @@ public final class RetainedClient {
                 writer.newLine();
             }
         }
+    }
+
+    private static final String MODE = "hazelcast.toolkit.spring-cache.mode";
+
+    private static void configure(AnnotationConfigApplicationContext context, String boot, String cluster,
+                                  String address, String mode) throws ClassNotFoundException {
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("retained", Map.of(
+                "hazelcast.toolkit.instance.mode", "client", MODE, mode,
+                "hazelcast.toolkit.compact.base-package", "upgrade.model",
+                "hazelcast.client.cluster-name", cluster,
+                "hazelcast.client.network.cluster-members[0]", address,
+                "hazelcast.client.network.smart-routing", "false")));
+        String starter = "io.github.javaquasar.hazelcast.toolkit.springboot" + boot + ".config.";
+        context.register(Fixture.class, Class.forName(starter + "HazelcastToolkitAutoConfiguration"),
+                Class.forName(starter + "HazelcastJCacheAutoConfiguration"));
+    }
+
+    private static void rejectInvalidMigration(String boot, String cluster, String address)
+            throws ClassNotFoundException {
+        var context = new AnnotationConfigApplicationContext();
+        try (context) {
+            configure(context, boot, cluster, address, "invalid-migration-mode");
+            try {
+                context.refresh();
+                throw new AssertionError("Invalid cache mode was accepted");
+            } catch (RuntimeException failure) {
+                Throwable cause = failure;
+                while (cause != null && !(cause instanceof BindException)) cause = cause.getCause();
+                if (!(cause instanceof BindException bind) || !MODE.equals(bind.getName().toString())
+                        || bind.getProperty() == null || !"invalid-migration-mode".equals(bind.getProperty().getValue())) {
+                    throw failure;
+                }
+            }
+        }
+        check(!context.isActive() && HazelcastClient.getAllHazelcastClients().isEmpty()
+                && Hazelcast.getAllHazelcastInstances().isEmpty(), "Failed migration leaked resources");
     }
 
     @Configuration(proxyBeanMethods = false)
