@@ -13,12 +13,12 @@ From a disposable checkout, with Bash, Python 3.11 or newer and Java 17:
 
 ```bash
 set -euo pipefail
-export VERSION=0.56.0-SNAPSHOT
+export VERSION=0.59.0-SNAPSHOT
 export EXPECTED_SHA=$(git rev-parse HEAD)
 export POLICY_RUN="local-$(date -u +%Y%m%d%H%M%S)"
 ./gradlew clean stageCompatibility "-PreleaseVersion=$VERSION"
 export DIGEST=$(sha256sum build/consumer-manifest.json | cut -d' ' -f1)
-./gradlew -p experiments/upgrade checkDirectUpgrade \
+./gradlew -p experiments/upgrade checkDirectUpgrade checkRetainedRollback \
   "-PtoolkitStagingRepo=$PWD/build/development-repo" \
   "-PexpectedManifestDigest=$DIGEST" "-PreleaseVersion=$VERSION" -PapiPython=python3
 ```
@@ -61,12 +61,45 @@ proof that retained data can be read by the old code. Never clear a shared
 cache or replay writes as a rollback step. Stop if retained data needs a
 migration or the source of truth is unavailable.
 
+## Rollback with retained cache data
+
+`checkRetainedRollback` answers a different question: can a restored
+0.55.0 client read an update from its replacement **without a refill**?
+Use the command above. Each line compiles a separate small client once
+against 0.55.0. The starter runs in client mode with Spring Cache backed
+by the same JCache manager. One non-lite member stays up on loopback.
+
+1. The published client creates a disposable cache and writes two Compact
+   records via JCache. Spring reads both.
+2. The candidate reads both through both APIs before overwriting just the
+   first through Spring. Raw JCache must see the new value.
+3. Another JVM on the original dependencies reads both keys through both
+   APIs without writing. After each client exits, the member independently
+   checks the stored fields as GenericRecords without the application model.
+
+Inspect `experiments/upgrade/build/retained/boot{2,3,4}/report.json`.
+Require the same member UUID, port and process throughout each sequence,
+distinct clients, zero remaining connections and exact record digests.
+On the only data member the cumulative put count must be 2, 3, 3:
+even a rewrite of the same value during rollback fails the check.
+In a second isolated sequence only, the fixture removes the update. The
+restored client must report `missing-B` while the control still reads
+correctly. A crash or loss of the entire cache does not pass.
+
+If a real rollback fails, isolate affected clients and preserve the data.
+Check the cache name, manager and cluster before diagnosing a decoding
+error. Compare the deployed serializer and field contract with the writer.
+Rehearse any required migration on a copy before restoring traffic.
+This exercise keeps the schema and member version fixed. It does not
+qualify member restarts, persistence, Near Cache or application-specific
+serializers. The test-only removal is not a recovery procedure.
+
 ## Upgrade From Hazelcast Toolkit 0.17.0
 
 Start with a toolkit-only change. The Boot 3 example keeps Java 17,
 Spring Boot `3.5.7`, Hazelcast `5.7.0`, and the same packaged configuration.
 Its rehearsal compiles the consumer against published `0.17.0` and runs it
-first on that version, then on locally staged `0.56.0-SNAPSHOT`. The snapshot
+first on that version, then on locally staged `0.59.0-SNAPSHOT`. The snapshot
 is a local candidate, not a Maven Central release. See the
 [support policy](support-policy.md) for the tested scope and removal rules.
 
@@ -75,7 +108,7 @@ dependencies and a verified local staging repository, the version change is:
 
 ```diff
 -implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.17.0'
-+implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.56.0-SNAPSHOT'
++implementation 'io.github.javaquasar:hazelcast-toolkit-spring-boot3:0.59.0-SNAPSHOT'
 ```
 
 In Maven, change the version of the same starter dependency. Keep all toolkit

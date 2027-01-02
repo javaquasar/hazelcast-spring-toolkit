@@ -9,7 +9,7 @@ import {
 } from './release-provenance.mjs';
 
 const sha = letter => letter.repeat(40);
-const version = '0.58.0';
+const version = '0.59.0';
 const candidate = sha('a');
 const head = sha('b');
 const tree = sha('c');
@@ -114,9 +114,9 @@ test('ordinary dispatch pins a reviewed candidate even when remote main advances
 test('unsupported identities fail before accessing remote evidence', () => {
     for (const changes of [
         { ref: 'refs/heads/feature' }, { expectedSha: '' }, { expectedSha: candidate.slice(0, 12) },
-        { expectedSha: sha('d') }, { eventSha: sha('d') }, { projectVersion: '0.58.0-SNAPSHOT' },
-        { version: '0.58.1' },
-        { event: 'push', ref: 'refs/heads/v0.58.0' }, { event: 'pull_request' },
+        { expectedSha: sha('d') }, { eventSha: sha('d') }, { projectVersion: `${version}-SNAPSHOT` },
+        { projectVersion: '0.58.0' }, { version: '0.59.1' },
+        { event: 'push', ref: `refs/heads/v${version}` }, { event: 'pull_request' },
         { historical: version }
     ]) {
         const { verify, state } = fixture();
@@ -200,6 +200,15 @@ test('rejects a run when a newer attempt supersedes the verified jobs', () => {
     const { verify, state } = fixture();
     state.updatedAttempt = { run_attempt: 3, status: 'in_progress' };
     assert.throws(() => verify(), /integration-tests\.yml.*superseded/);
+});
+
+test('requires every existing upgrade job and the policy that checks retained reports', () => {
+    for (const name of ['compatibility-policy', ...[2, 3, 4].map(boot =>
+        `Historical upgrade and direct rollback / Boot ${boot}`)]) {
+        const { verify, state } = fixture();
+        state.jobs[201] = state.jobs[201].filter(job => job.name !== name);
+        assert.throws(() => verify(), error => error.message.endsWith(`required job: ${name}`));
+    }
 });
 
 test('fresh remote check rejects second-parent commits and rewrites from a shallow checkout', t => {

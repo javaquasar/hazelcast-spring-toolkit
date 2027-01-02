@@ -250,16 +250,21 @@ def directControls = tasks.register('verifyDirectControls', Exec) {
     commandLine python, '-B', '-m', 'unittest', 'discover', '-p', 'test_direct*.py'
 }
 def directGate = tasks.register('checkDirectUpgrade') { group = 'verification' }
+def retainedControls = tasks.register('verifyRetainedControls', Exec) {
+    commandLine python, '-B', '-m', 'unittest', 'discover', '-p', 'test_retained*.py'
+}
+def retainedGate = tasks.register('checkRetainedRollback') { group = 'verification' }
 bootVersions.each { line, bootVersion ->
     if (selected && line != selected) return
     def old = graph(line, directPins.version, 'DirectBaseline')
     def candidate = graph(line, snapshot, 'DirectCandidate')
-    def run = tasks.register("directUpgradeBoot$line", Exec) {
-        dependsOn directControls
+    def registerLane = { lane, gateTask, controls ->
+      def run = tasks.register("${lane}UpgradeBoot$line", Exec) {
+        dependsOn controls
         def revision = providers.exec { commandLine 'git', 'rev-parse', 'HEAD' }.standardOutput.asText
         def invocation = UUID.randomUUID().toString().replace('-', '')
         def attempt = providers.environmentVariable('POLICY_RUN').getOrElse("local-$invocation")
-        def folder = layout.buildDirectory.dir("direct/boot$line").get().asFile
+        def folder = layout.buildDirectory.dir("$lane/boot$line").get().asFile
         def result = new File(folder, 'report.json')
         doFirst {
             folder.mkdirs()
@@ -270,17 +275,21 @@ bootVersions.each { line, bootVersion ->
                 verificationRun: attempt, baseline: inventory(old), candidate: inventory(candidate)]
             def input = new File(folder, 'inputs.json')
             input.setText(JsonOutput.toJson(config), 'UTF-8')
-            commandLine python, '-B', 'direct.py', input.absolutePath
+            commandLine python, '-B', "${lane}.py", input.absolutePath
         }
         doLast {
             def report = new JsonSlurper().parse(result)
             if (report.phase != 'passed' || report.boot != bootVersion || report.stage != expected ||
                     report.run != invocation || report.verificationRun != attempt ||
                     report.revision != revision.get().trim() || report.candidate != snapshot ||
-                    report.published != directPins.version || report.launches*.phase != ['baseline', 'candidate', 'rollback']) {
-                throw new GradleException("Incomplete or stale direct upgrade for Boot $line")
+                    report.published != directPins.version || report.launches*.phase != ['baseline', 'candidate', 'rollback'] ||
+                    (lane == 'retained' && report.negative?.launches*.phase != ['baseline', 'candidate', 'rollback'])) {
+                throw new GradleException("Incomplete or stale $lane upgrade for Boot $line")
             }
         }
+      }
+      gateTask.configure { dependsOn run }
     }
-    directGate.configure { dependsOn run }
+    registerLane('direct', directGate, directControls)
+    registerLane('retained', retainedGate, retainedControls)
 }

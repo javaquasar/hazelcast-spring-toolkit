@@ -10,6 +10,15 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import release_receipt as rr
+from test_final_payload import qualification_summary
+
+
+def pack(files):
+    output = io.BytesIO()
+    with ZipFile(output, "w") as archive:
+        for name, contents in files.items():
+            archive.writestr(name, contents)
+    return output.getvalue()
 
 
 class ReceiptTest(unittest.TestCase):
@@ -117,12 +126,6 @@ class ReceiptTest(unittest.TestCase):
             rr.announcement(self.receipt, b"wrong", self.refs, [])
 
     def test_receipt_round_trip_and_replaced_artifact(self):
-        def pack(name, content):
-            output = io.BytesIO()
-            with ZipFile(output, "w") as archive:
-                archive.writestr(name, content)
-            return output.getvalue()
-
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             bundle = b"signed historical payload"
@@ -150,8 +153,8 @@ class ReceiptTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(contents).hexdigest(), digest)
                 self.jobs.append(dict(name=f"Receipt artifact-id 7 sha256 {digest}", run_attempt=2,
                                       conclusion="success"))
-                archives = {7: pack("receipt.json", contents),
-                            3: pack("hazelcast-toolkit-0.12.3-central-bundle.zip", bundle)}
+                archives = {7: pack({"receipt.json": contents}),
+                            3: pack({"hazelcast-toolkit-0.12.3-central-bundle.zip": bundle})}
                 artifacts = [dict(id=i, name=name, digest="sha256:" + hashlib.sha256(archives[i]).hexdigest(),
                                   expired=False) for i, name in [(7, "receipt-321-2"), (3, "central-bundle-0.12.3-2")]]
 
@@ -172,6 +175,53 @@ class ReceiptTest(unittest.TestCase):
                         rr.load_receipt(root / "replaced", "321", "2")
                     with self.assertRaisesRegex(ValueError, "Receipt changed"):
                         rr.load_receipt(root / "changed", "321", "2", "0"*64)
+
+    def test_ordinary_receipt_replays_retained_handoff_without_rebuilding(self):
+        version = "0.59.0"
+        bundle = b"original signed bundle"
+        digest = hashlib.sha256(bundle).hexdigest()
+        identity = dict(inputKind="signed", candidate=version, candidateRevision=self.sha,
+                        verificationRun="321-2-release", bundleSha256=digest)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            qualification = root / "qualification"
+            summary = qualification_summary(qualification, identity)
+            retained = "upgrade/retained/boot3/report.json"
+            original = {name: (qualification / name).read_bytes() for name in summary["evidence"]}
+
+            def replay(case, summary, files):
+                report = json.dumps(summary).encode()
+                receipt = dict(self.receipt, version=version, provenance=dict(self.receipt["provenance"], version=version),
+                               digest=digest, report=hashlib.sha256(report).hexdigest())
+                contents = json.dumps(receipt).encode()
+                seal = hashlib.sha256(contents).hexdigest()
+                jobs = [*self.jobs, dict(name=f"Receipt artifact-id 7 sha256 {seal}", run_attempt=2, conclusion="success")]
+                artifact_files = {7: ("receipt-321-2", pack({"receipt.json": contents})),
+                                  3: (f"central-bundle-{version}-2",
+                                      pack({f"hazelcast-toolkit-{version}-central-bundle.zip": bundle})),
+                                  4: ("final-payload-321-2", pack({**files, "report.json": report}))}
+                artifacts = [dict(id=i, name=name, digest="sha256:" + hashlib.sha256(data).hexdigest(), expired=False)
+                             for i, (name, data) in artifact_files.items()]
+
+                def api(path):
+                    if path.endswith("/zip"):
+                        return artifact_files[int(path.split("/")[-2])][1]
+                    return json.dumps({"actions/runs/321/attempts/2": self.run,
+                                       "actions/runs/321/attempts/2/jobs?per_page=100": dict(jobs=jobs),
+                                       "actions/runs/321/artifacts?per_page=100": dict(artifacts=artifacts)}[path]).encode()
+
+                with patch.dict(os.environ, GITHUB_REPOSITORY=self.repo), patch.object(rr, "api", api), \
+                        patch.object(rr, "git", return_value=self.sha.encode()), \
+                        patch.object(rr, "notes", return_value=self.notes):
+                    self.assertEqual(rr.load_receipt(root / case, "321", "2"), (receipt, seal))
+
+            replay("valid", summary, original)
+            with self.assertRaisesRegex(ValueError, "Missing final evidence"):
+                replay("missing", summary, {name: data for name, data in original.items() if name != retained})
+            with self.assertRaisesRegex(ValueError, "Qualification evidence changed"):
+                replay("tampered", summary, {**original, retained: b"{}"})
+            with self.assertRaisesRegex(ValueError, "Incomplete or stale signed qualification"):
+                replay("legacy-summary", {key: value for key, value in summary.items() if key != "retained"}, original)
 
     def test_matching_announcement_never_posts_twice(self):
         self.refs["refs/tags/v0.58.0"] = self.sha

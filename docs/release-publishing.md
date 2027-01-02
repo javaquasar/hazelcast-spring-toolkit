@@ -159,10 +159,15 @@ extracting it. It verifies all ten JAR/POM/module triples and checks:
 - Java API review and Spring configuration metadata against pinned 0.17.0;
 - unchanged applications on Boot 2, 3 and 4, including the 0.17.0 upgrade
   and the [0.55.0 cold rollback](upgrade-guide.md#direct-upgrade-and-cold-rollback);
+- a separate [retained rollback](upgrade-guide.md#rollback-with-retained-cache-data)
+  per starter, including the missing-record control. Require `retained: 3`
+  and `upgrade/retained/boot{2,3,4}/report.json` in the evidence inventory;
 - Boot 2 logging with Gradle metadata and POMs, then freshly rebuilt
   examples with class origin checks.
 
-The runner rechecks the full extracted tree and ZIP after testing.
+The runner checks a private copy of the eleven upgrade and logging
+reports. Their hashes must still match after the example tests and at
+summary creation. It rechecks the full extracted tree and ZIP after testing.
 Inspect the separate `final-payload-<run>-<attempt>` evidence artifact.
 Require a complete signed result for the candidate commit, version,
 run attempt and ZIP SHA-256. A missing, stale or failed check stops

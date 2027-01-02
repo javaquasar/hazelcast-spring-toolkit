@@ -1,11 +1,11 @@
 # 0.58.0 plan: verify release origin and announce only after Central
 
-**Stage D, in development.** Base: main
+**Stage D, merged without release.** Base: main
 `0dda217e868a3a0088cc2be98a3be8ad5754a2d6` after
 [PR #64](plan-0.57.0.md#merge-and-ci). The maintainer approved
 [two priorities](roadmap-to-1.0.md#approved-stage-d-priorities).
-This milestone addresses the first. The retained-data rollback exercise
-is separate and has no assigned version. No release is authorized.
+This milestone addresses the first. The [retained-data rollback exercise](plan-0.59.0.md)
+is separate. No release is authorized.
 
 ## Consumer outcome
 
@@ -208,3 +208,28 @@ Local checks on Java 17:
 Neither offline exercise authenticates a GitHub upload or proves live
 Central availability. Automatic PR checks, artifact transfer and a real
 publication remain separate. No signed release candidate was created.
+
+## Merge and CI
+
+[PR #65](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/65)
+merged into main as `98b7e3bc45f09b6cf9f6c9787016828f52055259`.
+Its tree matched the tested head `d6b9dd8d517165471fd2db68db369769699c89ee`.
+The read-only GitHub monitor (`gpt-6.2-sol`, low) confirmed 34/34 checks
+passed on that head, including [release tooling](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53217218472).
+
+- [Integration attempt 1](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53217218436/attempts/1)
+  failed in `NearCacheReconnectIntegrationTest`: the reader observed
+  connected before the expected disconnect. The container report was
+  missing. All three focused tests passed locally. The cause was not
+  established; no assertion or source changed.
+- [Integration attempt 2](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53217218436/attempts/2)
+  passed `all-tests` in 10m 26s. Fresh reports showed ten tracing and
+  five test kit cases, including Docker routing. Attempt 1 did not count.
+- [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53217218471)
+  passed 27/27 on attempt 1, including three tracing reports (ten tests
+  each), Docker proof and 22 JMH smoke cases. Policy was complete with
+  `no-protected-change`, nine Gradle cells, three Maven profiles, three
+  historical upgrades and three direct cold rollbacks.
+- [Unsigned rehearsal](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53217218471/artifacts/18432512452)
+  passed at final coordinates with 161 example tests and all 21 evidence
+  hashes verified. This did not test a live upload or announcement.

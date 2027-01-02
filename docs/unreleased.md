@@ -4,7 +4,16 @@ These are development milestones, not a list of published artifacts.
 When preparing a combined release, include all relevant entries since the
 last version verified on Maven Central.
 
-## 0.58.0 milestone (in development)
+## 0.59.0 milestone (in development)
+
+Added [retained rollback checks](upgrade-guide.md#rollback-with-retained-cache-data)
+for all three Boot starters. A 0.55.0 client must read a candidate's
+Compact update from a live JCache through both JCache and Spring Cache,
+without loading or recreating data. Snapshot checks, unsigned rehearsals
+and ordinary signed qualification now require this evidence in addition
+to the historical upgrade and cold rollback. No runtime defaults changed.
+
+## 0.58.0 milestone (merged, not published)
 
 Ordinary release dispatch now requires the reviewed main SHA. Both
 ordinary entry points check the merged PR tree and automatic CI results.
