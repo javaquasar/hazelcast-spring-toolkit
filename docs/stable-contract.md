@@ -135,6 +135,53 @@ substitute for the isolated consumers. See [verification](plan-0.68.0.md#challen
 [isolated]: ../experiments/maven-consumer/verify.py
 [conditions]: ../toolkit-spring-boot2/src/test/java/io/github/javaquasar/hazelcast/toolkit/springboot2/config/Boot2AutoConfigurationConditionTest.java
 
+## Operator and data behavior
+
+These proposed rows inherit the [Spring conditions](#spring-activation-and-ownership)
+on the stacks exercised by each test. HTTP and rollback use Hazelcast
+5.7.0; the nine Gradle cells cover the D01–D04 packaged exercises,
+not every fault injection. Starter owners maintain O01–O03, metrics-spring
+owns O04–O05, and the example and upgrade maintainers own D01–D06.
+D rows describe **tested recipes**, not a new toolkit API, automatic
+routing, server guarantees or transactional semantics. Run the
+[negative controls](plan-0.69.0.md#verification-and-exit) on the same head.
+
+### Operations
+
+Use the [probe configuration](actuator-operations.md#passive-http-contract-tests)
+and default status mapping. The application must include the indicator
+in readiness. Hidden details give status only; hidden components can
+make the direct path return 404. Do not infer security or external
+exposure from a loopback test.
+
+| ID and activation | Expected result | Adverse result and operator action | Evidence |
+|---|---|---|---|
+| O01 S09 J15 J25 J28 J32 | GET `/actuator/health/hazelcastToolkit` and configured readiness return 200 UP with a data member or default lite-only policy. | Strict lite-only returns 503 DOWN (NO_DATA_MEMBERS), as do empty (NO_MEMBERS), unavailable (MEMBERSHIP_UNAVAILABLE) and disconnected (CLIENT_DISCONNECTED) observations. Stopped lifecycle takes precedence (LIFECYCLE_NOT_RUNNING). Keep liveness independent: 200 UP for the healthy process. | [HealthHttpTest, SummaryHttpTest][http] |
+| O02 S09 J15 J16 J24 J27 J31 | GET `/actuator/hazelcastToolkit` returns 200 even when DOWN. Exact fields: status, mode, memberCount, dataMemberCount, liteMemberCount, routing, cacheProviders, listeners.{map,topic,reliableTopic}, compact.registrations. | No exposure or registration: 404; POST to exposed read-only endpoint: 405. An observed disconnect during inspection invalidates all three counts (-1), even across immediate reconnect. A new read can succeed. Reject private markers, extra fields or distributed-object probes. Route traffic by readiness, not this status code or cached membership. | [SummaryHttpTest, HttpFixture][http], [interrupted observations](actuator-operations.md#passive-http-contract-tests) |
+| O03 S10 J23 | With diagnostics and required beans, GET `/hz-toolkit/hz/maps` returns 200. This is separate from passive health. | Missing JCache API or manager: 404, even for an IMap route. Check activation before changing exposure. Close owned manager only; do not shut down borrowed resources. | [DiagnosticHttpTest, DiagnosticWithoutJCacheHttpTest][http], [route requirements](actuator-operations.md#when-the-maps-route-is-missing) |
+| O04 S10 S12 J21 | Bound client targets: `hazelcast.toolkit.near.cache.` + gauges enabled, owned.entries, owned.entry.memory.bytes and function counters hits, misses, invalidations, evictions, expirations. Tags cache and kind (imap or jcache); logical client only when explicitly supplied. | Missing statistics read zero, not a proof of inactivity. Exclusion wins. Reads must not create objects. Destroy removes owned series, preserves application replacements. Keep IDs distinct; no concurrent external replacement guarantee. | [MeterContract and ownership checks][meters] including HazelcastNearCacheMetricsBinderTest, [client schema](micrometer-compatibility.md#two-client-meters) |
+| O05 S08 S10 J22 | With metrics and entity manager factory, bind `hazelcast.toolkit.hibernate.` + gauge statistics.enabled and function counters `{l2,query.cache}.{hit,miss,put}.count`. Tag regionFactory: JCACHE, HAZELCAST_LOCAL or HAZELCAST. | Compare separate readings, not just seven names. Resolve conflicts before manual bind retry. No provider certification, automatic detach or exporter format promise. | [HibernateMetricsTestSupport, MeterContractTest][meters], [retry](micrometer-compatibility.md#hibernate-registration) |
+
+Reject a count-preserving rename, changed tag, swapped statistic or
+ordinary Counter substituted for a FunctionCounter. Run the [live meter
+tests](micrometer-compatibility.md#run-locally) as well as comparator fixtures.
+
+### Application data
+
+| ID and activation | Expected result | Counterexample and migration | Evidence |
+|---|---|---|---|
+| D01 S07 J18 J19 | Run native IMap and pre-provisioned String/String JCache separately behind Spring proxies. Rename updates title and evicts summary. Successful deletion evicts both. Failure before mutation preserves both. | Same ID in another tenant must stay unchanged. Reject raw integer JCache puts; native numeric and string keys differ. Use trusted tenants, versioned length-prefixed keys and separate caches; drain writers, never fall back to scalar keys. A cache failure cannot undo a store write. | [PredictableCacheReadsCompatibilityTest][reads] nativeTenantLifecycle and jcacheTenantLifecycle, [key migration][tenant] |
+| D02 S03 S04 J05 | Strict IMap path: check actual client after customization for exact and wildcard rules. Uncached results distinguish Found, Missing, Busy (admission), Expired (budget) and Offline. | Disconnected work may expire or report offline; never convert it to absence. Require the acknowledged update and deletion on the independent direct reader. Never retry via a cached client, including on rollback. No cancellation guarantee. | [StrictReadFreshnessTest](../example-spring-boot3/samples/cache-catalog/test/sample/outage/StrictReadFreshnessTest.java), [boundedTenantReadOutcomes][reads], [route selection][routes] |
+| D03 S04 J13 | Isolate only the cached reader. Track fresh, stale and unavailable separately per updated and deleted key. Their sum per key must match sample count. Three consecutive matching pairs give CONVERGED. | Without TTL, NOT_CONVERGED is a valid observation, never evidence of safety. Neither stale hits nor convergence is required in 15 seconds. Reconnect and O01 are not freshness signals. Keep strict traffic on D02. | [nearCacheReaderReconnect][reads], [independent control](upgrade-guide.md#independent-reconnect-control) |
+| D04 S04 J13 | Tolerant IMap reads: keep invalidation enabled and evaluate opt-in local TTL from insertion. Check original hits, then attributed refetch per key including deletion, without subsequent divergence. | Five-second TTL and seven-second exercise are test parameters. No deadline from a write or reconnect. Max idle cannot age a hot entry. Account for extra sockets; losing the original relay pair invalidates connected attribution even with equal UUIDs. Do not extend this to JCache. | [0.66.0 controls](plan-0.66.0.md#merge-and-ci), [expiry procedure][expiry], [trace replay](../scripts/check_expiry_trace.py) |
+| D05 S06 J01 J08 | Boot 3 evolution fixture on 5.7.0: missing label reads as legacy. Old read preserves new data; old replacement write loses label. | STRING revision must fail in INT32 reader. Deploy tolerant readers before writers; stop lossy writes or migrate to a new field/type before rollback. No arbitrary schema preservation. | [Compact evolution](upgrade-guide.md#compact-evolution) and [phase checks](../scripts/stage_d_assessment.py) |
+| D06 S06 S07 S11 J08 J18 | On 5.7.0 only, direct rollback to 0.55.0 covers three starter lines. Cold rollback restores the old graph on an empty disposable cluster. Retained rollback uses one live member, distinct clients, the same JCache backing Spring, and both Compact records. Check UUID, port, process, record digests, zero residual clients and cumulative puts 2/3/3. | A refill masks loss. Require missing-B with intact control on induced loss. Isolate real failures and preserve the source of truth. No rolling upgrade or persistence inference. | [Cold](upgrade-guide.md#direct-upgrade-and-cold-rollback), [retained](upgrade-guide.md#rollback-with-retained-cache-data), [migration drill](upgrade-guide.md#application-migration-drill) |
+
+[reads]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/PredictableCacheReadsCompatibilityTest.java
+[tenant]: ../example-spring-boot3/samples/cache-catalog/README.md#rename-one-tenants-book
+[routes]: ../example-spring-boot3/samples/cache-catalog/README.md#choose-a-read-route
+[expiry]: ../example-spring-boot3/samples/cache-catalog/README.md#check-the-expiry-evidence
+
 [upgrade]: ../experiments/upgrade/linkage
 [consumers]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer
 [hierarchy]: ../gradle/consumer-tests/java/io/github/javaquasar/hazelcast/toolkit/consumer/CompactHierarchyCompatibilityTest.java

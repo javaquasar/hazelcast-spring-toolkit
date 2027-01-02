@@ -1,6 +1,6 @@
 # 0.69.0 plan: operational and data guarantees
 
-**Stage D, planned.** Requires [Java scope](plan-0.67.0.md) and
+**Stage D, implemented.** Requires [Java scope](plan-0.67.0.md) and
 [activation and ownership](plan-0.68.0.md). Apply the
 [common checks](roadmap-to-1.0.md#common-checks-for-the-four-plans).
 
@@ -54,3 +54,17 @@ what was merely observed, and how to migrate. Stop on false readiness,
 silent fallback, lost tenant isolation, unreviewed output changes or
 unexplained rollback failures. Send the reviewed index and remaining
 decision questions to [0.70.0](plan-0.70.0.md).
+
+## Implementation
+
+The [operations review](stable-contract.md#operations) maps O01–O05
+to S09–S12 and the Java inventory. Required checks compare HTTP status
+and fields as well as registry identity, type, readings and ownership.
+[Data cases](stable-contract.md#application-data) D01–D06 use the
+native and JCache scenarios, bounded reader, independent outage
+and expiry traces, schema checks and retained loss injection. A cached
+observation can remain stale. Missing evidence or a stale strict result
+still blocks acceptance. Review the nine snapshot traces and the three
+unsigned rehearsal examples separately; do not aggregate their samples.
+StrictReadFreshnessTest now challenges exact as well as wildcard Near
+Cache rules added by a late customizer to the supposedly uncached reader.

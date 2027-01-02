@@ -74,3 +74,14 @@ failedRefreshClosesOwnedClientBeforeReplacement test fails after a live
 client has been created, checks shutdown before replacement, then observes
 a distinct client on the same isolated member and verifies normal close.
 Use the PR's metadata and consumer reports for the exact staged candidate.
+
+## Merge and CI
+
+[PR #70](https://github.com/javaquasar/hazelcast-spring-toolkit/pull/70)
+merged as `5acf7c5f7df9d5c4212689defa7791f8bb1ad079` with the same tree as
+`97669c0763a5100dc57b3a68780b29f1325bacd9`. Attempt 1 passed
+[Integration Tests](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53334509068)
+and [Compatibility](https://github.com/javaquasar/hazelcast-spring-toolkit/actions/runs/53334509027).
+The monitor verified both Docker reports, four tracing reports, 22 JMH
+cases, expiry controls and nine replays, policy, direct API review and
+the separate unsigned rehearsal. This is snapshot evidence only.

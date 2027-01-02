@@ -28,6 +28,14 @@ class StrictReadFreshnessTest {
     }
 
     @Test
+    void rejectsExactRuleAddedByCustomizer() {
+        assertThatThrownBy(() -> StrictReadScenario.strictConfig("unused",
+                config -> config.addNearCacheConfig(new NearCacheConfig(BoundedBookRead.MAP))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(BoundedBookRead.MAP);
+    }
+
+    @Test
     void rejectsMatchingWildcardAddedByCustomizer() {
         assertThatThrownBy(() -> StrictReadScenario.strictConfig("unused",
                 config -> config.addNearCacheConfig(new NearCacheConfig("book-*"))))
